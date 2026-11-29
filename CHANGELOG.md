@@ -15,7 +15,19 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.11.0-rc.3 — 2026-11-29 (prerelease)
+
+**`worker_wedged` is now a first-class refusal code, not just an error the host throws.**
+It joins the three-source vocabulary (19 codes): `src/schema/tools.json` declares it on every
+worker-reachable tool with a summary that names the next step (read the stderr tail, do not
+retry), `docs/refusals.md` carries its row -- the first code owned by the HOST half, since the
+engine cannot report its own absence -- and `scripts/check-refusals.mjs` now scans
+`lib/engine.js` alongside the PowerShell files so a host-emitted code can no longer drift out
+of the table. `test/refusals-test.ps1` gained the structural arm that pins the OTHER direction:
+the decision table must NOT claim the code (an engine-side branch for it cannot exist); the
+behavioural cap is driven for real in `test/worker-smoke.mjs` section 7.
 ## 0.11.0-rc.2 — 2026-11-29 (prerelease)
 
 **A timeout kill now cleans up after itself.** Before this, the deadline branch of `request()`

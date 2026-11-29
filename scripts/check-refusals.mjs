@@ -20,7 +20,11 @@ const read = (p) => readFileSync(p, 'utf8');
 const problems = [];
 
 // --- 1. codes the code can emit -------------------------------------------------------------
-const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1'];
+// lib/engine.js joins the scan in 0.11.0: `worker_wedged` is emitted by the HOST half when the
+// restart budget is gone -- a real code the engine.ps1 side can never produce (the engine is the
+// thing that is gone). The same literal shape (`refusal = 'code'`) is what the regex reads, and
+// a host-emitted code held out of this scan is exactly the drift class this gate exists to catch.
+const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1', 'lib/engine.js'];
 const emitted = new Map(); // code -> ['file:line', ...]
 for (const f of codeFiles) {
   const lines = read(f).split('\n');
@@ -62,7 +66,7 @@ for (const code of contract.keys()) {
 }
 for (const [code, at] of emitted) {
   const declaredLayer = contract.get(code)?.layer;
-  const isRuntime = at.every((p) => p.startsWith('src/engine/engine.ps1'));
+  const isRuntime = at.every((p) => p.startsWith('src/engine/engine.ps1') || p.startsWith('lib/engine.js'));
   if (declaredLayer && isRuntime && declaredLayer !== 'runtime') {
     problems.push(`code '${code}' is documented as layer '${declaredLayer}' but fires only from engine.ps1 (${at.join(', ')})`);
   }

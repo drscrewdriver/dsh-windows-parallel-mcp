@@ -20,7 +20,7 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | 层 | 出处 | 数量 | 语义 |
 |---|---|---|---|
 | 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` | 10 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
-| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段 | 4 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，或调用里引用的上一代产物**已经不存在了** |
+| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝） | 9 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
 
 混在一起会让人以为「10 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
 它们出现就意味着引擎的判断与实际能力不一致，属于需要调查的信号，不该被当成正常分支来轮询。
@@ -42,7 +42,11 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | `takeover_unavailable` | `decide.ps1`（`facts.takeoverRequested && !facts.hudReady`）；宿主侧 `lib/index.js` 在 `takeoverAllowed=false` 时直接拒，零 worker 请求 | 要求接管档，但**接管面不存在**：HUD 没起来，或设置里 `takeoverAllowed` 关着 | 在设置里打开 `takeoverAllowed`；HUD 是**硬前置**，不是装饰。不想接管就**去掉 `takeover:true`** 走静默档——本码存在的意义正是「绝不静默降级」 | **REAL** — `test/plugin-test.mjs`（宿主闸：默认关 + `takeover:true` ⇒ 该码且工作进程 0 请求）；`test/takeover-test.ps1` 决策臂 |
 | `keyinject_unavailable` | `decide.ps1`（注入不在接管档内／`keyInjectAllowed` 关／目标不是前台且抬不起来）；`engine.ps1`（发送瞬间前台已变） | 要求键盘注入，但注入会打到**别的窗口**或没被授权。依据是实测：`SendInput` 只写前台（`scripts/probe-sendinput-unicode.ps1` arm B：文本落在前台窗 B，而不是调用方以为的 A） | 先自己把目标切到前台（或用 `focus` 动作把它抬上来），或关掉 `keyInput` 用静默档；不允许「盲注入」 | **REAL** — `test/keyinject-test.ps1` K1（非前台拒绝，注入零次）、K5（双闸独立）；判定层两条用例 |
 
-## 运行时失败层（4 码）
+## 运行时失败层（9 码，含 `invalid_argument` 与 `worker_wedged` 两道宿主闸）
+
+其中 `worker_wedged` 由宿主 JS 半（`lib/engine.js`）发出，其余出处见表；宿主既然替引擎
+决定「不再重启」，这个码的所有权就在宿主，`scripts/check-refusals.mjs` 把 `lib/engine.js`
+一并纳入扫描正是为此（0.11.0）。
 
 | 码 | 触发条件 | 语义 | 下一步动作 | 实测状态 |
 |---|---|---|---|---|
@@ -54,6 +58,7 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | `policy_denied` | `lib/index.js`（前 worker 闸）、`decide.ps1`（引擎侧二道） | 这个动作声明的最低档（`tools.json#requiresTier`）高于 `policy` 设置允许的天花板。十一个动作对一个旋钮：新增能力不需要新增开关 | 唯一正确的下一步是**改设置**（readonly &lt; quiet &lt; balanced &lt; full），而不是重试同一个调用；结果里已写出需要哪一档、当前允许到哪一档。拒绝时零 worker 请求、不弹 HUD | **REAL** — `policy-ceiling-readonly`（readonly 天花板 + quiet 需求）与 `policy-ceiling-takeover`（两个 launch 开关都满足、仍因天花板不足被拒 ⇒ 证明两条轴真的正交）|
 | `user_active` | `decide.ps1`（仅对需要 takeover 档的动作） | 主人**正在用电脑**：`GetLastInputInfo` 测到的间隔小于 `policyIdleMs`（默认 3000ms）。与上游 Windows-MCP 的有意差异：上游即使你在用也会弹一个 10 秒倒计时对话框；我们不弹——弹框本身就是第二次打扰，而不是同意 | 等空闲后重试（或先 `action=status` 看 `lastHumanInputAgeMs`）；确实需要在有人时用，就显式传 `forceUserActive:true`，它会进审计日志并标 `forced` | **REAL** — `test/refusals-test.ps1` 的 `user-active-takeover`（决策表：age=100 / idle=3000）；引擎侧实测见 `test/takeover-test.ps1`（长文本中途中断臂） |
 | `invalid_argument` | `lib/index.js`（`refuseOutOfRange`，前 worker）、`engine.ps1`（`Invoke-WpmAction` / `Invoke-WpmDesktopAction` 边界块，与宿主平行二道） | 0.9.0 参数契约：数字参数越出本表声明的区间（或该取整处来了小数）。0.9.0 之前是**静默改写**——`maxElements:0` 变 1、`maxWidth:-5` 变「不限」、`label:2.7` 变 3，调用方拿着被改过的值行动却毫不知情 | 按声明区间重发（`snapshot.maxElements∈[1,5000]`、`screenshot.maxWidth∈[0,7680]`、`launch.waitMs∈[0,30000]`、`takeoverMaxMs∈[500,60000]`、`label` 为 ≥1 整数）；不要原样重试 | **REAL** — `test/refusals-test.ps1` 的 `snapshot-max-elements-out-of-range` / `screenshot-max-width-negative` / `launch-wait-ms-over-max` 三例；宿主侧断言见 `test/plugin-test.mjs`（refuseOutOfRange 臂） |
+| `worker_wedged` | `lib/engine.js`（`start()` 的 `maxRestarts` 闸，0.11.0 G3）——**唯一由宿主 JS 半发出的码**，引擎半不可能报它（引擎正是那个已经不在了的东西） | worker 已死到重启预算（默认 3 次）的上限，宿主拒绝再 spawn 新进程；本次调用**什么都没执行**。0.11.0 之前计数器存在但无人读：卡死的 worker 无限重生，每次调用都重新付满超时，调用方看不出这是第几次 | **停止重试，去读日志**：插件日志里的 worker stderr tail（`stderrTail` 末尾几行）会指出反复杀死 worker 的原因——通常是某个让 UIA 挂死的靶窗或破损的安装。`action=status` 的 `restarts=N/max` 字段可在未彻底卡死前就看到预算消耗 | **REAL** — `test/worker-smoke.mjs` §7 用故意自杀的 worker 真实驱动到上限（第 4 次拒绝 `worker_wedged`）；`test/plugin-test.mjs` 钉住工具层映射；`test/refusals-test.ps1` 钉住该码**不在**决策表里（宿主所有权） |
 
 ## 三个诚实的缺口（写在文档里，而不是留白）
 

@@ -281,6 +281,24 @@ if ($stB.ok -and $stB.paused -eq $true -and $stB.detail -eq 'status: query only,
   "  FAIL  status-answers-while-paused :: ok=$($stB.ok) paused=$($stB.paused) refusal='$($stB.refusal)'"
 }
 
+# ---- 0.11.0: worker_wedged is a HOST code, not a decision-table branch -----------------------
+# The code fires from lib/engine.js when the restart budget is gone; there is no engine left to
+# emit it, so an entry in $WpmRefusals would promise an engine-side branch that cannot exist --
+# the inverse of the drift this file otherwise guards. Structural half of its coverage; the
+# behavioural half lives in test/worker-smoke.mjs section 7 (a dying worker driven past the cap).
+''
+'--- host code: worker_wedged ownership ---'
+$wedgedDeclared = @($schema.refusals | Where-Object { $_.code -eq 'worker_wedged' }).Count
+$wedgedInTable = $script:WpmRefusals.ContainsKey('worker_wedged')
+if ($wedgedDeclared -eq 1 -and -not $wedgedInTable) {
+  $script:pass++
+  "  PASS  worker-wedged-is-host-code :: declared=$wedgedDeclared inDecisionTable=$wedgedInTable"
+} else {
+  $script:fail++
+  $failures += 'worker-wedged-is-host-code'
+  "  FAIL  worker-wedged-is-host-code :: declared=$wedgedDeclared inDecisionTable=$wedgedInTable"
+}
+
 # ---- the coverage claim itself ---------------------------------------------------------------
 # A green run over a subset is the failure mode this file exists to prevent, so the union of the
 # executed expectations is compared against the declared code set.
