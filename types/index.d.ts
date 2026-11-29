@@ -40,7 +40,11 @@ export type RefusalCode =
   | 'app_launch_denied' | 'policy_denied' | 'user_active'
   // 0.9.0. The caller sent a value outside the declared bounds (or a fraction where an integer was
   // declared); the pre-0.9.0 behavior was a silent clamp/round, which is what this code replaces.
-  | 'invalid_argument';
+  | 'invalid_argument'
+  // 0.11.0. The worker died as many times as the restart budget allows, so the HOST stopped
+  // restarting it. Emitted from lib/engine.js, never from the engine — the engine is the thing
+  // that is gone. The next step is reading the log, not retrying.
+  | 'worker_wedged';
 
 export type KeyInputMode = 'none' | 'inject';
 

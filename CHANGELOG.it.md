@@ -16,7 +16,20 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.11.0-rc.1 — 2026-11-29 (prerelease)
+
+**The restart counter has teeth now.** `WorkerClient` takes `maxRestarts` (default 3); once a
+worker has died past that budget `start()` refuses with a `worker_wedged` error instead of
+spawning yet another copy, and the tool layer surfaces it as the `worker_wedged` refusal code
+instead of the generic `action_failed`. Pre-0.11.0 this was the G3 shape: an unbounded respawn
+loop where every call against a wedging worker paid the full timeout again, invisibly.
+`action=status` echoes `restarts=N/max`, so the attempt number is readable before anything
+crashes. The schema/docs/refusal-table catch-up lands with rc.3. `test/worker-smoke.mjs` drives
+the cap against a deliberately-dying real worker (kill three times, the fourth call refuses);
+the mcp-bridge coordinate arm also now tolerates a negative virtual-screen origin (an extended
+monitor left of the primary measures `screenRect=-2560,...` and is not a failure).
 ## 0.10.0 — 2026-11-29
 
 **The coordinate/DPI contract is now enforced by gates, not by correct-but-unguarded code.** This line

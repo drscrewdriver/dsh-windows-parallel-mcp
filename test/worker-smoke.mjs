@@ -11,6 +11,9 @@
 // here would be measuring this machine's cold-start, not the product.
 //
 // Exit code 1 on any failed assertion.
+import { writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WorkerClient, resolvePowerShell, workerScript } from '../lib/engine.js';
 
 let pass = 0;
@@ -71,6 +74,40 @@ try {
   ok('one worker served every request', afterUnknown.result?.pid === ping.result?.pid,
     `first=${ping.result?.pid} last=${afterUnknown.result?.pid}`);
   ok('no restart happened', client.restarts === 0, `restarts=${client.restarts}`);
+
+  // ---- 7. the restart cap is enforced, not decorative (0.11.0 G3) --------------------------
+  // A dedicated client driven against a deliberately-dying script (`exit 1` before answering):
+  // the cap must arrive as the worker_wedged refusal naming the budget. Real deaths, real
+  // spawns — the acceptance shape is "kill the worker past the cap, the next call refuses",
+  // and a mock could pass while the real start() gate never fires.
+  const dying = join(tmpdir(), `wpm-dying-${process.pid}.ps1`);
+  writeFileSync(dying, 'exit 1\r\n', 'utf8');
+  const capped = new WorkerClient({ script: dying, requestTimeoutMs: 8000 });
+  try {
+    let deaths = 0;
+    for (let i = 0; i < 3; i++) {
+      let rejected = null;
+      try { await capped.request({ action: 'ping' }); }
+      catch (err) { rejected = err; }
+      ok(`dying worker call ${i + 1} rejects`, rejected !== null, 'resolved despite a script that exits');
+      // the exit event may trail the rejection by an event-loop tick; the counter is what
+      // matters, so wait for it rather than for a wall-clock guess
+      const deadline = Date.now() + 5000;
+      while (capped.restarts < i + 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      deaths = capped.restarts;
+    }
+    ok('every death was counted', deaths === 3, `restarts=${deaths}`);
+    let wedged = null;
+    try { await capped.request({ action: 'ping' }); }
+    catch (err) { wedged = err; }
+    ok('the call past the cap refuses with worker_wedged', wedged?.refusal === 'worker_wedged',
+      String(wedged?.message ?? wedged).slice(0, 160));
+    ok('the wedge message reports the exhausted budget', /3\/3/.test(String(wedged?.message)),
+      String(wedged?.message).slice(0, 220));
+  } finally {
+    await capped.dispose();
+    try { rmSync(dying, { force: true }); } catch { /* a temp file the OS will collect */ }
+  }
 } catch (err) {
   failures.push('uncaught');
   console.error(`  FAIL  uncaught: ${err?.stack ?? err}`);

@@ -153,7 +153,10 @@ try {
   const allText = blocks.map((b) => String(b.text ?? '')).join('\n');
   ok('a screenshot across the bridge does not throw when the host cannot take pixels',
     blocks.length >= 1 && !shot?.isError, `blocks=${blocks.map((b) => b.type).join('+')}`);
-  ok('the coordinate mapping is still there', /screenRect=\d+,\d+,\d+,\d+/.test(allText) && /scale=/.test(allText),
+  // -? is load-bearing: with an extended monitor LEFT of the primary, the virtual screen origin is
+  // negative (measured here: screenRect=-2560,0,2560,1440), and a mapping that only matches
+  // non-negative rects fails the arm on a correctly-functioning two-display machine.
+  ok('the coordinate mapping is still there', /screenRect=-?\d+,-?\d+,-?\d+,-?\d+/.test(allText) && /scale=/.test(allText),
     allText.split('\n')[0].slice(0, 80));
   ok('the refusal to show the picture is said out loud rather than silent',
     /image unavailable/i.test(allText) || blocks.some((b) => b.type === 'image'),

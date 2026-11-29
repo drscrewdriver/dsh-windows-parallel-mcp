@@ -193,6 +193,9 @@ ok('status reports which pause hotkey actually registered',
 // that from becoming a silent half-scale system is to make the stance a readable fact, not a promise.
 ok('status reports dpiAware, the fact every snapshot rect and screenshot pixel depends on',
   /\bdpiAware=(true|false)\b/.test(status.text), status.text?.slice(0, 300));
+// 0.11.0 G3: the restart budget is part of what "status" owes the reader — without it, a worker
+// on its third death looks exactly like one on its first.
+ok('status echoes the restart budget as restarts=N/max', /\brestarts=\d+\/3\b/.test(status.text), status.text?.slice(0, 320));
 
 const wins = await tool.execute({ action: 'windows' });
 ok('windows reaches the engine', wins.ok === true && wins.text.length > 0, wins.text?.slice(0, 160));
@@ -275,6 +278,35 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
     await imgCtx.dispose();
   } finally {
     WorkerClient.prototype.request = original;
+  }
+}
+
+// ---- 0.11.0 G3: a wedged worker is a refusal code, not a generic failure --------------------
+// The cap itself is driven for real against a dying process in test/worker-smoke.mjs; what this
+// arm pins is the MAPPING in the tool layer: when the client refuses with `worker_wedged`, the
+// caller must get that code and the budget in the text — pre-0.11.0 every worker-layer error
+// collapsed into action_failed, which is the silent-success family again ("retry" advice on a
+// call where retrying is the wrong answer). Simulated by patching start(), so the arm needs no
+// actual triple-crash and cannot pass by luck of a healthy desktop.
+{
+  const { WorkerClient } = await import('../lib/engine.js');
+  const originalStart = WorkerClient.prototype.start;
+  WorkerClient.prototype.start = function wedged() {
+    const err = new Error('engine worker will not be restarted again: it has died 3/3 restart-allowed times (simulated)');
+    /** @type {any} */ (err).refusal = 'worker_wedged';
+    throw err;
+  };
+  try {
+    const wedgeCtx = makeCtx();
+    mod.apply(wedgeCtx, {});
+    const wedgeTool = wedgeCtx.registered[0];
+    const wedged = await wedgeTool.execute({ action: 'click', hwnd: '1', x: 5, y: 5 });
+    ok('a capped-out worker surfaces as worker_wedged, not action_failed',
+      wedged.ok === false && wedged.refusal === 'worker_wedged', JSON.stringify(wedged).slice(0, 200));
+    ok('the wedge text names the restart budget', /restarts=\d+\/3/.test(String(wedged.text)), String(wedged.text).slice(0, 220));
+    await wedgeCtx.dispose();
+  } finally {
+    WorkerClient.prototype.start = originalStart;
   }
 }
 
