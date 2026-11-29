@@ -55,6 +55,18 @@ the operator a one-call answer to "what did wpm start and is it still running?".
 write: a disk failure never turns a running process into a reported error.
 
 
+## 0.14.0-rc.2 — 2026-11-29 (prerelease)
+
+**Retention is no longer invisible: `status` reports `shots=N/keep` and `auditLines=N/keep`.**
+A screenshot or audit log that hits its pruning threshold mid-session is a silent capacity event
+-- the operator learns about it only when a shot is missing or a decision record is gone. Now
+`action=status` includes both counters against their configured budgets (`shotsKeep` default 10,
+`auditKeep` default 2000), so `status` is the one-call health check that surfaces "you are within
+5 shots of pruning" before data disappears. Implementation: `readdirSync` on the shots directory
+counts `.png` files; `readFileSync` on audit.log counts non-empty lines; both are already in the
+same try/catch as the launch registry so a permission error degrades to -1/0 rather than throwing.
+
+
 ## 0.13.0 — 2026-11-29
 
 **Input semantics: one code point in, one atomic SendInput batch; `chars` is now code points.**
