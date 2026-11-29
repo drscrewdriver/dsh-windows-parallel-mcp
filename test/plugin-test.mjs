@@ -141,6 +141,18 @@ ok('no physical field anywhere in the contract', !/"physical"\s*:/i.test(JSON.st
   ok('refuseOutOfRange refuses a fraction where an integer is declared', rounded?.refusal === 'invalid_argument', String(rounded?.refusal));
 }
 
+// 0.9.0-rc.4 — G2: a fractional label is refused, never rounded to point at the next element.
+{
+  const I = mod._internals;
+  ok('labelField forwards an integer label with its snapId',
+    JSON.stringify(I.labelField({ label: 3, snapId: 's9' })) === JSON.stringify({ label: 3, snapId: 's9' }));
+  ok('labelField forwards nothing for an absent/<=0 label (coordinate/elementName addressing)',
+    Object.keys(I.labelField({ label: 0 })).length === 0 && Object.keys(I.labelField({})).length === 0);
+  let lf = null;
+  try { I.labelField({ label: 2.7, snapId: 's9' }); } catch (e) { lf = e; }
+  ok('labelField refuses 2.7 rather than rounding it to 3', lf?.refusal === 'invalid_argument' && /got 2.7/.test(String(lf?.reason ?? '')), String(lf?.refusal));
+}
+
 // 0.9.0-rc.3 — the applied cap is echoed on the result text, so the value that ran is readable rather
 // than assumed. This is the counterpart to refuseOutOfRange: refusing is half, telling the caller what
 // actually applied is the other half of not-lying.

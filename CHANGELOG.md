@@ -7,7 +7,17 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.9.0-rc.4 — 2026-11-29 (prerelease)
+
+**A fractional `label` is now refused, not rounded.** `Math.round(args.label)` at the click/type/focus
+build sites turned `label: 2.7` into `3` and then acted on the element BELOW the one the caller named —
+G2, and the worst of the silent rewrites because a rounded label is a different TARGET, not a different
+number. The three sites collapse into one `labelField` helper that accepts only a whole number > 0,
+forwards nothing when the caller is addressing by coordinates/elementName, and throws `invalid_argument`
+naming the sent fraction. validateArguments (rc.1) already rejects a fractional label on the shim path;
+this closes the buildRequest path the same way, so both delivery forms refuse identically.
 ## 0.9.0-rc.3 — 2026-11-29 (prerelease)
 
 **The out-of-range refusal is now a first-class code and the applied cap is echoed.** `invalid_argument`
