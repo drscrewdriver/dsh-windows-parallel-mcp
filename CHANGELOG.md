@@ -4,7 +4,20 @@
 Dates are the registry `time` values for each version, not git commit dates — a commit date records
 when someone typed, a publish time records when a version became installable, and only the second
 one is a promise to anyone installing it.
+
 
+## 0.9.0-rc.1 — 2026-11-29 (prerelease)
+
+**Argument validation now enforces the bounds the contract already declared.** `validateArguments`
+knew only `typeof` and `enum`, so `maxElements: 0`, `maxElements: 99999`, `maxWidth: -5` and
+`label: 2.7` all passed the gate and were silently clamped or rounded downstream — the caller acted
+on a value it never asked for and nothing said so. Out-of-range and fractional arguments are
+violations now, reported with the got-value. `src/schema/tools.json` carries an explicit
+`"integer": true` on every integer field, and the registered host schema mirrors the same
+minimum/maximum/integer constraints the model is told about. Also fixes three gate scripts that
+mis-reported on CRLF checkouts (self-test literals pinned to `\n`, the README release-line strip).
+No runtime behavior change for in-range calls; the actual refusals arrive in the following rc's of
+this line.
 ## 0.8.2 — 2026-11-24
 
 > Published 2026-11-24T04:59:02.972Z (registry `time` for 0.8.2, read from the packument, not from a commit date).

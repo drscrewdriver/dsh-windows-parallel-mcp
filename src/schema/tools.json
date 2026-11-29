@@ -106,15 +106,15 @@
         "type": "object",
         "properties": {
           "hwnd": { "type": "string", "description": "Target top-level window handle, as returned by wpm_windows." },
-          "x": { "type": "integer", "description": "Screen X coordinate (or image X with space:'image'). Must resolve to a child window of the target, otherwise the action is refused instead of being sent somewhere else." },
-          "y": { "type": "integer", "description": "Screen Y coordinate (or image Y with space:'image')." },
+          "x": { "type": "integer", "integer": true, "description": "Screen X coordinate (or image X with space:'image'). Must resolve to a child window of the target, otherwise the action is refused instead of being sent somewhere else." },
+          "y": { "type": "integer", "integer": true, "description": "Screen Y coordinate (or image Y with space:'image')." },
           "space": { "type": "string", "enum": ["screen", "image"], "default": "screen", "description": "Coordinate space of x/y. 'screen' (default) is physical screen pixels. 'image' means image pixels from the screenshot named by shotId; the engine converts them and still applies the point-ownership assertion, so a conversion bug cannot send the click to another window." },
           "shotId": { "type": "string", "description": "The shotId returned by wpm_screenshot. Required when space:'image' (a pre-worker refusal otherwise); an id that was already cleaned up is refused with stale_ref rather than reinterpreted." },
-          "label": { "type": "integer", "minimum": 1, "description": "Element number from wpm_snapshot. Act on that element through its UIA pattern instead of guessing from the point. x/y are still required and must fall inside the labelled element's rect, so 'the point is the contract' stays true." },
+          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot. Act on that element through its UIA pattern instead of guessing from the point. x/y are still required and must fall inside the labelled element's rect, so 'the point is the contract' stays true." },
           "snapId": { "type": "string", "description": "The snapId the label came from. A label whose snapId has been superseded is refused with stale_ref -- element numbers are only meaningful for the frame they were printed in." },
-          "settleMs": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
+          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
           "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the real cursor moves to the action point and is always restored, the focus is held until the action ends, and a three-phase HUD is mandatory. Requires the takeoverAllowed setting or the call is refused with takeover_unavailable." },
-          "takeoverMaxMs": { "type": "integer", "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
+          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
         },
         "required": ["hwnd", "x", "y"],
         "additionalProperties": false
@@ -133,13 +133,13 @@
           "hwnd": { "type": "string", "description": "Target top-level window handle." },
           "text": { "type": "string", "description": "Text to write. Empty string is refused: it cannot be distinguished from a channel that silently did nothing." },
           "elementName": { "type": "string", "description": "Optional UIA Name or AutomationId of the control to write into. Naming an element forces the UIA tier, because a message tier cannot address 'the control called X'." },
-          "label": { "type": "integer", "minimum": 1, "description": "Element number from wpm_snapshot: write into that element through its UIA pattern. A faster, unambiguous alternative to elementName on a tree you have already read." },
+          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot: write into that element through its UIA pattern. A faster, unambiguous alternative to elementName on a tree you have already read." },
           "snapId": { "type": "string", "description": "The snapId the label came from; a superseded snapId is refused with stale_ref." },
           "replace": { "type": "boolean", "default": false, "description": "Replace the existing value instead of appending to it." },
           "caretPosition": { "type": "string", "enum": ["idle", "start", "end"], "default": "idle", "description": "Message door only: where the caret should be before the characters are sent. 'idle' touches nothing (the caret is wherever the control left it, which for a never-focused field is position 0 -- measured). 'start' is EM_SETSEL(0,0); 'end' is EM_SETSEL(len,len) with len read from the control, because EM_SETSEL(-1,-1) is documented as document-end and measured as no-op on WinForms EDIT. On a value containing newlines the numeric end can land inside the buffer, so the result reports the requested and the applied pair and the readback judges. The UIA value channel replaces the whole value and has no caret to move: it answers caretIgnored=value-pattern instead of pretending." },
-          "settleMs": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
+          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
           "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the HUD is shown, the focus is held until the action ends, and (with keyInput) text may be typed into the foreground target." },
-          "takeoverMaxMs": { "type": "integer", "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." },
+          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." },
           "keyInput": { "type": "string", "enum": ["none", "inject"], "default": "none", "description": "Takeover only: 'inject' types the text with synthetic keyboard input into the foreground target, for windows with no message door and no UIA pattern (terminals). Requires keyInjectAllowed and the target in the foreground; otherwise the call is refused with keyinject_unavailable. The cursor is never moved by this path." }
         },
         "required": ["hwnd", "text"],
@@ -159,11 +159,11 @@
         "properties": {
           "hwnd": { "type": "string", "description": "Target top-level window handle." },
           "elementName": { "type": "string", "description": "UIA Name or AutomationId of the control that should hold focus." },
-          "label": { "type": "integer", "minimum": 1, "description": "Element number from wpm_snapshot: focus that element. A faster, unambiguous alternative to elementName on a tree you have already read." },
+          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot: focus that element. A faster, unambiguous alternative to elementName on a tree you have already read." },
           "snapId": { "type": "string", "description": "The snapId the label came from; a superseded snapId is refused with stale_ref." },
-          "settleMs": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
+          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
           "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the HUD is shown and the focus is held until the action ends, then restored. Requires the takeoverAllowed setting." },
-          "takeoverMaxMs": { "type": "integer", "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
+          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
         },
         "required": ["hwnd", "elementName"],
         "additionalProperties": false
@@ -195,7 +195,7 @@
         "type": "object",
         "properties": {
           "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows." },
-          "maxElements": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 300, "description": "Hard cap on returned elements; the text then says 'truncated at N of M' and `truncated` is true. Measured trees: 71 visible elements for an 816-node Electron window, so the default is deliberately loose." },
+          "maxElements": { "type": "integer", "integer": true, "minimum": 1, "maximum": 5000, "default": 300, "description": "Hard cap on returned elements; the text then says 'truncated at N of M' and `truncated` is true. Measured trees: 71 visible elements for an 816-node Electron window, so the default is deliberately loose." },
           "interactableOnly": { "type": "boolean", "default": true, "description": "Return only elements that expose a usable UIA pattern (the zero-cost first pass at a giant tree). Set false to see the whole visible tree, chrome included." },
           "sinceSnapId": { "type": "string", "description": "Report an incremental diff against this earlier snapId instead of re-describing every element: added / removed / changed, keyed by UIA RuntimeId. An unchanged tree produces an empty delta, which is the point -- repeating an unchanged table is the main token cost of a multi-step flow." },
           "intent": { "type": "string", "description": "What this frame is FOR (e.g. 'close the settings dialog'). It travels with the frame so a clean deciding subagent gets the goal and the numbered table together and answers with one label." }
@@ -216,7 +216,7 @@
         "properties": {
           "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows. Required unless fullScreen is true." },
           "fullScreen": { "type": "boolean", "default": false, "description": "Capture the whole virtual screen instead of one window. Off by default on purpose: silently capturing the owner's entire desktop is exactly the kind of quiet overreach this product refuses elsewhere." },
-          "maxWidth": { "type": "integer", "minimum": 0, "maximum": 7680, "default": 0, "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest." }
+          "maxWidth": { "type": "integer", "integer": true, "minimum": 0, "maximum": 7680, "default": 0, "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest." }
         },
         "required": [],
         "additionalProperties": false
@@ -233,8 +233,8 @@
         "type": "object",
         "properties": {
           "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows." },
-          "x": { "type": "integer", "description": "Screen X coordinate to preview. Must belong to the target window, otherwise the call is refused instead of reporting an element from another application." },
-          "y": { "type": "integer", "description": "Screen Y coordinate to preview." }
+          "x": { "type": "integer", "integer": true, "description": "Screen X coordinate to preview. Must belong to the target window, otherwise the call is refused instead of reporting an element from another application." },
+          "y": { "type": "integer", "integer": true, "description": "Screen Y coordinate to preview." }
         },
         "required": ["hwnd", "x", "y"],
         "additionalProperties": false
@@ -252,7 +252,7 @@
         "properties": {
           "target": { "type": "string", "description": "Program name or absolute exe path. It must appear in appLaunchAllow EXACTLY (case-insensitive, no wildcards, no prefixes): 'notepad' does not authorise 'notepad-helper.exe'." },
           "args": { "type": "string", "description": "One command line for the program. Recorded in the audit log verbatim; the whitelist does not parse it." },
-          "waitMs": { "type": "integer", "minimum": 0, "maximum": 30000, "default": 3000, "description": "How long to wait for the process to publish a top-level window. 0 returns immediately with the pid and no hwnd." }
+          "waitMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 30000, "default": 3000, "description": "How long to wait for the process to publish a top-level window. 0 returns immediately with the pid and no hwnd." }
         },
         "required": ["target"],
         "additionalProperties": false
@@ -290,10 +290,10 @@
         "properties": {
           "hwnd": { "type": "string", "description": "The window to act on. Required: without it there is no answer but no_hwnd, because 'the front window' is not a window this plugin may choose." },
           "op": { "type": "string", "enum": ["minimize", "restore", "move", "resize", "topmost"], "description": "Which change to make. The result reports the state that was read back afterwards, with verified=true only when it matches." },
-          "x": { "type": "integer", "description": "move: the target left edge in physical screen pixels." },
-          "y": { "type": "integer", "description": "move: the target top edge." },
-          "width": { "type": "integer", "minimum": 1, "description": "resize: the target width. A window may clamp it; the result says what it became." },
-          "height": { "type": "integer", "minimum": 1, "description": "resize: the target height." }
+          "x": { "type": "integer", "integer": true, "description": "move: the target left edge in physical screen pixels." },
+          "y": { "type": "integer", "integer": true, "description": "move: the target top edge." },
+          "width": { "type": "integer", "integer": true, "minimum": 1, "description": "resize: the target width. A window may clamp it; the result says what it became." },
+          "height": { "type": "integer", "integer": true, "minimum": 1, "description": "resize: the target height." }
         },
         "required": ["hwnd", "op"],
         "additionalProperties": false

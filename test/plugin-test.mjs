@@ -13,7 +13,7 @@
 // The ctx is a stub: this test is about the plugin's own contract, not about Cordis. Exit code 1 on
 // any failure.
 import { readFileSync } from 'node:fs';
-import { PARAMETERS, TOOL_NAME, parametersToJsonSchema } from '../lib/host-tools.js';
+import { PARAMETERS, TOOL_NAME, parametersToJsonSchema, validateArguments } from '../lib/host-tools.js';
 
 let pass = 0;
 const failures = [];
@@ -88,6 +88,22 @@ ok('the action discriminator is required', schema.required.includes('action'), J
 ok(`the discriminator enum equals the ${contractActions.length} contract actions`, JSON.stringify([...schema.properties.action.enum].sort()) === JSON.stringify(projectedActions),
   JSON.stringify(schema.properties.action.enum));
 ok('the registered schema forbids undeclared arguments', schema.additionalProperties === false);
+
+// 0.9.0 parameter contract: the bounds the model is TOLD about are the bounds the validator ENFORCES.
+// Before this, validateArguments only knew typeof and enum, so maxElements:0 / label:2.7 passed the
+// gate and were silently rewritten downstream -- the caller acted on a value it never asked for.
+{
+  const v = validateArguments(schema, { action: 'snapshot', hwnd: '1', maxElements: 99999 });
+  ok('maxElements above the declared maximum is a violation', v.some((p) => /maxElements.*<= 5000/.test(p)), JSON.stringify(v));
+  const z = validateArguments(schema, { action: 'snapshot', hwnd: '1', maxElements: 0 });
+  ok('maxElements below the declared minimum is a violation', z.some((p) => /maxElements.*>= 1/.test(p)), JSON.stringify(z));
+  const l = validateArguments(schema, { action: 'type', hwnd: '1', text: 'x', label: 2.7 });
+  ok('a fractional label is a violation, not something to round', l.some((p) => /label.*whole number/.test(p)), JSON.stringify(l));
+  const w = validateArguments(schema, { action: 'screenshot', hwnd: '1', maxWidth: -5 });
+  ok('a negative maxWidth is a violation, not "no limit"', w.some((p) => /maxWidth.*>= 0/.test(p)), JSON.stringify(w));
+  const good = validateArguments(schema, { action: 'snapshot', hwnd: '1', maxElements: 300 });
+  ok('an in-range call stays clean', good.length === 0, JSON.stringify(good));
+}
 
 // Every required argument each contract tool names must exist in the registered parameters, or the
 // model is told to send something the registry rejects.
