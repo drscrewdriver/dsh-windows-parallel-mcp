@@ -55,12 +55,27 @@ export function findTsc(start, depth = 0) {
  * compiler is meant to be used with sit at `<root>/node_modules/@types`; deriving it from the
  * compiler's own location keeps `tsconfig.checkjs.json` free of host paths while still resolving
  * `process`, `node:fs` and friends.
+ *
+ * WHY `node/` MUST BE PRESENT, NOT MERELY `@types`. An `@types` dir that lacks Node types (a
+ * browser-only sibling install, for example) makes the gate report 38 TS2307s that mean "this
+ * checkout has no ambient Node types" -- an environment fact, the exact class of noise the named
+ * skip exists to suppress. So the walk-up keeps climbing while no candidate contains `node`, and
+ * returns null (=> tsc's own defaults) when nothing does.
  * @param {string} tsc Absolute path of the tsc entry script.
- * @returns {string|null} Absolute path of the sibling `@types` directory, or null when absent.
+ * @returns {string|null} Absolute path of a `@types` directory carrying Node types, or null.
  */
 export function typesFor(tsc) {
-  const nodeModules = join(tsc, '..', '..', '..');
-  const at = join(nodeModules, '@types');
-  try { if (statSync(at).isDirectory()) return at; } catch { return null; }
+  // `<tsc>/../..` is the compiler's own `node_modules`; its parent dir is the package root whose
+  // `node_modules/@types` (a local `npm i --no-save @types/node`) must win before any climb-out.
+  let dir = join(tsc, '..', '..');
+  for (let hop = 0; hop < 4; hop += 1) {
+    const at = join(dir, '@types');
+    try {
+      if (statSync(at).isDirectory() && existsSync(join(at, 'node'))) return at;
+    } catch { /* keep climbing */ }
+    const parent = join(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
   return null;
 }

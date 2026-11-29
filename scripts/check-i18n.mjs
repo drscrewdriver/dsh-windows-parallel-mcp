@@ -64,7 +64,10 @@ for (const lang of LANGS) {
   const f = sibling('README.md', lang);
   if (!existsSync(f)) continue;
   const c = readFileSync(f, 'utf8');
-  const line = c.split('\n').find((l) => l.startsWith(RELEASE_LINE));
+  // Trim first: on a CRLF checkout the line ends with \r, `.` never matches it, and the
+  // anchored `$` makes the closing-** strip silently no-op (the gate then reports the whole
+  // sentence as the stated version).
+  const line = (c.split('\n').find((l) => l.startsWith(RELEASE_LINE)) || '').trim();
   need(Boolean(line), f + ': no "Current release" line at the top');
   if (!line) continue;
   const stated = line.slice(RELEASE_LINE.length).replace(/\*\*.*$/, '').trim();

@@ -139,10 +139,13 @@ export function check(files) {
 }
 
 const selfTest = process.argv.includes('--self-test');
+// Normalize CRLF on read (same reason as check-frame-single-source.mjs): the mutators match literal
+// strings containing \n, which a CRLF checkout silently defeats.
+const nf = (s) => s.replace(/\r\n/g, '\n');
 const files = {
-  [SCHEMA]: readFileSync(SCHEMA, 'utf8'),
-  [POLICY]: readFileSync(POLICY, 'utf8'),
-  [DECIDE]: readFileSync(DECIDE, 'utf8'),
+  [SCHEMA]: nf(readFileSync(SCHEMA, 'utf8')),
+  [POLICY]: nf(readFileSync(POLICY, 'utf8')),
+  [DECIDE]: nf(readFileSync(DECIDE, 'utf8')),
 };
 const problems = check(files);
 const notes = [];

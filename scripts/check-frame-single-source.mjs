@@ -108,7 +108,10 @@ export function check(src) {
 }
 
 const selfTest = process.argv.includes('--self-test');
-const src = readFileSync(WIN, 'utf8');
+// Normalize CRLF on read: the mutation templates below are written with \n, and on a CRLF checkout
+// every literal replace would miss its target -- the self-test would then "detect" nothing while
+// claiming to prove the gate non-vacuous.
+const src = readFileSync(WIN, 'utf8').replace(/\r\n/g, '\n');
 const problems = check(src);
 const notes = [];
 
