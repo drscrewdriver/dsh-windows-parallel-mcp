@@ -192,9 +192,23 @@ function Send-WpmKeyText {
       return @{ ok = $false; sent = $events; chars = $chars; aborted = $false
         reason = 'SendInput accepted no events for code point ' + $chars + ' (a higher-integrity foreground refuses input)' }
     }
-    Start-Sleep -Milliseconds 2
+    # 0.13.0 rc.3: adaptive throttle. First 8 code points get zero sleep (short text costs nothing);
+    # beyond that the inter-send gap scales with payload size so a 2000-char paste doesn't starve the
+    # message queue, but a 10-char type is <5ms total instead of the old 20ms.
+    if ($chars -gt 8) {
+      if ($totalCp -le 64) { Start-Sleep -Milliseconds 1 }
+      elseif ($totalCp -le 512) { Start-Sleep -Milliseconds 2 }
+      else { Start-Sleep -Milliseconds 3 }
+    }
   }
-  return @{ ok = $true; sent = $events; chars = $chars; aborted = $false; reason = '' }
+  # throttleMs reports what the effective gap was, so the caller can correlate wall time.
+  $throttleMs = 0
+  if ($chars -gt 8) {
+    if ($totalCp -le 64) { $throttleMs = 1 }
+    elseif ($totalCp -le 512) { $throttleMs = 2 }
+    else { $throttleMs = 3 }
+  }
+  return @{ ok = $true; sent = $events; chars = $chars; aborted = $false; throttleMs = $throttleMs; reason = '' }
 }
 
 function Send-WpmKeyPress {

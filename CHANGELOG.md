@@ -44,6 +44,17 @@ chars=3. The `chars` semantic change is BREAKING for any caller that compared it
 -- documented in the 0.13.0 promotion changelog.
 
 
+## 0.13.0-rc.3 — 2026-11-29 (prerelease)
+
+**Adaptive throttle: first 8 code points are zero-cost, then the gap scales.** The fixed 2 ms
+per-character `Start-Sleep` meant every 10-char type cost >=20 ms wall -- disproportionate for a
+burst that finishes inside a frame. Now: the first 8 code points get NO sleep (short payloads
+are <5 ms total), then 1 ms for <=64, 2 ms for <=512, 3 ms beyond. The returned `throttleMs`
+field reports what gap was applied, so the caller can correlate wall time without instrumenting
+the loop. A 2000-char paste still yields periodically, preventing the UI thread from being
+starved by a single burst.
+
+
 ## 0.12.0 — 2026-11-29
 
 **Concurrency: a slow call can no longer murder the calls queued behind it.** Promotes the
