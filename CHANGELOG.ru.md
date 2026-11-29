@@ -21,6 +21,22 @@ one is a promise to anyone installing it.
 
 
 
+## 0.12.0-rc.1 — 2026-11-29 (prerelease)
+
+**Requests are queued on the client, not inside the worker's stdin.** G4/F5: the worker is one
+serial loop (`worker.ps1` reads a line, answers, reads the next), yet every request timer started
+at its WRITE moment -- a slow action let a QUEUED request run its deadline out and `kill()` the
+worker out from under the request actually running. `WorkerClient.request()` now chains through a
+promise FIFO: one request is in flight at a time, its deadline starts when its line is really
+written, and the wait is observable. `action=status` carries three new client-side facts --
+`workerBusy`, `queueDepth`, `lastActionAgeMs` -- because a busy worker cannot answer questions
+about its own busyness. `abort` deliberately bypasses the queue (queue-jumping cancellation is
+the whole point; the latch file remains the second channel). `test/worker-smoke.mjs` §9 drives a
+slow real worker with two concurrent requests (busy/queued observed, both answered by the same
+pid, serial wall time, zero restarts); `plugin-test` pins the idle-status rendering. The schema
+fields and the `engine_busy` split land with rc.2/rc.3.
+
+
 ## 0.11.0 — 2026-11-29
 
 **State and recovery: the restart counter has teeth, and a kill cleans up.** Promotes the

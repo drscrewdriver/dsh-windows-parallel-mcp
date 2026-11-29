@@ -196,6 +196,12 @@ ok('status reports dpiAware, the fact every snapshot rect and screenshot pixel d
 // 0.11.0 G3: the restart budget is part of what "status" owes the reader — without it, a worker
 // on its third death looks exactly like one on its first.
 ok('status echoes the restart budget as restarts=N/max', /\brestarts=\d+\/3\b/.test(status.text), status.text?.slice(0, 320));
+// 0.12.0 G4: the queue facts travel with status too. This call runs with nothing else in flight,
+// so the honest snapshot is "idle": the concurrency shape itself is driven for real in
+// worker-smoke §9, but the RENDERING contract belongs here, next to the restart echo.
+ok('status reports the client queue as idle when nothing is queued',
+  /\bworkerBusy=false\b/.test(status.text) && /\bqueueDepth=0\b/.test(status.text) && /\blastActionAgeMs=\d+\b/.test(status.text),
+  status.text?.slice(0, 360));
 
 const wins = await tool.execute({ action: 'windows' });
 ok('windows reaches the engine', wins.ok === true && wins.text.length > 0, wins.text?.slice(0, 160));

@@ -134,6 +134,57 @@ try {
     await killer.dispose();
     try { rmSync(hang, { force: true }); } catch { /* temp */ }
   }
+
+  // ---- 9. the FIFO serialises and the queue is observable (0.12.0 G4) ----------------------
+  // A slow request against the REAL worker, with a second sent while it is in flight: before
+  // 0.12.0 both lines went into stdin back-to-back and each deadline ran from its own write --
+  // the queued one could kill the worker out from under the running one (F5). The chain must
+  // hold one request in flight, show the second in busyness(), and answer both from the SAME
+  // worker without a restart.
+  const slow = join(tmpdir(), `wpm-slow-${process.pid}.ps1`);
+  // BOM first: this host's PowerShell 5.1 decodes BOM-less files as GBK, and the check covers
+  // src/, not temp spares -- the same incident class the real worker's BOM guards.
+  const slowSrc = `\ufeffwhile ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  if ($line.Trim() -eq '') { continue }
+  $id = 'x'
+  $m = [regex]::Match($line, '"id":"(\\d+)"')
+  if ($m.Success) { $id = $m.Groups[1].Value }
+  Start-Sleep -Milliseconds 1500
+  $out = '{"id":"' + $id + '","ok":true,"result":{"pid":' + $PID + ',"slept":1500}}'
+  [Console]::Out.WriteLine($out)
+  [Console]::Out.Flush()
+}
+`;
+  writeFileSync(slow, slowSrc, 'utf8');
+  const fifo = new WorkerClient({ script: slow, requestTimeoutMs: 20000 });
+  try {
+    ok('an idle client reports itself idle', fifo.busyness().workerBusy === false && fifo.busyness().queueDepth === 0,
+      JSON.stringify(fifo.busyness()));
+    const p1 = fifo.request({ action: 'ping' });
+    await new Promise((r) => setTimeout(r, 150)); // let #1 reach the write before #2 is queued
+    const p2 = fifo.request({ action: 'ping' });
+    const bus = fifo.busyness();
+    ok('a concurrent request sees the worker busy', bus.workerBusy === true, JSON.stringify(bus));
+    ok('a concurrent request is queued, not written', bus.queueDepth === 1, JSON.stringify(bus));
+    const tSlow0 = Date.now();
+    const [e1, e2] = await Promise.all([p1, p2]);
+    const slowWall = Date.now() - tSlow0;
+    ok('both queued requests were answered', e1.ok === true && e2.ok === true, `${e1.ok}/${e2.ok}`);
+    ok('the slow answers proved serialisation (each slept)', e1.result?.slept === 1500 && e2.result?.slept === 1500);
+    ok('one worker served the whole queue', e1.result?.pid === e2.result?.pid && e1.result?.pid > 0,
+      `${e1.result?.pid} vs ${e2.result?.pid}`);
+    ok('two queued sleeps cost real serial wall time', slowWall >= 2800, `wall=${slowWall}ms`);
+    ok('the queue drained afterwards', fifo.busyness().workerBusy === false && fifo.busyness().queueDepth === 0,
+      JSON.stringify(fifo.busyness()));
+    ok('the last-action age clock is running', fifo.busyness().lastActionAgeMs >= 0 && fifo.lastActionAt > 0,
+      JSON.stringify(fifo.busyness()));
+    ok('no restart was needed to serialise', fifo.restarts === 0, `restarts=${fifo.restarts}`);
+  } finally {
+    await fifo.dispose();
+    try { rmSync(slow, { force: true }); } catch { /* temp */ }
+  }
 } catch (err) {
   failures.push('uncaught');
   console.error(`  FAIL  uncaught: ${err?.stack ?? err}`);
