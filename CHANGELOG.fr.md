@@ -21,6 +21,21 @@ one is a promise to anyone installing it.
 
 
 
+## 0.13.0-rc.1 — 2026-11-29 (prerelease)
+
+**SendCodePoint: one Unicode code point in, one atomic SendInput batch out.** The existing
+`SendChar(char)` emits two events for a BMP unit (unchanged, still exported for callers that
+know the plane), but the supplementary-plane path (`cp > 0xFFFF`) -- emoji, CJK ext-B, musical
+symbols -- now decomposes into the correct surrogate pair and queues FOUR events in a SINGLE
+`SendInput` call (highDown, lowDown, lowUp, highUp). The pair arrives adjacent and atomic: a
+strict DirectWrite/Chromium receiver that documents orphaned-surrogate drops gets a well-formed
+batch, not two orphans it must stitch (P0-d measured that lenient controls DO stitch, but the
+sending side should not rely on receiver tolerance). `scripts/probe-sendinput-unicode.ps1` arm C
+drives the real path: BMP=2 events, emoji=4 events, 'ok+U+1F600+fin' round-trips byte-identical
+through a WinForms TextBox. The calling loop in `Send-WpmKeyText` stays on `SendChar` until rc.2
+switches it to code-point iteration; this rc introduces the primitive and proves it.
+
+
 ## 0.12.0 — 2026-11-29
 
 **Concurrency: a slow call can no longer murder the calls queued behind it.** Promotes the

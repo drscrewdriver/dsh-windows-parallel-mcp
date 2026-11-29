@@ -75,6 +75,26 @@ public static class WpmInject
         return SendInput(2, pair, Marshal.SizeOf(typeof(INPUT)));
     }
 
+    // 0.13.0 G6 (P0): one Unicode CODE POINT, sent atomically. A supplementary-plane character
+    // (emoji: U+1F600 = D83D DE00) is a surrogate PAIR, and Windows only assembles it when the two
+    // units arrive adjacent in the SAME SendInput batch -- two separate SendChar calls emit two
+    // orphaned surrogates, which a lenient EDIT control stitches back (measured, findings P0-d) but
+    // a strict DirectWrite/Chromium receiver is documented to drop. Four events, one batch:
+    // highDown, lowDown, lowUp, highUp -- the pair lands correctly AND the receiver's own down/up
+    // pairing per code unit stays intact. BMP code points keep the exact two-event path above.
+    // Returns the number of events the OS accepted (0..2 BMP, 0..4 supplementary).
+    public static uint SendCodePoint(int cp) {
+        if (cp <= 0xFFFF) return SendChar((char)cp);
+        INPUT[] quad = new INPUT[4];
+        ushort hi = (ushort)(0xD800 + ((cp - 0x10000) >> 10));
+        ushort lo = (ushort)(0xDC00 + ((cp - 0x10000) & 0x3FF));
+        quad[0] = Make(hi, KEYEVENTF_UNICODE);
+        quad[1] = Make(lo, KEYEVENTF_UNICODE);
+        quad[2] = Make(lo, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+        quad[3] = Make(hi, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+        return SendInput(4, quad, Marshal.SizeOf(typeof(INPUT)));
+    }
+
     // A named key with optional modifiers -- used where a target needs RETURN/TAB rather than text.
     // The modifiers are held for the duration of the press and released in reverse order.
     public static uint SendCombo(ushort vk, ushort[] mods) {
