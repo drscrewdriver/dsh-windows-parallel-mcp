@@ -343,6 +343,28 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
   }
 }
 
+// ---- 0.12.0 G4: the schema speaks what the code now returns ----------------------------------
+// The three queue facts are rendered since rc.1; rc.3's promise is that the CONTRACT and the
+// registered description say so too -- a field a caller can only discover by reading lib/ is the
+// documentation drift this repo keeps gating against. Text-level assertions, matching the style
+// of the rest of this file.
+{
+  const statusTool = contract.tools.find((t) => t.name === 'wpm_status');
+  const desc = String(statusTool?.description ?? '');
+  ok('the contract declares the queue facts status renders',
+    desc.includes('workerBusy') && desc.includes('queueDepth') && desc.includes('lastActionAgeMs'),
+    desc.slice(0, 200));
+  ok('the registered host description speaks both lifecycle codes and the queue',
+    /engine_busy/.test(String(ctx.registered[0]?.description ?? ''))
+    && /worker_wedged/.test(String(ctx.registered[0]?.description ?? ''))
+    && /queued ahead of you/.test(String(ctx.registered[0]?.description ?? '')),
+    String(ctx.registered[0]?.description ?? '').slice(-220));
+  const engineBusyEntry = contract.refusals.find((r) => r.code === 'engine_busy');
+  ok('engine_busy is a declared runtime code with host ownership stated',
+    engineBusyEntry?.layer === 'runtime' && /lib\/engine\.js/.test(String(engineBusyEntry?.summary)),
+    JSON.stringify(engineBusyEntry?.summary ?? '').slice(0, 160));
+}
+
 // ---- the effect dimension reaches the caller (R1) -------------------------------------------
 // The engine has always computed `effect` (src/engine/engine.ps1); 0.1.2 dropped it on the floor, so
 // `proof=pass` could not be told apart from "the message was delivered and the app ignored it".

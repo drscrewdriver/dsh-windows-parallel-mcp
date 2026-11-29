@@ -52,6 +52,19 @@ worker plus a 600ms queue deadline -> queued caller refused, in-flight call comp
 restarts, client still serves afterwards.
 
 
+## 0.12.0-rc.3 — 2026-11-29 (prerelease)
+
+**The contract says out loud what the code has been returning since rc.1/rc.2.**
+`wpm_status`'s schema description now declares the client-side facts it renders -- `workerBusy`,
+`queueDepth`, `lastActionAgeMs` next to the `restarts=N/max` budget -- and the registered tool
+description names BOTH lifecycle codes with their opposite advice (`engine_busy`: retry, the
+worker lives; `worker_wedged`: stop, read the log; the description had been silently missing even
+`worker_wedged` since 0.11.0 -- caught by this round's sync, which is exactly the drift class
+`plugin-test` now pins with three text assertions). The host half's `action` parameter blurb and
+the stale "0.8.0 adds NO refusal code" note (three codes have joined since) were corrected in the
+same pass. MCP and DSH channels generate from the same schema, so both move together.
+
+
 ## 0.11.0 — 2026-11-29
 
 **State and recovery: the restart counter has teeth, and a kill cleans up.** Promotes the

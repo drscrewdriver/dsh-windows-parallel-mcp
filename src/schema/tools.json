@@ -44,7 +44,7 @@
     "transportDiscipline": "stdout is the protocol channel and nothing else is written there; a notification gets no reply; a non-JSON line gets -32700 with a null id and the server survives; an unknown method gets -32601 and the server survives; replies are keyed by id because the worker is asynchronous."
   },
   "notes": [
-    "0.8.0 adds NO action and NO refusal code. It adds a second transport for the same eleven actions, which is why `mcpProjection` names this file as the schema source: two delivery forms describing one engine is exactly the shape that drifts when one of them is copied.",
+    "0.8.0 adds no action of its own, and it is the reason BOTH projections name this file as the schema source: two delivery forms describing one engine is exactly the shape that drifts when one of them is copied. (The refusal vocabulary has grown since: `invalid_argument` 0.9.0, `worker_wedged` 0.11.0, `engine_busy` 0.12.0 -- all three live HERE first, and each rc line records its own additions.)",
     "The eleven tool names are fixed here so both delivery forms expose the same action surface.",
     "src/engine/engine.ps1 is the only implementation; this file is the contract, not a second implementation.",
     "docs/refusals.md is the human-readable form of `refusals`; scripts/check-refusals.mjs keeps them equal.",
@@ -178,7 +178,7 @@
       "action": "status",
       "engine": "Get-WpmStatus",
       "requiresTier": "readonly",
-      "description": "Report the engine's state and the desktop's focus table: paused flag, foreground window and pid, the control that holds keyboard focus, the age of the last human input, and the engine's stated stance. Read-only; useful before acting and after a refusal.",
+      "description": "Report the engine's state and the desktop's focus table: paused flag, foreground window and pid, the control that holds keyboard focus, the age of the last human input, and the engine's stated stance. From 0.12.0 it also reports the CLIENT-side facts the worker cannot speak for: the restart budget (`restarts=N/max`, 0.11.0) and the request queue (`workerBusy`, `queueDepth`, `lastActionAgeMs`) -- a busy serial worker cannot answer questions about its own busyness, so these are read from the host half's FIFO. Read-only; useful before acting and after a refusal, and it is the call to make `engine_busy` explainable.",
       "inputSchema": {
         "type": "object",
         "properties": {},
