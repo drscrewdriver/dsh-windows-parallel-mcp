@@ -21,6 +21,32 @@ one is a promise to anyone installing it.
 
 
 
+## 0.12.0 — 2026-11-29
+
+**Concurrency: a slow call can no longer murder the calls queued behind it.** Promotes the
+`0.12.0-rc.1..rc.3` line, closing defect G4 -- the serial worker plus per-request timers that
+started at WRITE time meant every waiting caller owned a loaded gun (`child.kill()`) aimed at
+the in-flight call (F5):
+
+- `WorkerClient.request()` goes through a client-side promise FIFO: one request in flight, the
+  request deadline starts when the line is really written, `abort` bypasses the queue (the
+  cancellation story is unchanged, the latch file remains the second channel).
+- `queueTimeoutMs` (default 5000) splits BUSY from BROKEN: waiting past the queue deadline is
+  refused with the new `engine_busy` code (20 in the three-source vocabulary) and the request is
+  never sent -- no execution, no kill, no restart; `requestTimeoutMs` keeps its old meaning for
+  a genuinely silent worker. The tool layer maps the rejection to the code, never to
+  `action_failed`.
+- `action=status` renders `workerBusy` / `queueDepth` / `lastActionAgeMs` beside the restart
+  budget, and the contract (schema description, registered tool description, refusal lists --
+  which had drifted: `worker_wedged` was missing from the tool description since 0.11.0) says the
+  same thing.
+- No breaking API: existing calls behave identically when nothing is concurrent; a call that
+  would pre-0.12.0 have killed the worker at its deadline now either waits (and can be observed
+  waiting) or gets a retryable refusal. `test/worker-smoke.mjs` §9/§10 drive both shapes against
+  injected-slow real workers (P0-e's "desktop cannot produce a 20s action" gap, closed by
+  injection); `plugin-test` pins the status rendering, the idle snapshot, and the tool mapping.
+
+
 ## 0.12.0-rc.1 — 2026-11-29 (prerelease)
 
 **Requests are queued on the client, not inside the worker's stdin.** G4/F5: the worker is one
