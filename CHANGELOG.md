@@ -33,6 +33,17 @@ through a WinForms TextBox. The calling loop in `Send-WpmKeyText` stays on `Send
 switches it to code-point iteration; this rc introduces the primitive and proves it.
 
 
+## 0.13.0-rc.2 — 2026-11-29 (prerelease)
+
+**`Send-WpmKeyText` iterates code points, not UTF-16 units.** The per-character loop now calls
+`SendCodePoint` (rc.1's primitive) and advances by 2 for a surrogate pair. `$chars` counts CODE
+POINTS: `"abc"` = 3, `"a\u{1F600}b"` = 3 (was 4 under the old UTF-16-unit iteration). The abort
+reason reports "N of M code points". `events` reflects the real count (2 per BMP, 4 per
+supplementary). Validated live: `abc` = 6 events (3*2), `a-emoji-b` = 8 events (2+4+2), both
+chars=3. The `chars` semantic change is BREAKING for any caller that compared it to `Text.Length`
+-- documented in the 0.13.0 promotion changelog.
+
+
 ## 0.12.0 — 2026-11-29
 
 **Concurrency: a slow call can no longer murder the calls queued behind it.** Promotes the

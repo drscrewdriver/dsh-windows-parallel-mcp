@@ -145,25 +145,44 @@ function Send-WpmKeyText {
     [int]$CheckEveryMs = 50
   )
   if (-not $Text) { return @{ ok = $false; sent = 0; chars = 0; aborted = $false; reason = 'empty payload' } }
+  # Total code points in the payload (for the abort reason); one pass, cheap.
+  $totalCp = 0
+  for ($k = 0; $k -lt $Text.Length; ) {
+    $u = [int][char]$Text[$k]
+    if ($u -ge 0xD800 -and $u -le 0xDBFF -and ($k + 1) -lt $Text.Length) { $k += 2 } else { $k += 1 }
+    $totalCp++
+  }
   $chars = 0
   $events = 0
   $lastCheck = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  for ($i = 0; $i -lt $Text.Length; $i++) {
+  # 0.13.0 rc.2: iterate by CODE POINT, not UTF-16 unit. A surrogate pair (emoji, CJK ext-B)
+  # is ONE code point = one SendCodePoint call = one 4-event batch; $chars counts code points
+  # ("\U0001F600" -> chars=1, not 2). The loop advances $i by 2 for a high surrogate and 1
+  # otherwise.
+  for ($i = 0; $i -lt $Text.Length; ) {
+    $unit = [int][char]$Text[$i]
+    if ($unit -ge 0xD800 -and $unit -le 0xDBFF -and ($i + 1) -lt $Text.Length) {
+      $cp = [char]::ConvertToUtf32([char]$Text[$i], [char]$Text[$i + 1])
+      $i += 2
+    } else {
+      $cp = $unit
+      $i += 1
+    }
     if ($ShouldAbort) {
-      $dueByCount = ($CheckEveryChars -gt 0) -and (($i % $CheckEveryChars) -eq 0)
+      $dueByCount = ($CheckEveryChars -gt 0) -and (($chars % $CheckEveryChars) -eq 0)
       $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
       $dueByTime = (($nowMs - $lastCheck) -ge $CheckEveryMs)
-      if ($i -gt 0 -and ($dueByCount -or $dueByTime)) {
+      if ($chars -gt 0 -and ($dueByCount -or $dueByTime)) {
         $lastCheck = $nowMs
         $stop = $false
         try { $stop = [bool](& $ShouldAbort) } catch { $stop = $false }
         if ($stop) {
           return @{ ok = $false; sent = $events; chars = $chars; aborted = $true
-            reason = 'interrupted after ' + $chars + ' of ' + $Text.Length + ' characters' }
+            reason = 'interrupted after ' + $chars + ' of ' + $totalCp + ' code points' }
         }
       }
     }
-    $queued = [WpmInject]::SendChar([char]$Text[$i])
+    $queued = [WpmInject]::SendCodePoint($cp)
     $events += [int]$queued
     $chars += 1
     # Progress is published per character so a caller watching [WpmCtl]::InjectedChars (the HUD does)
@@ -171,7 +190,7 @@ function Send-WpmKeyText {
     [WpmCtl]::InjectedChars = $chars
     if ($queued -eq 0) {
       return @{ ok = $false; sent = $events; chars = $chars; aborted = $false
-        reason = 'SendInput accepted no events for character ' + $i + ' (a higher-integrity foreground refuses input)' }
+        reason = 'SendInput accepted no events for code point ' + $chars + ' (a higher-integrity foreground refuses input)' }
     }
     Start-Sleep -Milliseconds 2
   }
