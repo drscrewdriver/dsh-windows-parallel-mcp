@@ -44,6 +44,17 @@ chars=3. The `chars` semantic change is BREAKING for any caller that compared it
 -- documented in the 0.13.0 promotion changelog.
 
 
+## 0.14.0-rc.1 — 2026-11-29 (prerelease)
+
+**Launch registry: every started process is recorded, and `status` reports the live count.**
+A new `lib/launch-log.js` module maintains `%LOCALAPPDATA%\wpm\launched.jsonl` -- one JSON line
+per successful launch `{pid, target, args, ts}`, pruned at 500 entries. On a successful launch,
+`lib/index.js` appends the record and stamps `startedBy=wpm` on the result so the caller sees the
+provenance without parsing the file. `action=status` now reports `launched=alive/total`, giving
+the operator a one-call answer to "what did wpm start and is it still running?". Best-effort
+write: a disk failure never turns a running process into a reported error.
+
+
 ## 0.13.0 — 2026-11-29
 
 **Input semantics: one code point in, one atomic SendInput batch; `chars` is now code points.**
