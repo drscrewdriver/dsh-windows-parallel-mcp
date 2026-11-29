@@ -8,7 +8,27 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.9.0 — 2026-11-29
+
+**Breaking: out-of-range and fractional arguments are now refused, not silently rewritten.** A caller
+that acted on a value it never asked for was the whole class of silent-fake-success this line set out to
+kill (upstream #635 is the same shape). Four changes land together across the rc's:
+
+- **`validateArguments` enforces the declared bounds** (`0.9.0-rc.1`). The schema always said
+  `maxElements∈[1,5000]`, `maxWidth∈[0,7680]`, `waitMs∈[0,30000]`, `takeoverMaxMs∈[500,60000]`, `label`
+  an integer ≥ 1 — nothing checked them. Now a wrong typeof, range, or integer is a violation.
+- **`clampNumber` split** (`0.9.0-rc.2`): `clampSetting` keeps the tolerant clamp for configuration
+  values (a stale setting must not brick the tool), `refuseOutOfRange` guards call arguments.
+- **New refusal code `invalid_argument`** (`0.9.0-rc.3`), with three executable engine cases and an
+  `<cap>=N applied` echo on snapshot/screenshot so the value that RAN is readable, not assumed.
+- **A fractional `label` is refused, not rounded** (`0.9.0-rc.4`): rounding 2.7→3 acted on a different
+  element than the one named — the most dangerous rewrite, now a refusal.
+
+**Migration:** any caller relying on the old wide behavior (e.g. passing `maxElements: 99999` and getting
+5000 back) must now send a value inside the declared range or handle `invalid_argument`. In-range calls
+are unchanged. Settings behavior is unchanged by design.
 ## 0.9.0-rc.4 — 2026-11-29 (prerelease)
 
 **A fractional `label` is now refused, not rounded.** `Math.round(args.label)` at the click/type/focus
