@@ -11,7 +11,9 @@
 //
 // It validates the schema itself with a deliberately small JSON Schema subset (type / required /
 // additionalProperties / minimum / maximum): the point is to catch a wrong contract, not to
-// re-implement validator semantics. Exit code 1 on any problem.
+// re-implement validator semantics. One exception is deliberate: a refusalCase that ASSERTS
+// invalid_argument supplies an out-of-range number on purpose, so the bounds arm is stood down for
+// that case alone (see validate's allowBoundsViolation). Exit code 1 on any problem.
 import { readFileSync, existsSync } from 'node:fs';
 import { PARAMETERS } from '../lib/host-tools.js';
 
@@ -20,7 +22,7 @@ const problems = [];
 const fail = (m) => problems.push(m);
 
 // --- the small validator --------------------------------------------------------------------
-function validate(sch, value, path) {
+function validate(sch, value, path, allowBoundsViolation = false) {
   const t = sch.type;
   if (t === 'object') {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) { fail(`${path}: expected object`); return; }
@@ -31,14 +33,19 @@ function validate(sch, value, path) {
         if (sch.additionalProperties === false) fail(`${path}: undeclared property '${k}'`);
         continue;
       }
-      validate(props[k], value[k], `${path}.${k}`);
+      validate(props[k], value[k], `${path}.${k}`, allowBoundsViolation);
     }
     return;
   }
   if (t === 'integer') {
     if (!Number.isInteger(value)) { fail(`${path}: expected integer, got ${JSON.stringify(value)}`); return; }
-    if (sch.minimum !== undefined && value < sch.minimum) fail(`${path}: ${value} < minimum ${sch.minimum}`);
-    if (sch.maximum !== undefined && value > sch.maximum) fail(`${path}: ${value} > maximum ${sch.maximum}`);
+    // A case that ASSERTS invalid_argument supplies a deliberately out-of-range number; that is the
+    // whole test, so the bounds check is skipped for it here. The type check above still runs: an
+    // invalid_argument case is about a value OUT OF RANGE, not about a wrong type sneaking through.
+    if (!allowBoundsViolation) {
+      if (sch.minimum !== undefined && value < sch.minimum) fail(`${path}: ${value} < minimum ${sch.minimum}`);
+      if (sch.maximum !== undefined && value > sch.maximum) fail(`${path}: ${value} > maximum ${sch.maximum}`);
+    }
     return;
   }
   if (t === 'string') {
@@ -209,7 +216,7 @@ for (const c of schema.refusalCases) {
   if (c.tool === null) { fail(`${c.id}: engine-mode case must name a tool`); continue; }
   const tool = schema.tools.find((t) => t.name === c.tool);
   if (!tool) continue; // check-refusals.mjs reports the unknown tool
-  validate(tool.inputSchema, c.args, `${c.id}.args`);
+  validate(tool.inputSchema, c.args, `${c.id}.args`, c.expect === 'invalid_argument');
 }
 
 // --- the delivery form must not have leaked into the contract -------------------------------

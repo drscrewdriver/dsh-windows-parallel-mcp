@@ -9,7 +9,17 @@ when someone typed, a publish time records when a version became installable, an
 one is a promise to anyone installing it.
 
 
+
 
+## 0.9.0-rc.3 — 2026-11-29 (prerelease)
+
+**The out-of-range refusal is now a first-class code and the applied cap is echoed.** `invalid_argument`
+joins the refusal vocabulary (decide.ps1 table, `src/schema/tools.json`, `docs/refusals.md`) with three
+executable engine cases — `snapshot maxElements:0`, `screenshot maxWidth:-5`, `launch waitMs:999999` —
+so the gate proves the code fires, not just that it is named. Snapshot and screenshot results now carry
+an `...=N applied` segment showing the cap that actually ran, closing the last way a caller could act on
+a value it did not send. The layer is `runtime` by this repo's convention (the code physically fires
+from `engine.ps1`, the read paths bypass `decide.ps1`), the same shape as the pre-worker `stale_ref`.
 ## 0.9.0-rc.2 — 2026-11-29 (prerelease)
 
 **`clampNumber` is now two functions with two different promises.** `clampSetting` keeps the tolerant

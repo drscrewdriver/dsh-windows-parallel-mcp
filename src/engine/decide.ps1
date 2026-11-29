@@ -54,6 +54,9 @@ $script:WpmRefusals = @{
   policy_denied        = 'the action''s declared tier is above what the policy setting allows. Next step: raise policy in settings (readonly < quiet < balanced < full) -- NOT retrying this call'
   user_active          = 'the owner was at the keyboard when this was asked for (last physical input younger than policyIdleMs) and the action needs the takeover tier. This product does not open a dialog at someone who is typing -- a popup is a second disturbance dressed as consent. Next step: wait for idle, or pass forceUserActive:true explicitly (it is recorded in the audit log as forced)'
   app_launch_denied    = 'launch is not authorised: appLaunchAllowed is off, or the program is not on the appLaunchAllow whitelist (an empty whitelist means nothing may launch). Next step: the OWNER adds the exact name to the whitelist; a wildcard does not exist and this refusal is not a transient failure to retry through'
+  # ---- 0.9.0 argument contract. The number was outside the bounds the schema declares; pre-0.9.0 the
+  # host quietly clamped or rounded it, so the caller acted on a value it never sent.
+  invalid_argument     = 'a numeric argument is outside the bounds the tool schema declares (or a fraction where an integer is required); the value is refused as sent, never clamped or rounded on the caller''s behalf. Next step: re-send inside the stated range'
 }
 
 # THE LADDER, mirrored from lib/policy.js. Two copies of an ordering is normally the bug pattern this

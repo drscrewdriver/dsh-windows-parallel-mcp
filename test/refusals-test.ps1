@@ -155,9 +155,22 @@ function Invoke-Case([object]$case) {
           $r = Invoke-WpmAction @common -Action focus -ElementName ([string](Get-CaseArg $ca 'elementName')) `
             -Label ([int](Get-CaseArg $ca 'label')) -SnapId ([string](Get-CaseArg $ca 'snapId'))
         } elseif ($tool -eq 'wpm_snapshot') {
-          $r = Invoke-WpmAction @common -Action snapshot
+          # 0.9.0: maxElements travels like launch's waitMs below -- conditionally, so an absent field
+          # stays the engine default (300) instead of becoming a binding-time 0 the bounds check (rightly)
+          # refuses. Passing 0 unconditionally would turn every older snapshot case into invalid_argument.
+          $me = Get-CaseArg $ca 'maxElements'
+          if ($null -ne $me) {
+            $r = Invoke-WpmAction @common -Action snapshot -MaxElements ([int]$me)
+          } else {
+            $r = Invoke-WpmAction @common -Action snapshot
+          }
         } elseif ($tool -eq 'wpm_screenshot') {
-          $r = Invoke-WpmAction @common -Action screenshot -FullScreen ([bool](Get-CaseArg $ca 'fullScreen'))
+          $mw = Get-CaseArg $ca 'maxWidth'
+          if ($null -ne $mw) {
+            $r = Invoke-WpmAction @common -Action screenshot -FullScreen ([bool](Get-CaseArg $ca 'fullScreen')) -MaxWidth ([int]$mw)
+          } else {
+            $r = Invoke-WpmAction @common -Action screenshot -FullScreen ([bool](Get-CaseArg $ca 'fullScreen'))
+          }
         } elseif ($tool -eq 'wpm_preview') {
           $r = Invoke-WpmAction @common -Action preview -X ([int](Get-CaseArg $ca 'x')) -Y ([int](Get-CaseArg $ca 'y'))
         } elseif ($tool -eq 'wpm_status') {

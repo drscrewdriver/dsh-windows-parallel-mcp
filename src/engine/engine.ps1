@@ -229,6 +229,28 @@ function Invoke-WpmAction {
     abortChord = ''; keysInjected = 0; injectedChars = 0
   }
 
+  # ---- 0.9.0 argument bounds, enforced in parallel with the host ---------------------------------
+  # The host refuses an out-of-range number before the worker ever sees it; this is the same contract
+  # on the MCP form and any direct worker call. A number that arrived out of bounds must be REFUSED
+  # naming what was sent, never quietly pressed into range -- a silent clamp is how maxElements: 0
+  # came to mean 1 and maxWidth: -5 came to mean "no limit".
+  $bounds = @()
+  if ($Action -eq 'snapshot' -and ($MaxElements -lt 1 -or $MaxElements -gt 5000)) {
+    $bounds += "maxElements must be in [1, 5000] (got $MaxElements)"
+  }
+  if ($Action -eq 'screenshot' -and ($MaxWidth -lt 0 -or $MaxWidth -gt 7680)) {
+    $bounds += "maxWidth must be in [0, 7680] (got $MaxWidth)"
+  }
+  if ($Takeover -and ($TakeoverMaxMs -lt 500 -or $TakeoverMaxMs -gt 60000)) {
+    $bounds += "takeoverMaxMs must be in [500, 60000] (got $TakeoverMaxMs)"
+  }
+  if ($bounds.Count) {
+    $result.refusal = 'invalid_argument'
+    $result.reason = $script:WpmRefusals.invalid_argument + ' [' + ($bounds -join '; ') + ']'
+    $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+    return $result
+  }
+
   # A QUERY IS NOT AN ACTION, and this branch is early on purpose. It used to sit inside the action
   # chain, where 'status' fell through to the UIA branch and INVOKED the pattern it found -- a call
   # whose entire purpose is to report state would click a control. It is also placed before the
@@ -274,6 +296,9 @@ function Invoke-WpmAction {
     }
     $result.channel = 'none'; $result.tier = 'none'
     if ($Action -eq 'snapshot') {
+      # 0.9.0 echo: the cap that WAS applied travels back on the result, so "the value I sent is the
+      # value that ran" is readable instead of assumed (paired with the host's applied line).
+      $result.maxElements = $MaxElements
       try {
         $snap = Get-WpmSnapshotTree -Hwnd $h -MaxElements $MaxElements -InteractableOnly $InteractableOnly `
           -Intent $Intent -SinceSnapId $SinceSnapId
@@ -315,6 +340,8 @@ function Invoke-WpmAction {
       return $result
     }
     if ($Action -eq 'screenshot') {
+      # 0.9.0 echo, same rule as snapshot.maxElements: the width cap that actually ran.
+      $result.maxWidth = $MaxWidth
       try {
         $shot = Get-WpmScreenshot -Hwnd $h -FullScreen $FullScreen -MaxWidth $MaxWidth -Keep $ShotsKeep
       } catch {
@@ -1037,6 +1064,15 @@ function Invoke-WpmDesktopAction {
   $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $result = @{ ok = $false; action = $Action; hwnd = $Hwnd; refusal = ''; reason = ''; detail = ''
     effect = 'unverified'; latencyMs = 0 }
+
+  if ($Action -eq 'launch' -and ($WaitMs -lt 0 -or $WaitMs -gt 30000)) {
+    # 0.9.0: waitMs out of bounds is refused naming the sent value (the bounds live here rather than
+    # in Invoke-WpmAction's block because launch dispatches to this function; worker.ps1:223).
+    $result.refusal = 'invalid_argument'
+    $result.reason = $script:WpmRefusals.invalid_argument + " [waitMs must be in [0, 30000] (got $WaitMs)]"
+    $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+    return $result
+  }
 
   if ($Action -eq 'launch') {
     # The engine re-runs the gate and the whitelist through the SAME table the host used. A permission

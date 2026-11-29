@@ -141,6 +141,18 @@ ok('no physical field anywhere in the contract', !/"physical"\s*:/i.test(JSON.st
   ok('refuseOutOfRange refuses a fraction where an integer is declared', rounded?.refusal === 'invalid_argument', String(rounded?.refusal));
 }
 
+// 0.9.0-rc.3 — the applied cap is echoed on the result text, so the value that ran is readable rather
+// than assumed. This is the counterpart to refuseOutOfRange: refusing is half, telling the caller what
+// actually applied is the other half of not-lying.
+{
+  const snapText = mod._internals.formatResult('snapshot', { ok: true, snapId: 's1', frame: 'dwm', frameCheck: 'pass', total: 9000, count: 5000, truncated: true, maxElements: 5000, elements: [] });
+  const sline = (snapText?.text ?? '').split('\n').join(' ');
+  ok('snapshot echoes the applied maxElements cap', /maxElements=5000 applied/.test(sline), sline.slice(0, 160));
+  const shotText = mod._internals.formatResult('screenshot', { ok: true, shotId: 'x', screenRect: { left: 0, top: 0, right: 10, bottom: 10 }, imageSize: { width: 10, height: 10 }, scale: 1, maxWidth: 7680 });
+  const hline = (shotText?.text ?? '').split('\n').join(' ');
+  ok('screenshot echoes the applied maxWidth cap', /maxWidth=7680 applied/.test(hline), hline.slice(0, 160));
+}
+
 // ---- apply(): registration + real calls ---------------------------------------------------
 const ctx = makeCtx();
 const applyReturn = mod.apply(ctx, {});
