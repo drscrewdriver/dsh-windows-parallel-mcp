@@ -531,6 +531,23 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   }
 }
 
+// ---- 0.11.0 G7: the audit can carry a host event -------------------------------------------
+// The timeout kill records itself as event=worker_killed. The shape is what a 3 a.m. reader
+// filters on, so the field must arrive on the line without disturbing the decision/code
+// contract -- asserted at unit level (auditLine is pure), wired end-to-end by the worker-smoke spy.
+{
+  const { auditLine } = await import('../lib/audit.js');
+  const line = JSON.parse(auditLine({
+    action: 'screenshot', decision: 'allow', code: 'worker_killed', event: 'worker_killed',
+    detail: 'pid=4242 killed after 700ms without an answer; restarts=1/3',
+  }));
+  ok('audit lines can carry an event field', line.event === 'worker_killed', JSON.stringify(line).slice(0, 160));
+  ok('  ... without breaking the decision/code contract',
+    line.decision === 'allow' && line.code === 'worker_killed', JSON.stringify(line).slice(0, 160));
+  const plain = JSON.parse(auditLine({ action: 'click', decision: 'deny', code: 'no_hwnd' }));
+  ok('an ordinary decision line still carries no event field', !('event' in plain), JSON.stringify(Object.keys(plain)));
+}
+
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();

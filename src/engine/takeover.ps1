@@ -117,7 +117,8 @@ function Restore-WpmCursorTakeover {
 
 function Get-WpmTakeoverLatchPath {
   # Per-process latch so two workers cannot confuse each other's interruption, and so a stale file from
-  # a crashed worker can never abort a live one. The host half writes the same path (lib/index.js).
+  # a crashed worker can never abort a live one. The host half writes the same path (lib/engine.js
+  # since 0.11.0, where the timeout kill arms it too).
   param([int]$ProcessId = $PID)
   $base = $env:LOCALAPPDATA
   if (-not $base) { $base = [System.IO.Path]::GetTempPath() }

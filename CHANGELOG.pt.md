@@ -17,7 +17,20 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.11.0-rc.2 — 2026-11-29 (prerelease)
+
+**A timeout kill now cleans up after itself.** Before this, the deadline branch of `request()`
+just called `kill()`: a half-stuck engine loop never got its abort signal, and the
+`takeover-abort.<pid>` latch file written during host cancellation could outlive the process
+whose death it was supposed to help explain. The kill order is now: arm the latch FIRST (a loop
+that still polls unwinds the cursor it holds, which `kill()` alone never does), kill, and tie
+the latch file's lifetime to the process so no orphan is left for a recycled pid to trip over.
+The host records the deliberate plug-pull in the audit as `event=worker_killed` (pid, action,
+deadline, restart budget) -- "the worker died" and "this code stopped it on purpose" are now
+distinguishable from the log alone. `abortLatchPath` moved to `lib/engine.js` as the single
+source of the latch location for both host halves.
 ## 0.11.0-rc.1 — 2026-11-29 (prerelease)
 
 **The restart counter has teeth now.** `WorkerClient` takes `maxRestarts` (default 3); once a

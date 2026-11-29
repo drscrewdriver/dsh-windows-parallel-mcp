@@ -11,10 +11,10 @@
 // here would be measuring this machine's cold-start, not the product.
 //
 // Exit code 1 on any failed assertion.
-import { writeFileSync, rmSync } from 'node:fs';
+import { writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WorkerClient, resolvePowerShell, workerScript } from '../lib/engine.js';
+import { WorkerClient, resolvePowerShell, workerScript, abortLatchPath } from '../lib/engine.js';
 
 let pass = 0;
 const failures = [];
@@ -107,6 +107,32 @@ try {
   } finally {
     await capped.dispose();
     try { rmSync(dying, { force: true }); } catch { /* a temp file the OS will collect */ }
+  }
+
+  // ---- 8. a timeout kill arms the latch and leaves no orphan (0.11.0 G7) --------------------
+  // A worker that never answers must be killed WITH the abort latch written first (a
+  // half-stuck loop still polls it), and the latch must die with the process -- the
+  // acceptance shape is "after one kill, no takeover-abort.* orphan is left behind".
+  const hang = join(tmpdir(), `wpm-hang-${process.pid}.ps1`);
+  writeFileSync(hang, 'Start-Sleep -Seconds 30\r\n', 'utf8');
+  let killInfo = null;
+  const killer = new WorkerClient({ script: hang, requestTimeoutMs: 700, onTimeoutKill: (info) => { killInfo = info; } });
+  try {
+    let timed = null;
+    try { await killer.request({ action: 'screenshot' }); }
+    catch (err) { timed = err; }
+    ok('a silent worker hits its deadline', timed !== null && /did not answer/.test(String(timed?.message)),
+      String(timed?.message ?? 'resolved').slice(0, 120));
+    ok('the kill was announced to the host with pid and action',
+      killInfo !== null && killInfo.pid > 0 && killInfo.action === 'screenshot', JSON.stringify(killInfo));
+    const until = Date.now() + 8000;
+    while (killer.restarts < 1 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    ok('the killed worker was counted as a restart', killer.restarts === 1, `restarts=${killer.restarts}`);
+    ok('the abort latch did not outlive the worker', !existsSync(abortLatchPath(killInfo?.pid ?? 0)),
+      abortLatchPath(killInfo?.pid ?? 0));
+  } finally {
+    await killer.dispose();
+    try { rmSync(hang, { force: true }); } catch { /* temp */ }
   }
 } catch (err) {
   failures.push('uncaught');
