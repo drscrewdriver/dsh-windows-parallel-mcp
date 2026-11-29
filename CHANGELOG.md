@@ -12,7 +12,25 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.10.0 — 2026-11-29
+
+**The coordinate/DPI contract is now enforced by gates, not by correct-but-unguarded code.** This line
+adds no behavior to the engine — every rect was already a physical pixel and every capture already
+carried `dpiAware` — it closes G5 by making a regression impossible to land silently. The upstream bug
+class (#607/#638/#505/#504: a 150% screenshot that is really 2/3 scale, coordinates that go wrong after
+a monitor change) is turned into a red here:
+
+- **`check-dpi-contract.mjs`** (static, self-tested) asserts PER_MONITOR_AWARE_V2 is actually set, that
+  `dpiAware` is produced→forwarded→printed on both screenshot and status, and that no engine file reads a
+  DPI-virtualized coordinate source (`Screen.PrimaryScreen` / `SystemInformation.WorkingArea` /
+  `SystemParameters.WorkingArea`). Deleting the awareness line fails the gate.
+- **geometry-truth self-consistency** — `imageSize == round(screenRect * scale)` and
+  `scale == imageSize.width / screenRect.width`, with a non-vacuity arm that a wrong scale is rejected.
+- **mixed-DPI probe** — reports an honest `SKIP` on a uniform desktop rather than a fake green.
+
+No migration needed; the public contract and runtime behavior are unchanged.
 ## 0.10.0-rc.3 — 2026-11-29 (prerelease)
 
 **A mixed-DPI arm that refuses to fake a green.** `scripts/probe-mixed-dpi.ps1` enumerates every
