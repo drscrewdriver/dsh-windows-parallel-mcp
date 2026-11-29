@@ -37,7 +37,10 @@ export type RefusalCode =
   | 'restore_failed' | 'takeover_aborted' | 'stale_ref'
   // 0.7.0. What separates these three from the fourteen above is the NEXT STEP: each names a SETTING,
   // so retrying the same call is the wrong response and changing the setting is the right one.
-  | 'app_launch_denied' | 'policy_denied' | 'user_active';
+  | 'app_launch_denied' | 'policy_denied' | 'user_active'
+  // 0.9.0. The caller sent a value outside the declared bounds (or a fraction where an integer was
+  // declared); the pre-0.9.0 behavior was a silent clamp/round, which is what this code replaces.
+  | 'invalid_argument';
 
 export type KeyInputMode = 'none' | 'inject';
 

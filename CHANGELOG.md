@@ -5,7 +5,17 @@ Dates are the registry `time` values for each version, not git commit dates — 
 when someone typed, a publish time records when a version became installable, and only the second
 one is a promise to anyone installing it.
 
+
 
+## 0.9.0-rc.2 — 2026-11-29 (prerelease)
+
+**`clampNumber` is now two functions with two different promises.** `clampSetting` keeps the tolerant
+clamp for configuration values (a stale setting must not brick every tool call — schemastery is the
+validation surface, the clamp is only the fallback). `refuseOutOfRange` serves call ARGUMENTS: the
+four sites that forward numbers to the worker (`takeoverMaxMs`, `maxElements`, `maxWidth`, `waitMs`)
+now refuse with `invalid_argument` naming the value that was actually sent, instead of silently
+pressing 99999 into 5000 or -5 into 0. The refusal code is added to the shipped `RefusalCode`
+contract; the schema/docs/case-table catch-up lands with rc.3.
 ## 0.9.0-rc.1 — 2026-11-29 (prerelease)
 
 **Argument validation now enforces the bounds the contract already declared.** `validateArguments`

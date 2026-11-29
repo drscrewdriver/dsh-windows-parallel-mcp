@@ -123,6 +123,24 @@ for (const tool of contract.tools) {
 ok('no physical field in the registered parameters', !('physical' in schema.properties));
 ok('no physical field anywhere in the contract', !/"physical"\s*:/i.test(JSON.stringify(contract)));
 
+// 0.9.0-rc.2 — clampNumber split into two functions with two DIFFERENT promises:
+// a settings value gets a tolerant fallback, a call argument gets a refusal that names what was sent.
+{
+  const I = mod._internals;
+  ok('clampSetting still clamps (settings stay forgiving by decision)',
+    I.clampSetting(99999, 1, 5000, 300) === 5000 && I.clampSetting('abc', 1, 5000, 300) === 300);
+  let refused = null;
+  try { I.refuseOutOfRange(99999, 1, 5000, 300, 'maxElements'); } catch (e) { refused = e; }
+  ok('refuseOutOfRange refuses an out-of-range argument naming the sent value',
+    refused?.refusal === 'invalid_argument' && /got 99999/.test(String(refused?.reason ?? '')),
+    String(refused?.refusal) + ' ' + String(refused?.reason ?? '').slice(0, 120));
+  ok('refuseOutOfRange passes an in-range argument through untouched', I.refuseOutOfRange(300, 1, 5000, 999, 'maxElements') === 300);
+  ok('refuseOutOfRange keeps undefined as "not asked for" (fallback, no throw)', I.refuseOutOfRange(undefined, 1, 5000, 300, 'maxElements') === 300);
+  let rounded = null;
+  try { I.refuseOutOfRange(2.7, 1, 5000, 300, 'label'); } catch (e) { rounded = e; }
+  ok('refuseOutOfRange refuses a fraction where an integer is declared', rounded?.refusal === 'invalid_argument', String(rounded?.refusal));
+}
+
 // ---- apply(): registration + real calls ---------------------------------------------------
 const ctx = makeCtx();
 const applyReturn = mod.apply(ctx, {});
