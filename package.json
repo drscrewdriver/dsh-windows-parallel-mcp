@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.14.0",
+  "version": "0.15.0-rc.1",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -48,6 +48,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "client.js",
     "lib/",
     "types/",
     "src/engine/",
@@ -91,6 +92,12 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   },
   "engines": {

@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const REQUIRED = [
   'package.json',
+  'client.js',
   'lib/index.js',
   'lib/engine.js',
   'lib/config.js',
