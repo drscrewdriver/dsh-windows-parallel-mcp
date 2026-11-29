@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
   var REPO_URL = "https://github.com/drscrewdriver/dsh-windows-parallel-mcp";
   var STAR_NS = "win-parallel";
   var STAR_GEN = "v3"; /* ladder:gen */
-  var STAR_VERSION = "0.15.3-rc.1"; /* ladder:ver */
+  var STAR_VERSION = "0.15.4"; /* ladder:ver */
   var LANGS = ["zh", "en", "ja", "ko", "fr", "de", "it", "ru", "es", "pt"];
 
   // 三代共享：GitHub 单色 mark（octicon 轮廓，fill 随 currentColor）。
@@ -197,10 +197,14 @@ window.__ModuleLoader__.load({
       document.head.appendChild(s);
     }
 
+    var REPO_URL = 'https://github.com/drscrewdriver/dsh-windows-parallel-mcp';
+
     function SettingsCard() {
       React.useEffect(function () { injectStyle(); }, []);
       return h('div', { className: 'wpm-card' },
-        h('h3', null, 'Windows Parallel MCP'),
+        h('h3', null,
+          h('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer', style: { color: 'inherit', textDecoration: 'none' } }, 'Windows Parallel MCP')
+        ),
         h('p', { className: 'wpm-card-desc' },
           'Provides parallel keyboard/mouse injection and window control via a persistent PowerShell worker. ' +
           'Tools are registered automatically when the host detects a Windows environment.'
@@ -211,6 +215,7 @@ window.__ModuleLoader__.load({
         ),
         // star panel
         h('div', {
+          key: 'dsh-star-panel',
           ref: function (n) { if (n && !n.firstChild && window.__StarPanel) n.appendChild(window.__StarPanel.mount()); },
         })
       );
