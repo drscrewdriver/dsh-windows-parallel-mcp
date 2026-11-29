@@ -185,6 +185,42 @@ try {
     await fifo.dispose();
     try { rmSync(slow, { force: true }); } catch { /* temp */ }
   }
+
+  // ---- 10. a queue timeout refuses with engine_busy and saves the in-flight call (0.12.0 G4) --
+  // The P0-e scenario, injected rather than desktop-simulated: a 2.5s worker, a 600ms queue
+  // deadline. Pre-0.12.0 the queued request's own 20s timer would eventually have killed the
+  // worker mid-first-call; now the QUEUED caller is refused, never written, and the IN-FLIGHT
+  // call completes untouched -- "busy" and "broken" are different answers with different advice.
+  const slow2 = join(tmpdir(), `wpm-slow2-${process.pid}.ps1`);
+  // replaceAll: the literal 1500 appears in the sleep AND in the echoed result object, and the
+  // assertion below reads the echo -- a first-occurrence-only replace would test 2500 timing
+  // while claiming a 1500 answer.
+  const slow2Src = slowSrc.replaceAll('1500', '2500');
+  writeFileSync(slow2, slow2Src, 'utf8');
+  const busyC = new WorkerClient({ script: slow2, requestTimeoutMs: 20000, queueTimeoutMs: 600 });
+  try {
+    const pA = busyC.request({ action: 'ping' });
+    await new Promise((r) => setTimeout(r, 120));
+    const pB = busyC.request({ action: 'ping' });
+    let refusedB = null;
+    try { await pB; } catch (err) { refusedB = err; }
+    ok('the queued caller is refused with engine_busy', refusedB?.refusal === 'engine_busy',
+      String(refusedB?.message ?? 'resolved').slice(0, 160));
+    ok('the refusal text says the worker was NOT killed', /NOT killed/.test(String(refusedB?.message)),
+      String(refusedB?.message).slice(0, 240));
+    ok('the queue drained after the refusal', busyC.busyness().queueDepth === 0, JSON.stringify(busyC.busyness()));
+    const eA = await pA;
+    ok('the in-flight call completed while the other was refused', eA.ok === true && eA.result?.slept === 2500,
+      JSON.stringify(eA).slice(0, 120));
+    ok('no kill, no restart: busy is not broken', busyC.restarts === 0 && busyC.child !== null,
+      `restarts=${busyC.restarts}`);
+    // and the same client keeps working afterwards -- the refusal cost the queue, not the engine
+    const pC = await busyC.request({ action: 'ping' });
+    ok('the client still serves after an engine_busy refusal', pC.ok === true);
+  } finally {
+    await busyC.dispose();
+    try { rmSync(slow2, { force: true }); } catch { /* temp */ }
+  }
 } catch (err) {
   failures.push('uncaught');
   console.error(`  FAIL  uncaught: ${err?.stack ?? err}`);

@@ -37,6 +37,21 @@ pid, serial wall time, zero restarts); `plugin-test` pins the idle-status render
 fields and the `engine_busy` split land with rc.2/rc.3.
 
 
+## 0.12.0-rc.2 — 2026-11-29 (prerelease)
+
+**Queueing and wedging are different failures, and now they have different deadlines.**
+`WorkerClient` takes `queueTimeoutMs` (default 5000): a request that waits that long behind an
+in-flight action is refused with the new `engine_busy` code and **never written** -- the worker
+survives, and so does the call it is running (pre-0.12.0 the queued request's own timer eventually
+fired `child.kill()` and took the in-flight call down: F5/G4). `requestTimeoutMs` keeps its old
+meaning, silent-in-flight -> latch, kill, restart. `engine_busy` joins the three-source refusal
+vocabulary (20 codes) as a HOST-emitted runtime code -- retry is the right advice here, unlike
+`worker_wedged` -- and the tool layer maps the rejection to the code instead of `action_failed`.
+`test/worker-smoke.mjs` §10 is the P0-e scenario finally driven for real: a 2.5s injected-slow
+worker plus a 600ms queue deadline -> queued caller refused, in-flight call completes, zero
+restarts, client still serves afterwards.
+
+
 ## 0.11.0 — 2026-11-29
 
 **State and recovery: the restart counter has teeth, and a kill cleans up.** Promotes the

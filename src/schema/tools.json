@@ -80,7 +80,8 @@
     { "code": "policy_denied", "layer": "decision", "summary": "the action's declared tier is above what the `policy` setting allows, so it was refused before the worker was reached. The next step is named: raise `policy`, do not retry the same call. A refusal here is the setting doing its job, not a failure of the target" },
     { "code": "user_active", "layer": "decision", "summary": "the last PHYSICAL input is younger than policyIdleMs and the action needs the takeover tier, so the owner is at the keyboard and was NOT interrupted. Unlike the upstream design this product does not pop a countdown dialog at someone who is typing: a dialog is a second disturbance dressed as consent. The next step is to wait for idle, or to pass forceUserActive:true explicitly (which is recorded in the audit log as forced)" },
     { "code": "invalid_argument", "layer": "runtime", "summary": "0.9.0: a numeric argument arrived outside the bounds this file declares (or a fraction where an integer is required), so the call is refused naming the sent value instead of being silently clamped or rounded. Pre-0.9.0 this was the G1/G2 shape: maxElements:0 became 1, maxWidth:-5 became 'no limit', label:2.7 became 3. The next step is re-sending inside the stated range, not retrying the same call", "uncoveredReason": "covered by three engine cases above (snapshot-max-elements-out-of-range, screenshot-max-width-negative, launch-wait-ms-over-max); declared here for tools whose out-of-bounds field the harness cannot smuggle past their own required args" },
-    { "code": "worker_wedged", "layer": "runtime", "summary": "0.11.0: the worker died as many times as the restart budget (maxRestarts, default 3) allows, so the HOST refuses to spawn another one until a human reads the log; no action was attempted. Emitted only from lib/engine.js -- the engine cannot report its own absence. Pre-0.11.0 this was the G3 shape: the counter existed but nobody read it, so a wedging worker respawned forever and every call silently paid the full timeout again. The next step is reading the worker stderr tail, not retrying", "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it" }
+    { "code": "worker_wedged", "layer": "runtime", "summary": "0.11.0: the worker died as many times as the restart budget (maxRestarts, default 3) allows, so the HOST refuses to spawn another one until a human reads the log; no action was attempted. Emitted only from lib/engine.js -- the engine cannot report its own absence. Pre-0.11.0 this was the G3 shape: the counter existed but nobody read it, so a wedging worker respawned forever and every call silently paid the full timeout again. The next step is reading the worker stderr tail, not retrying", "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it" },
+    { "code": "engine_busy", "layer": "runtime", "summary": "0.12.0: the serial worker was busy with an in-flight action, this request waited past queueTimeoutMs (default 5000ms) inside the client request FIFO, and it was NEVER SENT. Nothing executed and the worker was not killed. Pre-0.12.0 this was the G4 shape: every request timer started at its own write into the worker stdin, so a 19s legitimate action let each queued caller run its deadline out and fire child.kill(), taking the in-flight call down with it. Queueing is the FIFO doing its job; refusing past the queue deadline is what keeps a waiting request from murdering a healthy worker. Unlike worker_wedged the engine is fine -- the next step is retrying, or reading action=status (workerBusy/queueDepth/lastActionAgeMs) to see what holds the serial loop. Emitted only from lib/engine.js; abort requests bypass the queue by design and cannot surface it", "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it" }
   ],
   "tools": [
     {
@@ -121,7 +122,7 @@
         "required": ["hwnd", "x", "y"],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "stale_ref", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "stale_ref", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_type",
@@ -148,7 +149,7 @@
         "additionalProperties": false
       },
       "notes_0_6_0": "0.6.0 adds readback + caretPosition and changes nothing in this refusals list: disabled targets, focus movement and a mismatching readback are reported in detail/effect, not as new codes -- they are states of the target, not errors in the call.",
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_focus",
@@ -170,7 +171,7 @@
         "required": ["hwnd", "elementName"],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_status",
@@ -205,7 +206,7 @@
         "required": ["hwnd"],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "uia_probe_failed", "stale_ref", "policy_denied", "invalid_argument", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "uia_probe_failed", "stale_ref", "policy_denied", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_screenshot",
@@ -223,7 +224,7 @@
         "required": [],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "policy_denied", "invalid_argument", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "policy_denied", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_preview",
@@ -241,7 +242,7 @@
         "required": ["hwnd", "x", "y"],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "unreachable", "policy_denied", "worker_wedged"]
+      "refusals": ["no_hwnd", "paused", "unreachable", "policy_denied", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_launch",
@@ -259,7 +260,7 @@
         "required": ["target"],
         "additionalProperties": false
       },
-      "refusals": ["paused", "app_launch_denied", "policy_denied", "action_failed", "invalid_argument", "worker_wedged"]
+      "refusals": ["paused", "app_launch_denied", "policy_denied", "action_failed", "invalid_argument", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_clipboard",
@@ -279,7 +280,7 @@
         "required": ["op"],
         "additionalProperties": false
       },
-      "refusals": ["paused", "policy_denied", "action_failed", "stale_ref", "worker_wedged"]
+      "refusals": ["paused", "policy_denied", "action_failed", "stale_ref", "worker_wedged", "engine_busy"]
     },
     {
       "name": "wpm_window",
@@ -300,7 +301,7 @@
         "required": ["hwnd", "op"],
         "additionalProperties": false
       },
-      "refusals": ["paused", "no_hwnd", "policy_denied", "action_failed", "worker_wedged"]
+      "refusals": ["paused", "no_hwnd", "policy_denied", "action_failed", "worker_wedged", "engine_busy"]
     }
   ],
   "refusalCases": [
@@ -562,6 +563,13 @@
       "tool": "wpm_click",
       "expect": "worker_wedged",
       "note": "host-emitted: fires from lib/engine.js when the restart budget is spent, a state no engine.ps1 invocation can construct (the engine is the thing that is gone). Real coverage is test/worker-smoke.mjs section 7 -- a deliberately-dying worker driven past the cap -- plus the tool-layer mapping arm in test/plugin-test.mjs and the structural arm in test/refusals-test.ps1 that pins the code OUTSIDE the decision table."
+    },
+    {
+      "id": "engine-busy-queue-deadline",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "engine_busy",
+      "note": "host-emitted: fires from the lib/engine.js request FIFO when a request waits past queueTimeoutMs behind an in-flight action -- a state no engine.ps1 invocation can construct (the request never reaches the engine). Real coverage is test/worker-smoke.mjs section 10 (slow worker + short queue deadline: the queued caller refused with the code, the in-flight call completed, no kill, no restart) plus the tool-layer mapping arm in test/plugin-test.mjs and the structural arm in test/refusals-test.ps1 that pins the code OUTSIDE the decision table. wpm_status cannot surface it: it answers from the client snapshot."
     }
   ]
 }

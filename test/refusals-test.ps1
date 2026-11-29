@@ -299,6 +299,24 @@ if ($wedgedDeclared -eq 1 -and -not $wedgedInTable) {
   "  FAIL  worker-wedged-is-host-code :: declared=$wedgedDeclared inDecisionTable=$wedgedInTable"
 }
 
+# ---- 0.12.0: engine_busy is a HOST code too, on the same ownership argument ------------------
+# The request never reaches the engine when the client FIFO refuses a queue timeout, so a
+# $WpmRefusals entry would again promise an engine-side branch that cannot exist. Structural
+# half; the behavioural half is test/worker-smoke.mjs section 10 (slow worker + short queue
+# deadline: refused caller, surviving in-flight call, no kill).
+''
+'--- host code: engine_busy ownership ---'
+$busyDeclared = @($schema.refusals | Where-Object { $_.code -eq 'engine_busy' }).Count
+$busyInTable = $script:WpmRefusals.ContainsKey('engine_busy')
+if ($busyDeclared -eq 1 -and -not $busyInTable) {
+  $script:pass++
+  "  PASS  engine-busy-is-host-code :: declared=$busyDeclared inDecisionTable=$busyInTable"
+} else {
+  $script:fail++
+  $failures += 'engine-busy-is-host-code'
+  "  FAIL  engine-busy-is-host-code :: declared=$busyDeclared inDecisionTable=$busyInTable"
+}
+
 # ---- the coverage claim itself ---------------------------------------------------------------
 # A green run over a subset is the failure mode this file exists to prevent, so the union of the
 # executed expectations is compared against the declared code set.

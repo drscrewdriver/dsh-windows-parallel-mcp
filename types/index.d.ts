@@ -44,7 +44,12 @@ export type RefusalCode =
   // 0.11.0. The worker died as many times as the restart budget allows, so the HOST stopped
   // restarting it. Emitted from lib/engine.js, never from the engine — the engine is the thing
   // that is gone. The next step is reading the log, not retrying.
-  | 'worker_wedged';
+  | 'worker_wedged'
+  // 0.12.0. The serial worker was busy with an in-flight action and this request waited past
+  // queueTimeoutMs, so it was never sent -- the request FIFO refuses instead of letting a queued
+  // deadline kill the worker (the G4 shape). Unlike worker_wedged, the engine is healthy: the
+  // next step is retrying, or reading action=status (workerBusy/queueDepth) first.
+  | 'engine_busy';
 
 export type KeyInputMode = 'none' | 'inject';
 

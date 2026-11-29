@@ -316,6 +316,33 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
   }
 }
 
+// ---- 0.12.0 G4: a queue timeout is engine_busy, not action_failed ----------------------------
+// The FIFO behaviour is driven against a real slow worker in test/worker-smoke.mjs §9/§10; this
+// arm pins the TOOL-LAYER mapping the same way the wedge arm above does for rc.1: "busy, retry"
+// must not collapse into "broken, fear the engine". Simulated by rejecting request() with the
+// refusal attached, which is exactly the shape lib/engine.js throws on its queue deadline.
+{
+  const { WorkerClient } = await import('../lib/engine.js');
+  const originalRequest = WorkerClient.prototype.request;
+  WorkerClient.prototype.request = function busy() {
+    const err = new Error('engine worker is busy: this request waited 5001 ms behind an in-flight action (simulated) and was never sent');
+    /** @type {any} */ (err).refusal = 'engine_busy';
+    return Promise.reject(err);
+  };
+  try {
+    const busyCtx = makeCtx();
+    mod.apply(busyCtx, {});
+    const busyTool = busyCtx.registered[0];
+    const busyCall = await busyTool.execute({ action: 'click', hwnd: '1', x: 5, y: 5 });
+    ok('a queue-timeout surfaces as engine_busy, not action_failed',
+      busyCall.ok === false && busyCall.refusal === 'engine_busy', JSON.stringify(busyCall).slice(0, 200));
+    ok('the busy text says the request was never sent', /never sent/.test(String(busyCall.text)), String(busyCall.text).slice(0, 220));
+    await busyCtx.dispose();
+  } finally {
+    WorkerClient.prototype.request = originalRequest;
+  }
+}
+
 // ---- the effect dimension reaches the caller (R1) -------------------------------------------
 // The engine has always computed `effect` (src/engine/engine.ps1); 0.1.2 dropped it on the floor, so
 // `proof=pass` could not be told apart from "the message was delivered and the app ignored it".
