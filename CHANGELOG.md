@@ -9,7 +9,20 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.10.0-rc.1 — 2026-11-29 (prerelease)
+
+**The coordinate/DPI story that was already correct is now a gate.** `scripts/check-dpi-contract.mjs`
+enforces three static invariants on the shipped engine, wired into `check.mjs` and self-tested so a
+green run means it looked at code that still has the property: (a) `SetThreadDpiAwarenessContext(-4)`
+(PER_MONITOR_AWARE_V2) is really called, not merely named in a comment; (b) `dpiAware` is produced on
+the capture, forwarded by the engine, and printed for both screenshot and status; (c) no engine file
+reaches for a DPI-VIRTUALIZED coordinate source (`Screen.PrimaryScreen` / `SystemInformation.WorkingArea`
+/ `SystemParameters.WorkingArea`) that would mix logical pixels with the physical rects. This is the
+upstream bug class (#607/#638/#505/#504) turned into a red, not a prose warning. No behavior change --
+the implementation was already right; deleting the awareness line now fails the gate instead of shipping
+a half-scale system.
 ## 0.9.0 — 2026-11-29
 
 **Breaking: out-of-range and fractional arguments are now refused, not silently rewritten.** A caller

@@ -123,6 +123,16 @@ pass = run('frame source is single (DWM one-way, self-tested)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.10.0's DPI / COORDINATE CONTRACT (G5). The implementation was already correct (per-monitor aware V2,
+// physical pixels, dpiAware on every read) but nothing PROTECTED it -- the upstream bug class (#607/#638)
+// is a silent half-scale system that survives until someone compares the two spaces. Static, self-tested:
+// the awareness setter is real, dpiAware travels produced->forwarded->printed, and no engine file reads a
+// DPI-virtualized coordinate source. Deleting win.ps1's PER_MONITOR_AWARE_V2 line turns this red.
+pass = run('DPI / coordinate contract holds (self-tested)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-dpi-contract.mjs', '--self-test'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 pass = run('screenshot hygiene (retention + PNG reality, self-tested)', () => {
   const r = spawnSync(process.execPath, ['scripts/check-shots.mjs', '--self-test'], { encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
