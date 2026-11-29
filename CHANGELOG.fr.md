@@ -58,6 +58,22 @@ the operator a one-call answer to "what did wpm start and is it still running?".
 write: a disk failure never turns a running process into a reported error.
 
 
+## 0.14.0 — 2026-11-29
+
+**Side-effects observable: launch provenance and retention budgets are now visible without
+parsing logs.** Promotes the `0.14.0-rc.1..rc.2` line:
+
+- `lib/launch-log.js`: every successful `launch` appends `{pid, target, args, ts}` to
+  `%LOCALAPPDATA%\wpm\launched.jsonl` (pruned at 500). The result object carries
+  `startedBy=wpm` so callers can tell wpm-spawned processes from pre-existing ones without
+  cross-referencing. Addresses the upstream "side-effect outlives the call" class (assist #584).
+- `action=status` now reports `launched=alive/total` (via `process.kill(pid,0)` probe),
+  `shots=N/keep`, and `auditLines=N/keep` -- the three counters an operator needs to judge
+  whether the plugin's footprint is within budget, in one call.
+- No new actions, no new refusal codes; purely additive to the result text and the
+  filesystem. Existing callers that ignore the new fields are unaffected.
+
+
 ## 0.14.0-rc.2 — 2026-11-29 (prerelease)
 
 **Retention is no longer invisible: `status` reports `shots=N/keep` and `auditLines=N/keep`.**
