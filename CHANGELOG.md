@@ -16,7 +16,28 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.11.0 — 2026-11-29
+
+**State and recovery: the restart counter has teeth, and a kill cleans up.** Promotes the
+`0.11.0-rc.1..rc.3` line, closing defect G3 (a restart counter nobody read) and G7 (a timeout
+kill that left the wedge half-cleaned):
+
+- `WorkerClient` takes `maxRestarts` (default 3); past the budget the host refuses to spawn
+  another worker and the call comes back `worker_wedged` -- a real refusal code in the
+  three-source vocabulary (19 codes now), not a generic `action_failed`. `action=status`
+  echoes `restarts=N/max`, so the attempt number is visible before anything wedges.
+- The timeout kill now arms the abort latch BEFORE `kill()` (a half-stuck loop still unwinds
+  the cursor it holds) and ties the latch file's lifetime to the process -- no orphaned
+  `takeover-abort.*` for a recycled pid to trip over. The deliberate plug-pull is recorded
+  in the audit as `event=worker_killed` with pid, action, deadline and remaining budget.
+- `abortLatchPath` is single-sourced in `lib/engine.js`; `scripts/check-refusals.mjs` scans
+  the host half as an emitter, and `test/refusals-test.ps1` pins the code OUTSIDE the
+  decision table (host ownership).
+
+No breaking changes: `worker_wedged` is purely additive to the contract, and the wedge only
+fires where pre-0.11.0 would have looped forever.
 ## 0.11.0-rc.3 — 2026-11-29 (prerelease)
 
 **`worker_wedged` is now a first-class refusal code, not just an error the host throws.**
