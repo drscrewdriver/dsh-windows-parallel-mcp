@@ -10,7 +10,17 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.10.0-rc.2 — 2026-11-29 (prerelease)
+
+**geometry-truth now asserts the capture is self-consistent, not just labeled right.** The old test
+checked `frame=dwm && dpiAware=true` but never that `imageSize`, `screenRect` and `scale` describe the
+same rectangle — so a reported scale that disagreed with the actual image size (the half-scale shape the
+upstream issues describe) passed. Four new assertions pin the same-shot invariants: `imageSize.width ==
+round(screenRect.width * scale)` (and height), `scale == imageSize.width / screenRect.width`, and a
+non-vacuity arm that a 1.5x-wrong scale is rejected by the very comparison. Desktop test, runs green on a
+real capture (49 passed).
 ## 0.10.0-rc.1 — 2026-11-29 (prerelease)
 
 **The coordinate/DPI story that was already correct is now a gate.** `scripts/check-dpi-contract.mjs`

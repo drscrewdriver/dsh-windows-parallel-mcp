@@ -142,6 +142,26 @@ try {
     !sameRect(shot.screenRect, { left: dwm.left + 10, top: dwm.top + 10, right: dwm.right + 10, bottom: dwm.bottom + 10 }, 2));
   ok('the PNG landed on disk', typeof shot.file === 'string' && existsSync(shot.file), String(shot.file));
 
+  // ---- 3b. the coordinate story is SELF-consistent (G5) -------------------------------------
+  // screenRect, imageSize and scale must describe ONE capture: imageSize.width == round(screenWidth*scale)
+  // and scale == imageSize.width / screenWidth. Previously only frame=dwm && dpiAware=true was checked, so
+  // a mismatch between the reported scale and the actual image size -- the exact half-scale shape the
+  // upstream issues describe -- would pass. This is the same-shot invariant, no second source needed.
+  {
+    const sw = shot.screenRect.right - shot.screenRect.left;
+    const sh = shot.screenRect.bottom - shot.screenRect.top;
+    ok('imageSize.width == round(screenRect.width * scale) (self-consistent capture)',
+      Math.abs(shot.imageSize.width - Math.round(sw * shot.scale)) <= 1, `img=${shot.imageSize.width} sw=${sw} scale=${shot.scale}`);
+    ok('imageSize.height == round(screenRect.height * scale) (self-consistent capture)',
+      Math.abs(shot.imageSize.height - Math.round(sh * shot.scale)) <= 1, `img=${shot.imageSize.height} sh=${sh} scale=${shot.scale}`);
+    ok('scale == imageSize.width / screenRect.width (the ratio the mapping depends on)',
+      Math.abs(shot.scale - shot.imageSize.width / sw) <= 0.01, `scale=${shot.scale} ratio=${shot.imageSize.width / sw}`);
+    // NON-VACUITY: a wrong scale must break the very comparison above.
+    const badScale = shot.scale * 1.5;
+    ok('  ... and a 1.5x wrong scale is REJECTED by the same check (non-vacuous)',
+      Math.abs(shot.imageSize.width - Math.round(sw * badScale)) > 1, `badScale=${badScale}`);
+  }
+
   const region = [snap.bravoPoint.x - shot.screenRect.left - 60, snap.bravoPoint.y - shot.screenRect.top - 25,
     snap.bravoPoint.x - shot.screenRect.left + 60, snap.bravoPoint.y - shot.screenRect.top + 25].map(Math.round).join(',');
   const img = oracle('image', ['-File', shot.file, '-Region', region]);
