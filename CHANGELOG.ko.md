@@ -47,6 +47,30 @@ chars=3. The `chars` semantic change is BREAKING for any caller that compared it
 -- documented in the 0.13.0 promotion changelog.
 
 
+## 0.13.0 — 2026-11-29
+
+**Input semantics: one code point in, one atomic SendInput batch; `chars` is now code points.**
+Promotes the `0.13.0-rc.1..rc.3` line, closing defect G6 (surrogate pairs split across two
+orphaned SendInput calls) and adding the adaptive throttle (task_20):
+
+- **`SendCodePoint(int cp)`** added to `WpmInject`: a supplementary-plane code point (emoji,
+  CJK ext-B, musical symbols) is sent as a well-formed surrogate pair in FOUR events within
+  ONE `SendInput` batch. BMP code points keep the existing 2-event path. The receiver no
+  longer needs to stitch orphaned surrogates (the lenient EDIT control used to; Chromium /
+  DirectWrite stacks do not promise it).
+- **`Send-WpmKeyText`** iterates code points, not UTF-16 units: `$chars` counts CPs, `$events`
+  is 2 per BMP + 4 per supplementary. The loop advances the index by 2 for a surrogate pair.
+- **Adaptive throttle**: first 8 code points no sleep; then 1/2/3 ms scaled by payload length;
+  `throttleMs` field returned for wall-time correlation.
+- **BREAKING**: `chars` semantics changed. `"a\u{1F600}b"` was 4 (UTF-16 units), now 3 (code
+  points). Any external log or assertion comparing `chars` to `Text.Length` must switch to
+  `System.Globalization.StringInfo` or count CPs. The `type` action's `injectedChars` field in
+  the result text follows the same change.
+- `scripts/probe-sendinput-unicode.ps1` arm C validates the round-trip live: BMP=2, emoji=4,
+  mixed text lands byte-identical. Honest SKIP if OS accepts <4 events (receiver property per
+  findings P0-d).
+
+
 ## 0.13.0-rc.3 — 2026-11-29 (prerelease)
 
 **Adaptive throttle: first 8 code points are zero-cost, then the gap scales.** The fixed 2 ms
