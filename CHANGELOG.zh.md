@@ -14,7 +14,16 @@ one is a promise to anyone installing it.
 
 
 
+
 
+## 0.10.0-rc.3 — 2026-11-29 (prerelease)
+
+**A mixed-DPI arm that refuses to fake a green.** `scripts/probe-mixed-dpi.ps1` enumerates every
+monitor's effective DPI (`GetDpiForMonitor`, MDT_EFFECTIVE_DPI) under a per-monitor-aware process. When
+the desktop is uniform (one distinct DPI value), a per-monitor scale mismatch is NOT observable, so the
+probe prints `SKIP` and exits 0 rather than passing a claim it never exercised — the honest skip this
+plan demands over a fake green. Only when two monitors genuinely differ does it screenshot a window it
+owns on a non-primary monitor and assert `dpiAware=true` plus the self-consistent scale. Read-only.
 ## 0.10.0-rc.2 — 2026-11-29 (prerelease)
 
 **geometry-truth now asserts the capture is self-consistent, not just labeled right.** The old test
