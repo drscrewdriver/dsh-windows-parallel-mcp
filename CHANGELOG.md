@@ -18,6 +18,41 @@ one is a promise to anyone installing it.
 
 
 
+## 0.17.0-rc.1 — 2026-11-30 (prerelease)
+
+**The per-turn invoice is 50% smaller, and a gate keeps it that way.** The registered tool
+description plus the 30 parameter descriptions ride in the tool list of EVERY request. Measured
+before this change on this host: description 3,460c + parameter descriptions 7,459c + the schema's own
+JSON 1,805c = **12,467 chars ≈ 3,460 tokens**, for one tool. After: **6,196 chars ≈ 1,721 tokens**.
+
+The rule that decided every cut: a sentence earns its place only if a caller must know it BEFORE the
+call to make it correctly, or immediately AFTER to branch on the result.
+
+- cut — **rationale**: why the message door changes no focus, which measurement forced which
+  decision, which version introduced what. Engineering history is not actionable to a caller.
+- cut — **procedure**: read the frame, bridge client-relative rects through `screenshot.screenRect`,
+  click, verify by read-back. It is 0.16.0's bundled skill, loaded on demand instead of paid for on
+  every turn.
+- kept — every action's arguments, all enums, **all six numeric ranges**, the 20 refusal codes, the
+  gate names, and the facts that change what a caller does (`readback-verified` is the only strong
+  effect claim, `space:"image"` converts for you, a clipboard read reports lengths and never
+  contents, requests are queued ahead of you).
+
+**The ranges are load-bearing, not decoration.** The registered schema cannot carry
+`minimum`/`maximum` — the host's value-schema DSL has no such keyword (which is what 0.15.5 was
+about) — so a bound dropped from the description is a bound the model cannot know before the engine
+refuses the call as `invalid_argument`. Every range is spelled with the number the engine enforces.
+
+- `lib/descriptions.js`: the trimmed text, with the loss budget argued in its header comment.
+- `scripts/check-description-budget.mjs` (new, wired into `check.mjs`, also `npm run check:desc`):
+  measures the REAL registered tool, then asserts both directions — a 6,400-char ceiling so
+  re-bloat fails, and an inventory of 20 refusal codes + 6 ranges + 11 load-bearing facts so a cut
+  that loses one fails. A cap alone would have let the trim quietly delete `terminal_no_door`.
+- `docs/tool-description-full.txt`: the pre-trim text, verbatim, so nothing left the record — only
+  the invoice.
+
+No new actions, no new refusal codes, no behavioural change to any call.
+
 ## 0.16.0 — 2026-11-30
 
 **The procedure ships with the plugin.** Promotes the `0.16.0-rc.1` line unchanged.

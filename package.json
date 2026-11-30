@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.16.0",
+  "version": "0.17.0-rc.1",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -90,7 +90,8 @@
     "CHANGELOG.zh.md",
     "README.zh.md",
     "skills/",
-    "lib/skill/"
+    "lib/skill/",
+    "docs/tool-description-full.txt"
   ],
   "dsh": {
     "bundle": {
@@ -127,6 +128,7 @@
     "test:keyinject": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/keyinject-test.ps1",
     "smoke:installed": "node test/smoke-installed.mjs",
     "prepack": "node scripts/check-pack.mjs",
-    "verify:install": "node scripts/verify-install.mjs"
+    "verify:install": "node scripts/verify-install.mjs",
+    "check:desc": "node scripts/check-description-budget.mjs"
   }
 }

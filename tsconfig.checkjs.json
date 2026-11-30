@@ -12,6 +12,7 @@
   "files": [
     "lib/audit.js",
     "lib/config.js",
+    "lib/descriptions.js",
     "lib/engine.js",
     "lib/host-tools.js",
     "lib/index.js",

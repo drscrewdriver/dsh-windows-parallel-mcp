@@ -191,6 +191,17 @@ pass = run('bundled skill loads, parses and ships (self-tested)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.17.0's gate. The registered tool description and the 30 parameter descriptions ride in the tool
+// list of EVERY request: 12,467 chars (~3,460 tokens) before this line, for one tool. The trim cut
+// rationale (which measurement forced which decision) and procedure (read the frame, bridge
+// coordinates, verify by read-back — now the bundled skill's job). This gate keeps the cut honest in
+// both directions: a budget that fails on re-bloat, and a contract inventory that fails if a refusal
+// code, a numeric range or a gate name goes missing — trimming is only safe while those survive.
+pass = run('tool description stays inside its budget and keeps the contract', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-description-budget.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The package that gets installed is the product. A missing engine file or a swept-in .tmp/ both
 // install cleanly and fail later, so the tarball is checked here rather than discovered at install.
 pass = run('package tarball contents', () => {
