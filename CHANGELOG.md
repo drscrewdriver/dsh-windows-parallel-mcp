@@ -4,19 +4,98 @@
 Dates are the registry `time` values for each version, not git commit dates — a commit date records
 when someone typed, a publish time records when a version became installable, and only the second
 one is a promise to anyone installing it.
-
-
-
-
-
-
-
-
-
-
-
-
-
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## 0.16.0-rc.1 — 2026-11-30 (prerelease)
+
+**The procedure ships with the plugin.** A bundled `wpm-desktop` skill, registered as its own
+Cordis row (`dsh-windows-parallel-mcp/skill`) — the same two-row shape `dsh-browser-cdp` uses for
+`bcdp-browser`.
+
+Why a skill and not a longer tool description: the description has to stay a contract (what each of
+the eleven actions does, what each refusal code means). The thing that actually costs turns is the
+PROCEDURE around it — read the frame, bridge client-relative element rects to screen coordinates
+through `screenshot.screenRect`, click in `space:"image"` so the engine does the conversion, then
+verify by reading the application's own value instead of trusting `effect=reported-by-pattern`.
+That does not fit in a description read on every turn, and rediscovering it per session is exactly
+the slow start it removes.
+
+- `skills/wpm-desktop/SKILL.md`: the loop, the three-rectangle coordinate contract, the three
+  channel tiers and what each costs, the refusal table with a next step per code, and six traps.
+- `skills/wpm-desktop/references/recipes.md`: nine recipes, each marked ✅ measured on this host or
+  ○ documented-but-unmeasured. They include the three cases where a refusal is not a failure
+  (`restore_failed` after the action landed, `launch` reporting `action_failed` while the process
+  started, `preview` refusing a point that `click` accepts).
+- `skills/wpm-desktop/references/refusals.md`: the refusal dictionary from the caller's side — code,
+  what to change, and whether retrying is ever right.
+- `lib/skill/index.js`: the provider. It reads SKILL.md on every discovery, so editing the skill
+  takes effect on the next turn without a reinstall; the frontmatter parser is CRLF-aware, because a
+  git checkout that converts line endings would otherwise feed the `---` header to the model as body
+  text.
+- `scripts/check-skill.mjs` (new, wired into `check.mjs`): exercises the provider through a stub
+  ctx and asserts that the candidate parses, that `get()` strips the frontmatter, that every
+  `references/*.md` the skill names exists, and that `package.json#files`, `exports['./skill']` and
+  the bundle patch all agree — the three ways a bundled skill dies silently.
+- `check-pack.mjs` now requires the skill files in the tarball: a package that installs without
+  SKILL.md registers a tool and hands the model no procedure for it.
+
+No new actions, no new refusal codes, no change to any call.
+
+## 0.15.5 — 2026-11-30
+
+**The tool registers again on a current host, and the artifact is not CRLF.** Promotes the
+`0.15.5-rc.1..rc.2` line; the tree that shipped is rc.2's.
+
+- `lib/host-tools.js`: `hostParameterSpec()` projects `PARAMETERS` onto the host's value-schema DSL
+  vocabulary. `integer: true` becomes `type: 'integer'`; `minimum` / `maximum` leave the REGISTERED
+  schema only. The ranges are not lost as behaviour — `refuseOutOfRange` already answers them in the
+  execute path (`takeoverMaxMs`, `maxElements`, `maxWidth`, `waitMs`, `label`) and `clampSettle`
+  answers `settleMs`. The local shim keeps receiving the full spec, so the loss is confined to the
+  path that cannot express it.
+- Why it was needed: from 0.13.0 to 0.15.4, `defineTool()` threw
+  `unsupported JSON schema: parameters.x.integer is not supported by the value schema DSL` inside
+  `apply()`. `apply()` aborted, no tool registered, and the plugin appeared as 异常 with nothing a
+  user could act on. Nothing in this repository could see it — the reproduction needs a HOST version,
+  and every unit test imports the plugin directly. Verified against
+  `@deepseek-ai/dsh-tools@0.2.2-rc.5`.
+- `scripts/check-host-schema.mjs` (new, wired into `check.mjs`): four arms — every registered key is in
+  the vocabulary, the integer translation happened, the dropped bounds are still enforced locally, and
+  a self-test proves the gate fails on the unprojected spec it was written for.
+- `scripts/check-pack.mjs`: the bin check now tests the byte after the interpreter, not the `#!`
+  prefix. A CRLF shebang (`#!/usr/bin/env node\r`) makes npm 11 read the interpreter as `node\r`,
+  drop `bin['wpm-mcp']` from the tarball, and publish "successfully" with a one-line warning.
+  Measured on rc.1: the published tarball carried 350 CRLF lines in `lib/mcp-server.mjs`.
+- `scripts/bump-version.mjs` (new): the five places that carry a version — `package.json`,
+  `dsh.plugin.json`, `server.json` twice, ten READMEs — move together or not at all. `--check`
+  asserts the tree agrees.
+- No new actions, no new refusal codes, no semantic change to any call.
+
+## 0.15.5-rc.2 — 2026-11-30 (prerelease)
+
+**The published tree must not be CRLF, and a gate now proves it.** rc.1 was packed from a working
+tree that git for Windows had converted on checkout (`core.autocrlf`), so the registry copy carries
+CRLF in every file, including the shebang — a dead `wpm-mcp` command on Linux and macOS, invisible on
+Windows. The repository's own blobs were LF the whole time; the damage existed only in the artifact.
+`core.autocrlf=false` is now pinned in this repository, and `check-pack.mjs` fails on a CRLF shebang.
+The CRLF case was run through the gate and its failure read, not assumed.
+
+## 0.15.5-rc.1 — 2026-11-30 (prerelease)
+
+**`apply()` no longer dies on the host's schema vocabulary.** `hostParameterSpec()` and its gate.
+Deprecated on npm: this artifact was published from a CRLF checkout (see rc.2). The fix it carries is
+the one that matters — the tool registers again.
 
 ## 0.13.0-rc.1 — 2026-11-29 (prerelease)
 

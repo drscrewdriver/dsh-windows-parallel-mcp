@@ -13,3 +13,10 @@
 - insert:
     - id: windows-parallel
       name: dsh-windows-parallel-mcp
+    # 随包 skill（形态 A 的第 2 行）：`wpm-desktop` 的操作手法 —— 坐标契约、通道代价、
+    # 读回验证、九个实测配方。**与上一行是两个独立插件行**：上一行注册工具，这一行只注册
+    # skill provider 与系统提示段。加它是因为工具 description 只能承载"契约"，而"流程"
+    # （读帧 → 桥坐标 → 点 → 读回）不该每轮都出现在 prompt 里，也不该每次会话重新发现。
+    # 子路径行合法；只有 client 行必须用裸包名（见 dsh-browser-cdp 的同处注释）。
+    - id: windows-parallel-skill
+      name: "dsh-windows-parallel-mcp/skill"

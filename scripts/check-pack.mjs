@@ -35,6 +35,12 @@ const REQUIRED = [
   'lib/mcp-server.mjs',
   'docs/refusals.md',
   'README.md',
+  // 0.16.0: the bundled skill is part of the product, not a repository extra. A package that
+  // installs without these registers a tool and offers the model no procedure to use it with.
+  'lib/skill/index.js',
+  'skills/wpm-desktop/SKILL.md',
+  'skills/wpm-desktop/references/recipes.md',
+  'skills/wpm-desktop/references/refusals.md',
 ];
 
 const FORBIDDEN = [

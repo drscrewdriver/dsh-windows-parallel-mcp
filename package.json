@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.15.5",
+  "version": "0.16.0-rc.1",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -45,7 +45,8 @@
     "./dsh.plugin.json": "./dsh.plugin.json",
     "./server.json": "./server.json",
     "./src/engine/*": "./src/engine/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./skill": "./lib/skill/index.js"
   },
   "files": [
     "client.js",
@@ -87,7 +88,9 @@
     "README.ja.md",
     "INSTALL.zh.md",
     "CHANGELOG.zh.md",
-    "README.zh.md"
+    "README.zh.md",
+    "skills/",
+    "lib/skill/"
   ],
   "dsh": {
     "bundle": {

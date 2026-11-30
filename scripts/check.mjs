@@ -181,6 +181,16 @@ pass = run('registered schema stays inside the host DSL vocabulary (self-tested)
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.16.0's gate. The bundled `wpm-desktop` skill is the procedure half of this product: the tools
+// answer "what does this action do", the skill answers "in what order, in which coordinate space,
+// and what proves it worked". Three ways it dies silently -- left out of `files`, unparseable
+// frontmatter (a CRLF checkout), a referenced file missing from the package -- and none of them
+// produce an error a model can read. This gate stubs the Cordis ctx and exercises the provider.
+pass = run('bundled skill loads, parses and ships (self-tested)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-skill.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The package that gets installed is the product. A missing engine file or a swept-in .tmp/ both
 // install cleanly and fail later, so the tarball is checked here rather than discovered at install.
 pass = run('package tarball contents', () => {
