@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.15.5-rc.1",
+  "version": "0.15.5-rc.2",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -34,7 +34,7 @@
   "main": "lib/index.js",
   "types": "types/index.d.ts",
   "bin": {
-    "wpm-mcp": "./lib/mcp-server.mjs"
+    "wpm-mcp": "lib/mcp-server.mjs"
   },
   "exports": {
     ".": {
