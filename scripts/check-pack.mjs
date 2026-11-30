@@ -92,8 +92,18 @@ for (const [cmd, target] of Object.entries(pkgJson.bin ?? {})) {
   const rel = String(target).replace(/^\.\//, '');
   if (!files.includes(rel)) problems.push(`bin['${cmd}'] points at ${rel}, which is not in the package`);
   if (!existsSync(rel)) problems.push(`bin['${cmd}'] points at ${rel}, which does not exist in the repo either`);
-  else if (!readFileSync(rel, 'utf8').split('\n')[0].startsWith('#!'))
-    problems.push(`${rel} has no shebang -- it is linked as \`${cmd}\` and nothing can execute it`);
+  else {
+    const head = readFileSync(rel, 'utf8').split('\n')[0];
+    if (!head.startsWith('#!')) problems.push(`${rel} has no shebang -- it is linked as \`${cmd}\` and nothing can execute it`);
+    // 0.15.5: THE CRLF SHEBANG. A checkout with `core.autocrlf` on (git for Windows defaults to it in
+    // some distributions) turns the first line into `#!/usr/bin/env node\r`. npm 11 treats the
+    // interpreter as `node\r`, fails its bin validation, and SILENTLY REMOVES the entry — the publish
+    // succeeds with a one-line warning, and the installed package has no `wpm-mcp` command at all.
+    // Measured: 0.15.5-rc.1's first push lost the bin this way and no existing gate saw it, because
+    // the shebang still "starts with #!". The check is on the byte after the interpreter, not on the
+    // prefix, which is the whole difference.
+    else if (head.endsWith('\r')) problems.push(`${rel} has a CRLF shebang -- npm drops bin['${cmd}'] from the tarball on a line ending you cannot see (fix: core.autocrlf=false, or commit the file with LF)`);
+  }
 }
 if (!files.includes('server.json')) problems.push('server.json is not in the package: the MCP Registry reads it out of the tarball, and an unshipped manifest is an unpublished form');
 

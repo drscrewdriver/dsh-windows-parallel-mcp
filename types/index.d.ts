@@ -194,6 +194,14 @@ export const TOOL_NAME: 'wpm';
 export const ACTIONS: readonly WpmAction[];
 export const PARAMETERS: Record<string, { type: string; enum?: readonly string[]; required?: boolean; description: string }>;
 export function parametersToJsonSchema(spec?: Record<string, unknown>): Record<string, unknown>;
+/** The keys one node of the host's value-schema DSL accepts (see hostParameterSpec). */
+export const HOST_DSL_KEYS: string[];
+/**
+ * Project the simplified spec onto the host's DSL vocabulary: `integer:true` becomes `type:'integer'`
+ * and `minimum`/`maximum` are dropped from the REGISTERED schema only — the ranges stay enforced by
+ * the execute path's `refuseOutOfRange`.
+ */
+export function hostParameterSpec(spec?: Record<string, unknown>): Record<string, unknown>;
 export function validateArguments(schema: Record<string, unknown>, args: WpmArgs): boolean | string;
 export function localDefineTool(options: Record<string, unknown>): WpmTool;
 export function resolveDefineTool(): Promise<{ defineTool: (o: Record<string, unknown>) => WpmTool; source: string }>;

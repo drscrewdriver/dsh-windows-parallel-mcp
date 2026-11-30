@@ -170,6 +170,17 @@ pass = run('mcp tools/list = contract file (self-tested)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.15.5's own gate. Every published line from 0.13.0 to 0.15.4 was DEAD ON ARRIVAL on any host whose
+// @deepseek-ai/dsh-tools is 0.2.2 or later: the spec carried `integer`/`minimum`/`maximum`, the host's
+// value-schema DSL threw inside defineTool(), apply() aborted, and the plugin appeared as 异常 with no
+// tool -- with no error a user could act on and nothing in this repository able to see it. The check
+// projects the spec onto the DSL vocabulary and asserts four arms, including a self-test that seeds
+// the very key that caused it.
+pass = run('registered schema stays inside the host DSL vocabulary (self-tested)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-host-schema.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The package that gets installed is the product. A missing engine file or a swept-in .tmp/ both
 // install cleanly and fail later, so the tarball is checked here rather than discovered at install.
 pass = run('package tarball contents', () => {
