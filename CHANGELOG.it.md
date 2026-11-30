@@ -21,6 +21,39 @@ one is a promise to anyone installing it.
 
 
 
+## 0.16.0 — 2026-11-30
+
+**The procedure ships with the plugin.** Promotes the `0.16.0-rc.1` line unchanged.
+
+A bundled `wpm-desktop` skill, mounted as its own Cordis row (`dsh-windows-parallel-mcp/skill`) —
+the same two-row shape `dsh-browser-cdp` uses for `bcdp-browser`.
+
+The tool description answers "what does this action do". It cannot also answer "in what order, in
+which coordinate space, and what proves it worked" — not without being paid for on every turn, and
+not without turning a contract into a manual. That procedure is what the skill carries:
+
+- `skills/wpm-desktop/SKILL.md`: the loop (`status` → `windows` → `snapshot` → `screenshot` → act →
+  **read the application's own value back**), the three-rectangle coordinate contract (`windows.rect`
+  is screen, `snapshot.rect` is client-relative, `screenshot.screenRect` is the bridge), the three
+  channel tiers with their measured costs, the refusal table with a next step per code, six traps.
+- `skills/wpm-desktop/references/recipes.md`: nine recipes, each marked ✅ measured on a real desktop
+  or ○ documented-only. The three worth reading first are the refusals that are NOT failures:
+  `restore_failed` arriving after the action already landed, `launch` reporting `action_failed` while
+  the process started, and `preview` refusing a point that `click` accepts at the same coordinates.
+- `skills/wpm-desktop/references/refusals.md`: the dictionary from the caller's side — code, what to
+  change, and whether retrying could ever be right.
+- `lib/skill/index.js`: reads SKILL.md on every discovery, so an edit lands on the next turn without
+  a reinstall. The frontmatter parser is CRLF-aware: a checkout that converts line endings would
+  otherwise hand the model the `---` header as body text.
+
+`scripts/check-skill.mjs` (wired into `check.mjs`) exercises the provider through a stub ctx and
+asserts the three ways a bundled skill dies silently — absent from `package.json#files`,
+unparseable frontmatter, or a `references/` file the SKILL.md names but the package lacks.
+`check-pack.mjs` now requires the skill files in the tarball, because a package that installs
+without SKILL.md registers a tool and hands the model no procedure for it.
+
+No new actions, no new refusal codes, no change to any call.
+
 ## 0.16.0-rc.1 — 2026-11-30 (prerelease)
 
 **The procedure ships with the plugin.** A bundled `wpm-desktop` skill, registered as its own
