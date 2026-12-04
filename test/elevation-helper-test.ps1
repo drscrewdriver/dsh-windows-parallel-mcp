@@ -61,10 +61,20 @@ function Assert-Case([string]$Name, [bool]$Cond, [string]$Info = '') {
 '--- canonical string (the two sides of the HMAC) ---'
 
 # 1. The golden vector. If this literal changes, every helper already running rejects every frame, so it
-# is pinned as a value rather than as a description.
+# is pinned as a value rather than as a description. The three tail fields are the `window` verb's (0.23.0)
+# and they ride as empty/0 on every other verb -- an omission that made them conditional would let one
+# frame verify against two different strings depending on how the caller happened to fill the parameters.
 $golden = Get-WpmElevCanonical -Action 'type' -Hwnd 131072 -Child 196608 -X 40 -Y 12 `
   -Text 'abc' -Replace $false -Caret 'end'
-Assert-Case 'golden vector is the documented nine fields' ($golden -eq 'v1|type|131072|196608|40|12|3|false|end') "got '$golden'"
+Assert-Case 'golden vector is the documented twelve fields' ($golden -eq 'v1|type|131072|196608|40|12|3|false|end||0|0') "got '$golden'"
+
+# 1b. A window frame differs from the same call with another op or size, which is the whole point of signing
+# the tail: without it, a captured `resize 800x600` frame could be replayed as `resize 200x200`.
+$w1 = Get-WpmElevCanonical -Action 'window' -Hwnd 131072 -X 10 -Y 20 -Width 800 -Height 600 -Op 'move'
+$w2 = Get-WpmElevCanonical -Action 'window' -Hwnd 131072 -X 10 -Y 20 -Width 200 -Height 600 -Op 'move'
+$w3 = Get-WpmElevCanonical -Action 'window' -Hwnd 131072 -X 10 -Y 20 -Width 800 -Height 600 -Op 'resize'
+Assert-Case 'a size change alters the signature input' ($w1 -ne $w2)
+Assert-Case 'an op change alters the signature input' ($w1 -ne $w3)
 
 # 2. Field order is load-bearing: a reorder must produce a different string, not the same one.
 $reordered = Get-WpmElevCanonical -Action 'type' -Hwnd 196608 -Child 131072 -X 40 -Y 12 -Text 'abc' -Replace $false -Caret 'end'
@@ -113,7 +123,7 @@ function Get-CanonicalShape([string]$Path, [string]$FnName) {
 $shapeClient = Get-CanonicalShape (Join-Path $root 'src\engine\elevation.ps1') 'Get-WpmElevCanonical'
 $shapeHelper = Get-CanonicalShape $helperPath 'Get-WpmCanonical'
 Assert-Case 'both canonical builders were located' ($shapeClient -and $shapeHelper)
-Assert-Case 'both canonical builders sign nine elements' ($shapeClient.items -eq $shapeHelper.items -and $shapeClient.items -eq 9) "client=$($shapeClient.items) helper=$($shapeHelper.items)"
+Assert-Case 'both canonical builders sign twelve elements' ($shapeClient.items -eq $shapeHelper.items -and $shapeClient.items -eq 12) "client=$($shapeClient.items) helper=$($shapeHelper.items)"
 Assert-Case 'both canonical builders open with the same version sentinel' ($shapeClient.sentinel -eq $shapeHelper.sentinel -and $shapeClient.sentinel -eq 'v1') "client='$($shapeClient.sentinel)' helper='$($shapeHelper.sentinel)'"
 
 # 5. Signature determinism and the negative arm.
@@ -168,6 +178,18 @@ if (-not $online) {
   $probeWrong = Send-WpmElevFrame -Frame '' -OpenMs 250
   $script:WpmElevState = $saved
   Assert-Case 'a guessed pipe name finds nothing' ($probeWrong.error -eq 'helper_absent') "got '$($probeWrong.error)'"
+
+  # THE TWO DIGESTS AGREE. The helper hashes its own file from inside the running process and writes it on
+  # the `start` audit line; the worker hashes the path it believes it launched. With no Authenticode (a
+  # script has no signature to check) this pair is the whole "which bytes were consented to" story, and it
+  # is checkable here without UAC because both sides just ran. A digest that only ever exists on one side
+  # would be a field, not evidence.
+  $auditPath0 = Join-Path $env:LOCALAPPDATA 'wpm\elevation-audit.log'
+  $audit0 = if (Test-Path -LiteralPath $auditPath0) { [string](Get-Content -LiteralPath $auditPath0 -Raw) } else { '' }
+  $startLine = @($audit0 -split '\n' | Where-Object { $_ -like '*action=start*' -and $_ -like "*$($state.pipeName)*" }) | Select-Object -Last 1
+  $mine = Get-WpmElevHelperDigest
+  Assert-Case 'the worker digests the helper script it launches' ($mine -match '^[0-9a-f]{16}$') "digest='$mine'"
+  Assert-Case 'the helper hashed the same bytes it was launched from' ($mine -and $startLine -like "*script=$mine*") "digest=$mine line=$startLine"
 
   # ---- the target: a real cross-process window -----------------------------------------------
   $targetTitle = 'WpmElevationTarget'
@@ -239,6 +261,36 @@ if (-not $online) {
       $rx = Send-WpmElevFrame -Frame $frameX
       $rxRes = if ($rx.ok) { $rx.raw | ConvertFrom-Json } else { $null }
       Assert-Case 'an action outside the vocabulary does not run' ($rxRes -and [string]$rxRes.error -eq 'unknown_action') "reply=$($rx.raw)"
+
+      # ---- 0.23.0 the `window` verb --------------------------------------------------------------
+      # A real ShowWindow across a process boundary, graded by what the WINDOW says afterwards. This is the
+      # surface that used to be silently dropped: the call returned true, the window did not move, and the
+      # only trace was verified=false. The helper's answer must therefore be the read-back, not the call.
+      $wm = Invoke-WpmElevated -Action window -Hwnd $hwnd -Op 'minimize'
+      Assert-Case 'forwarded minimize reports iconic' ($wm.ok -and [WpmWin]::IsIconic([IntPtr]$hwnd)) "ok=$($wm.ok) err=$($wm.error) detail=$($wm.detail)"
+      Assert-Case 'a window op that lands is readback-verified' ($wm.effect -eq 'readback-verified') "effect=$($wm.effect)"
+      $wr = Invoke-WpmElevated -Action window -Hwnd $hwnd -Op 'restore'
+      Assert-Case 'forwarded restore clears iconic' ($wr.ok -and -not [WpmWin]::IsIconic([IntPtr]$hwnd)) "ok=$($wr.ok) err=$($wr.error) detail=$($wr.detail)"
+
+      # AN OP OUTSIDE THE FIVE. The verb is `window`; its vocabulary is the schema's enum, and ShowWindow
+      # accepts far more than that. A sixth name must not reach the API.
+      $wo = Invoke-WpmElevated -Action window -Hwnd $hwnd -Op 'maximize'
+      Assert-Case 'an unadvertised window op does not run' ($wo.error -like 'unknown_window_op*') "err=$($wo.error)"
+
+      # THE BINDING, pointed the other way: `window` may only reshape a TOP-LEVEL window. The edit control
+      # in this same target is a child, so a frame naming it must be refused rather than having its root
+      # moved on the caller's behalf.
+      $wc = Invoke-WpmElevated -Action window -Hwnd $editI -Op 'minimize'
+      Assert-Case 'a child handle is not a window target' ($wc.error -like 'not_top_level*') "err=$($wc.error)"
+
+      # THE TAIL IS SIGNED. Same frame, size changed after signing: this is the replay the three new fields
+      # exist to stop, so it must fail as bad_hmac rather than as an unknown field.
+      $canonS = Get-WpmElevCanonical -Action 'window' -Hwnd $hwnd -Op 'minimize'
+      $sigS = Get-WpmElevHmacHex -Canonical $canonS
+      $frameS = @{ v = 1; hmac = $sigS; action = 'window'; hwnd = $hwnd; op = 'minimize'; width = 800; height = 600 } | ConvertTo-Json -Compress
+      $rs = Send-WpmElevFrame -Frame $frameS
+      $rsRes = if ($rs.ok) { $rs.raw | ConvertFrom-Json } else { $null }
+      Assert-Case 'a resized window frame fails the signature' ($rsRes -and [string]$rsRes.error -eq 'bad_hmac') "reply=$($rs.raw)"
 
       # Audit: the file must exist and record the refused frame. An audit trail that only records successes
       # is a marketing document, not a log.

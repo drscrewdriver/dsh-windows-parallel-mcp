@@ -660,6 +660,28 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   unlinkSync(png);
 }
 
+// ---- 0.23.0 status says BOTH helper facts, and they are different facts --------------------------
+// `elevationHelper: true` is a permission the owner granted; a High-IL process answering the pipe is a
+// state that only exists after a UAC consent. The settings form can only ever show the first, so `status`
+// is the surface that must not collapse them: a caller reading "on" and concluding "elevated writes will
+// work" is exactly the misreading this feature has to prevent. Here there is no consented helper, so the
+// honest answer is on/off -- and that answer must be in the TEXT, not only in a field nobody renders.
+{
+  const off = await tool.execute({ action: 'status' });
+  ok('status states the switch is off by default', /elevationHelper=off/.test(off.text), String(off.text).split('\n').slice(-2).join(' | '));
+  ok('an off switch does not also claim an online helper', !/elevHelperOnline=true/.test(off.text));
+
+  const elCtx = makeCtx();
+  mod.apply(elCtx, { enabled: true, elevationHelper: true });
+  const elTool = elCtx.registered[0];
+  const on = await elTool.execute({ action: 'status' });
+  ok('status states the switch is on when the owner turned it on', /elevationHelper=on/.test(on.text));
+  ok('  ... and the helper is offline until one is consented', /elevHelperOnline=false/.test(on.text),
+    String(on.text).split('\n').filter((l) => l.includes('elev')).join(' | '));
+  ok('  ... and it names the audit file it would write', /elevAuditLog=.*elevation-audit\.log/.test(on.text));
+  await elCtx.dispose();
+}
+
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();

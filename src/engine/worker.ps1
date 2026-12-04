@@ -252,11 +252,15 @@ while ($true) {
         Write-Response $id @{ id = $id; ok = $true; result = $r }
       }
       'window' {
+        # 0.23.0: the third desktop action that can face an elevated target. `launch` and `clipboard` stay
+        # un-forwarded on purpose -- an elevated helper holds no process-start and no clipboard write, so
+        # for those two there is nothing to route TO.
         $r = Invoke-WpmDesktopAction -Action window `
           -Hwnd ([string](Get-Arg $req 'hwnd' '')) `
           -Op ([string](Get-Arg $req 'op' '')) `
           -X ([int](Get-Arg $req 'x' 0)) -Y ([int](Get-Arg $req 'y' 0)) `
-          -Width ([int](Get-Arg $req 'width' 0)) -Height ([int](Get-Arg $req 'height' 0))
+          -Width ([int](Get-Arg $req 'width' 0)) -Height ([int](Get-Arg $req 'height' 0)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         Write-Response $id @{ id = $id; ok = $true; result = $r }
       }
       'hud' {

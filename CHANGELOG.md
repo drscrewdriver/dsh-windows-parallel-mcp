@@ -18,6 +18,59 @@ one is a promise to anyone installing it.
 
 
 
+## 0.23.0-rc.0 — 2026-12-05 (prerelease)
+
+**The privileged helper takes the last write surface it was missing: `window`.**
+
+0.22.0 forwarded `click`, `type` and `focus` to an elevated helper and said, in its own release notes, that
+`window` was not wired. That gap was worse than it looked. UIPI refuses an input message and you find out at
+the read-back; it does NOT refuse `ShowWindow` or `SetWindowPos` across the integrity boundary. Those return
+`true` and the window stays exactly where it was. The only trace was `verified=false`, which reads to a
+caller as "the window refused", not as "we were never permitted to touch it". A silently dropped write with a
+successful return value is the failure shape this product has been trained on, on exactly one of its four
+write surfaces.
+
+- `window` is now the helper's fourth verb, and it reaches it through the same two facts as the door
+  actions: the owner's `elevationHelper` setting AND a helper answering the pipe right now. Elevated with
+  either missing keeps the 0.20.0 answer -- `elevated_target` -- and the host still asks for consent once and
+  re-issues the identical request.
+- The five ops are the five the schema advertises, and each keeps `Invoke-WpmWindowOp`'s read-back criteria
+  unchanged: `minimize`/`restore` are graded by `IsIconic`, `move` by the rect's left and top landing where
+  they were told, `resize` by the rect within 2px, `topmost` by the `WS_EX_TOPMOST` bit. `verified` means the
+  same thing whichever process made the call. `move`/`resize` still pass `SWP_NOACTIVATE` and `topmost` still
+  never takes the foreground: a High-IL window manager is the last place a focus theft should be tolerated.
+- Anything the schema does not list is `unknown_window_op`, and a child handle is not a window target. The
+  binding check points the other way for this verb: `window` may only reshape a handle that is its own root
+  (`not_top_level`), because otherwise a frame naming a Pane inside somebody else's window could have a
+  High-IL process move THAT window -- an action on a window no caller ever listed.
+- The signed payload grows three fields at the TAIL (`op`, `width`, `height`), and the protocol version stays
+  1. Every verb signs them, as empty and zero for the door actions: a signature whose field count depends on
+  how the caller filled the parameters is a signature about the caller, not about the command. A frame signed
+  over the old nine and a `window` frame sent to an old helper are both refused as `bad_hmac` /
+  `unknown_action`, so both directions fail closed without a version negotiation.
+- `status` now says BOTH helper facts in the text a caller reads: `elevationHelper=on|off` and
+  `elevHelperOnline=true|false`, on separate lines. This plugin has no client half -- its settings card is
+  the host's generated form, which can render a switch and nothing else -- so the online state lives where it
+  can actually be observed. "The switch is on" without "and nothing is listening" is the misleading half, and
+  the distance between them IS the on-demand design.
+- The signature question is answered as an absence instead of a promise. `check-pack` now rejects any native
+  binary in the package, so "the helper is a script and there is nothing to sign" is a checked fact rather
+  than a habit, and `check-elevation` asserts that rule is still there (a gate may not be the only witness to
+  its own list). On top of it, the helper's SHA-256 is computed twice and independently -- by the worker that
+  launches it and by the helper from inside its own process -- and both values land in the audit log, so
+  "the script changed after the consent" becomes two lines that either match or do not.
+- Two things this release does NOT do, stated because their absence is easy to misread: the MCP stdio half
+  still has no consent flow, so an MCP caller keeps the 0.20.0 behaviour for every write including `window`;
+  and the High-IL arm itself is verified live against Task Manager rather than in CI, because a runner cannot
+  answer a consent dialog.
+
+Tested by `npm run test:elevation`, now 37 cases (was 27): real `minimize` and `restore` across a process
+boundary graded by `IsIconic`, an unadvertised op refused by name, a child handle refused as a window target,
+a resized frame rejected by the signature, and the two digests required to agree. `plugin-test` 138/0 (five
+new cases pin the two-facts status pair), `desktop-actions` 42/0 proving the ordinary window path is
+unchanged, `decide-test` 28/0, `worker-smoke` 43/0, and `check-elevation` green with its canonical parity
+pinned at twelve fields on both sides plus four shared window constants and the five advertised ops.
+
 ## 0.22.0 — 2026-12-05
 
 **Promotes the `0.22.0-rc.0` line unchanged.**

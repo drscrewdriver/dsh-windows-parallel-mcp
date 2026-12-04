@@ -52,11 +52,19 @@ const REQUIRED = [
 ];
 
 const FORBIDDEN = [
-  [/(^|\/)\.tmp\//, 'scratch directory'],
-  [/(^|\/)\.git\//, 'git metadata'],
-  [/(^|\/)test\//, 'the measurement suite (not needed at runtime, and it carries host-specific paths)'],
-  [/(^|\/)scripts\//, 'repo gates (they reference dev-only paths)'],
-  [/(^|\/)node_modules\//, 'vendored dependencies'],
+  [/(^|[/])[.]tmp[/]/, 'scratch directory'],
+  [/(^|[/])[.]git[/]/, 'git metadata'],
+  [/(^|[/])test[/]/, 'the measurement suite (not needed at runtime, and it carries host-specific paths)'],
+  [/(^|[/])scripts[/]/, 'repo gates (they reference dev-only paths)'],
+  [/(^|[/])node_modules[/]/, 'vendored dependencies'],
+  // ---- 0.23.0 the signature gate, kept as an ABSENCE gate. The privileged helper is a PowerShell script,
+  // so there is no Authenticode to buy and no 60 MB payload to carry -- that was a measured decision, not a
+  // shortcut (see the plan's findings). It stays true only while nobody drops an exe in here. The moment one
+  // appears it must be signed and task_13 resumed, and "signed" is not checkable from this repo; "a binary
+  // arrived" is. Hence a binary is a FAILURE here rather than a TODO someone forgets.
+  // (The slash is written as a character class throughout: a bare `[/]` cannot be eaten by a JSON layer the
+  // way an escaped `\/` was, and this repo has already shipped one broken version of these five lines.)
+  [/[.](exe|dll|node|so|dylib)$/i, 'a native binary -- an elevated helper must be signed (plan wpm-privileged-helper task_13) before it may ship'],
 ];
 
 // --ignore-scripts is not a shortcut, it is a recursion guard: this script runs from `prepack`, and a

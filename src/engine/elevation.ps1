@@ -83,13 +83,17 @@ function Get-WpmElevPipeName { (Get-WpmElevationState).pipeName }
 function Get-WpmElevCanonical {
   <#
     MUST equal Get-WpmCanonical in src/engine/elevation-helper.ps1:
-      v1|<action>|<hwnd>|<child>|<x>|<y>|<textLength>|<replace:lower>|<caret>
+      v1|<action>|<hwnd>|<child>|<x>|<y>|<textLength>|<replace:lower>|<caret>|<op>|<width>|<height>
     Invariant culture on every number: a locale that groups digits or uses a comma would make the two
     sides hash different strings on one machine and not another, which is the worst possible failure for an
     auth check (it works in CI and fails in the field, and it fails as a SECURITY refusal).
+    The last three fields arrived with the `window` verb (0.23.0) and ride as empty/0 on every other verb,
+    which is why the sentinel is still v1: an added tail field changes the signature on BOTH sides at once,
+    and a mismatched pair is a fail-closed refusal rather than a silently weaker check.
   #>
   param([string]$Action, [long]$Hwnd, [long]$Child, [long]$X, [long]$Y,
-        [string]$Text, [bool]$Replace, [string]$Caret)
+        [string]$Text, [bool]$Replace, [string]$Caret,
+        [string]$Op = '', [long]$Width = 0, [long]$Height = 0)
   $inv = [System.Globalization.CultureInfo]::InvariantCulture
   @(
     'v1', $Action,
@@ -97,7 +101,9 @@ function Get-WpmElevCanonical {
     $X.ToString($inv), $Y.ToString($inv),
     ([string]$Text).Length.ToString($inv),
     ([bool]$Replace).ToString().ToLowerInvariant(),
-    $(if ($Caret) { $Caret } else { 'idle' })
+    $(if ($Caret) { $Caret } else { 'idle' }),
+    $(if ($Op) { $Op } else { '' }),
+    $Width.ToString($inv), $Height.ToString($inv)
   ) -join '|'
 }
 
@@ -179,8 +185,8 @@ function Send-WpmElevFrame {
 function Test-WpmElevHelperOnline {
   <#
     Liveness WITHOUT a command. Connect and close: the helper reads EOF, sends nothing, and goes back to
-    its accept loop. This is deliberately not a `ping` ACTION -- the helper's action vocabulary is three
-    verbs over a window handle and nothing else, and adding a fourth "are you there" verb would put a
+    its accept loop. This is deliberately not a `ping` ACTION -- the helper's action vocabulary is a fixed
+    set of verbs over a window handle and nothing else, and adding a fifth "are you there" verb would put a
     privileged-process question in the same parser that answers "click this". A bare connect proves the one
     thing the caller needs (someone is listening on OUR name behind OUR DACL) and cannot be made to do
     anything else.
@@ -199,14 +205,20 @@ function Invoke-WpmElevated {
     arrives from another process is still the same evidence about the same window.
   #>
   param(
-    [Parameter(Mandatory)][ValidateSet('click', 'type', 'focus')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('click', 'type', 'focus', 'window')][string]$Action,
     [long]$Hwnd = 0,
     [long]$Child = 0,
     [int]$X = -1,
     [int]$Y = -1,
     [string]$Text = '',
     [bool]$Replace = $false,
-    [string]$Caret = 'idle'
+    [string]$Caret = 'idle',
+    # Only `window` reads these. They still ride the canonical for every verb (as '' and 0), because a
+    # signature that covered four fields on one call and seven on the next would be a signature whose
+    # meaning depends on the caller rather than on the command.
+    [string]$Op = '',
+    [int]$Width = 0,
+    [int]$Height = 0
   )
   $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $state = Get-WpmElevationState
@@ -215,10 +227,11 @@ function Invoke-WpmElevated {
     detail = ''; refusal = ''; error = ''; latencyMs = 0; helperPid = [int]$state.helperPid
   }
   $canonical = Get-WpmElevCanonical -Action $Action -Hwnd $Hwnd -Child $Child -X $X -Y $Y `
-    -Text $Text -Replace $Replace -Caret $Caret
+    -Text $Text -Replace $Replace -Caret $Caret -Op $Op -Width $Width -Height $Height
   $frame = @{
     v = 1; hmac = (Get-WpmElevHmacHex -Canonical $canonical); action = $Action
     hwnd = $Hwnd; child = $Child; x = $X; y = $Y; text = $Text; replace = $Replace; caret = $Caret
+    op = $Op; width = $Width; height = $Height
   } | ConvertTo-Json -Compress -Depth 3
   $sent = Send-WpmElevFrame -Frame $frame
   if (-not $sent.ok) {
@@ -258,6 +271,50 @@ function Get-WpmElevHelperPath {
   # Sits beside this file in the package (scripts/check-pack.mjs lists src/engine/*.ps1 as required
   # content, and the packaged tree is flat, so $PSScriptRoot is the one honest answer).
   Join-Path $PSScriptRoot 'elevation-helper.ps1'
+}
+
+function Get-WpmSha256Hex {
+  <#
+    A file's SHA-256 as lowercase hex, or '' when it cannot be read.
+
+    NOT `Get-FileHash`, and that is a measured reason rather than a style choice: `Get-FileHash` is a
+    CMDLET, and cmdlet resolution depends on module autoload, which this machine's powershell arms lose
+    depending on how they were spawned -- the digest came back populated from a directly spawned arm and
+    empty from the one npm started, with the file sitting there readable both times. A security field that
+    silently degrades with the launch environment is worse than one that does not exist, because it reads
+    as agreement. SHA256 lives in mscorlib, the same assembly the P/Invoke block and the HMAC key already
+    assume, so this cannot fail for a reason the rest of the file does not already depend on.
+
+    FileShare ReadWrite: the helper may be starting while we hash, and a share-deny here would report the
+    approved script as unreadable exactly when it matters.
+  #>
+  param([string]$Path)
+  if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return '' }
+  $fs = $null; $sha = $null
+  try {
+    $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    (([System.BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-', '')).ToLowerInvariant()
+  } catch { '' } finally {
+    try { if ($fs) { $fs.Dispose() } } catch { }
+    try { if ($sha) { $sha.Dispose() } } catch { }
+  }
+}
+
+function Get-WpmElevHelperDigest {
+  <#
+    The helper script's own SHA-256, first 16 hex chars. THIS is the substitute for the Authenticode step the
+    plan assumed: there is no exe to sign, so the reviewable fact is not a certificate chain but "which bytes
+    did the owner consent to run at High IL". Two sides compute it -- the worker here, and the helper on its
+    own file at start-up (see the `start` line in the audit log) -- and the two appearing in the same log
+    under the same pipe name is what makes a script swapped between the consent and the command visible
+    rather than invisible. Empty means unreadable, and an empty digest is REPORTED as empty: a status field
+    that silently disappears looks identical to "the file is the one that was approved".
+  #>
+  $path = Get-WpmElevHelperPath
+  $h = Get-WpmSha256Hex -Path $path
+  if (-not $h) { return '' }
+  return $h.Substring(0, 16).ToLowerInvariant()
 }
 
 function Start-WpmElevHelper {
@@ -325,7 +382,7 @@ function Start-WpmElevHelper {
     return $out
   }
   $out.ok = $true
-  $out.detail = "helperPid=$($out.pid) openedInMs=$($out.waitedMs)"
+  $out.detail = "helperPid=$($out.pid) openedInMs=$($out.waitedMs) script=$(Get-WpmElevHelperDigest)"
   return $out
 }
 
@@ -346,5 +403,6 @@ function Get-WpmElevStatus {
     processAlive = [bool]$alive
     launchAttempts = [int]$state.attempts
     lastError = [string]$state.lastError
+    helperSha256 = Get-WpmElevHelperDigest
   }
 }

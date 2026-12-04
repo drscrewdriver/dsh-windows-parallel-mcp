@@ -21,8 +21,11 @@
 # shipping an unsigned exe; here there is no exe to sign.
 #
 # WHAT IT REFUSES TO BE. It is not a shell. There is no code path that starts a process, reads a file,
-# opens a socket, or executes a string it was sent: the action vocabulary is three verbs over a window
-# handle, hard-coded in the switch below. Anything else answers `unknown_action`.
+# opens a socket, or executes a string it was sent: the action vocabulary is FOUR verbs over a window
+# handle, hard-coded in the switch below. Anything else answers `unknown_action`. The fourth verb arrived
+# in 0.23.0 because `window` was the one write surface that never consulted the door table -- cross-IL
+# ShowWindow/SetWindowPos were silently dropped and only the read-back caught the lie. Its vocabulary is
+# five named ops, and a sixth answer is `unknown_window_op`, never a guess.
 #
 # THREE LOCKS ON THE PIPE, because a High-IL process that takes commands over a global object is exactly
 # the primitive a local attacker wants:
@@ -40,12 +43,15 @@
 # and neither one has to be reliable on its own.
 #
 # PROTOCOL (one JSON line each way, UTF-8 without BOM):
-#   -> {"v":1,"hmac":"hex","action":"click|type|focus","hwnd":N,"child":N,"x":N,"y":N,
-#       "text":"...","replace":false,"caret":"idle"}
+#   -> {"v":1,"hmac":"hex","action":"click|type|focus|window","hwnd":N,"child":N,"x":N,"y":N,
+#       "text":"...","replace":false,"caret":"idle","op":"minimize|restore|move|resize|topmost",
+#       "width":N,"height":N}
 #   <- {"ok":true,"action":"click","detail":"...","verified":true,"error":""}
 #   <- {"ok":false,"action":"click","detail":"","verified":false,"error":"bad_hmac"}
 # `child` is resolved by the WORKER (EnumChildWindows / WindowFromPoint are not blocked by UIPI -- only
-# the input queue is), because the helper must not go looking for targets on its own initiative.
+# the input queue is), because the helper must not go looking for targets on its own initiative. For
+# `window` there is no child: the helper checks that the hwnd it was handed is its own root, so it can
+# reshape a whole top-level window and cannot reach into a window the caller did not name.
 # The peer implementation is src/engine/elevation.ps1; the canonical string both sides sign is defined
 # once in each file and pinned by test/elevation-helper-test.ps1.
 [CmdletBinding()]
@@ -186,6 +192,37 @@ public static class WpmElev {
 
     /// <summary>Root a window handle to its top-level owner.</summary>
     public static long RootOf(IntPtr h) { return GetAncestor(h, GA_ROOT).ToInt64(); }
+
+    // ---- the `window` verb (0.23.0) ---------------------------------------------------------------
+    // Same signatures and same numbers as win.ps1's declarations; scripts/check-elevation.mjs compares
+    // them, because a duplicated constant that silently means something else is the one way a copy turns
+    // into a bug. NO SetWindowLong here: win.ps1's topmost path does not need it (HWND_TOPMOST as the
+    // insert-after window is the primitive, not an ex-style edit), and declaring a setter the helper never
+    // calls would hand a High-IL process a door the protocol never asks it to open.
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+    public const int SW_MINIMIZE = 6, SW_RESTORE = 9;
+    public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TOPMOST = 0x00000008;
+
+    /// <summary>Rect as [left,top,right,bottom], or null when the read failed. An array rather than an
+    /// out-ref struct because the caller is PowerShell under Set-StrictMode, where holding a marshalled
+    /// RECT in a variable is a class of bug this file does not need.</summary>
+    public static long[] RectOf(IntPtr h) {
+        RECT r;
+        if (!GetWindowRect(h, out r)) return null;
+        return new long[] { r.Left, r.Top, r.Right, r.Bottom };
+    }
+
+    /// <summary>HWND_TOPMOST with NOMOVE|NOSIZE|NOACTIVATE, equal to [WpmWin]::MakeTopmostNoActivate
+    /// (win.ps1:232). Not activating is the property that makes it acceptable from a privileged process.</summary>
+    public static bool TopmostNoActivate(IntPtr h) {
+        return SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x2u | 0x1u | 0x10u);
+    }
 
     /// <summary>
     /// The USER sid of a pid, as raw SID bytes, or null. This is what the same-user check compares, and it
@@ -410,6 +447,9 @@ function Test-WpmHmacEqual {
 # statement about THIS command rather than about its parts. `text` contributes its LENGTH only: no typed
 # character enters a string kept in a managed buffer for the life of the check, and length is enough to
 # pin a frame (a substitution that changed the text changes the length or is the same text).
+# TWELVE fields from 0.23.0: `op`, `width` and `height` joined the tail for the `window` verb. A frame
+# carrying them signed over the old nine is refused as bad_hmac and an old helper asked for `window` answers
+# unknown_action -- both sides fail closed, which is why `v` stays 1 across this change.
 function Get-WpmCanonical {
   param($Req)
   $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -422,7 +462,10 @@ function Get-WpmCanonical {
     ([long](Get-Field $Req 'y' '0')).ToString($inv),
     ([string](Get-Field $Req 'text')).Length.ToString($inv),
     ([bool](Get-Field $Req 'replace' $false)).ToString().ToLowerInvariant(),
-    [string](Get-Field $Req 'caret' 'idle')
+    [string](Get-Field $Req 'caret' 'idle'),
+    [string](Get-Field $Req 'op' ''),
+    ([long](Get-Field $Req 'width' '0')).ToString($inv),
+    ([long](Get-Field $Req 'height' '0')).ToString($inv)
   ) -join '|'
 }
 
@@ -433,19 +476,30 @@ function Invoke-WpmElevatedAction {
   $out = @{ ok = $false; action = $action; detail = ''; verified = $false; error = '' }
   $hwnd = [IntPtr][long](Get-Field $Req 'hwnd' '0')
   $child = [IntPtr][long](Get-Field $Req 'child' '0')
-  if (-not $child -or -not [WpmElev]::IsWindow($child)) { $out.error = 'no_child_window'; return $out }
-  if (-not $hwnd) { $out.error = 'no_target_window'; return $out }
+  if (-not $hwnd -or -not [WpmElev]::IsWindow($hwnd)) { $out.error = 'no_target_window'; return $out }
 
-  # THE BINDING CHECK. The child must be rooted in the window the caller NAMED. Without this the helper is
-  # a general "press whatever handle I send you" service -- the target hwnd would be decoration, and a
-  # frame could address any window on the desktop, including one the worker never inspected. This is the
-  # check that keeps the helper a DELEGATE for one target rather than a privilege broker.
-  $rootNow = [WpmElev]::RootOf($child)
-  if ($rootNow -ne $hwnd.ToInt64()) {
-    $out.error = "child_not_under_target(expected=$($hwnd.ToInt64()) root=$rootNow)"
-    return $out
+  if ($action -ne 'window') {
+    # THE BINDING CHECK. The child must be rooted in the window the caller NAMED. Without this the helper is
+    # a general "press whatever handle I send you" service -- the target hwnd would be decoration, and a
+    # frame could address any window on the desktop, including one the worker never inspected. This is the
+    # check that keeps the helper a DELEGATE for one target rather than a privilege broker.
+    if (-not $child -or -not [WpmElev]::IsWindow($child)) { $out.error = 'no_child_window'; return $out }
+    $rootNow = [WpmElev]::RootOf($child)
+    if ($rootNow -ne $hwnd.ToInt64()) {
+      $out.error = "child_not_under_target(expected=$($hwnd.ToInt64()) root=$rootNow)"
+      return $out
+    }
+    if (-not [WpmElev]::IsWindowEnabled($child)) { $out.detail = 'disabled=true' }
+  } else {
+    # The same idea pointed at the other end: `window` reshapes a TOP-LEVEL window, so the handle it is
+    # given must be its own root. Without this a frame could name a Pane inside someone else's window and
+    # have a High-IL process move that window -- an action on a window the caller never listed.
+    $selfRoot = [WpmElev]::RootOf($hwnd)
+    if ($selfRoot -ne $hwnd.ToInt64()) {
+      $out.error = "not_top_level(expected=$($hwnd.ToInt64()) root=$selfRoot)"
+      return $out
+    }
   }
-  if (-not [WpmElev]::IsWindowEnabled($child)) { $out.detail = 'disabled=true' }
   $shell = [WpmElev]::GetShellWindow().ToInt64()
 
   switch ($action) {
@@ -488,6 +542,68 @@ function Invoke-WpmElevatedAction {
       # foreground elsewhere did not focus anything the caller can type into.
       $out.verified = ($out.ok -and ($fgNow -eq $hwnd.ToInt64() -or [WpmElev]::RootOf([IntPtr]$fgNow) -eq $hwnd.ToInt64()))
     }
+    'window' {
+      # THE FIFTH SURFACE, and the reason it exists: win.ps1's Invoke-WpmWindowOp (win.ps1:1244) never
+      # consulted the door table, so a cross-IL minimize/move used to "succeed" with verified=false. The
+      # READ-BACK CRITERIA below are that function's, field for field -- a window's own state is the only
+      # evidence that counts, because ShowWindow and SetWindowPos return booleans about the CALL. An op the
+      # schema does not list is refused by name; it never falls through to a plausible default.
+      $op = [string](Get-Field $Req 'op' '')
+      $wx = [int](Get-Field $Req 'x' '0'); $wy = [int](Get-Field $Req 'y' '0')
+      $ww = [int](Get-Field $Req 'width' '0'); $wh = [int](Get-Field $Req 'height' '0')
+      $before = [WpmElev]::RectOf($hwnd)
+      switch ($op) {
+        'minimize' {
+          [void][WpmElev]::ShowWindow($hwnd, [WpmElev]::SW_MINIMIZE)
+          $iconic = [WpmElev]::IsIconic($hwnd)
+          $out.ok = $iconic; $out.verified = $iconic
+          $out.detail = 'op=minimize iconic=' + $iconic.ToString().ToLowerInvariant()
+          if (-not $iconic) { $out.error = 'not_iconic' }
+        }
+        'restore' {
+          [void][WpmElev]::ShowWindow($hwnd, [WpmElev]::SW_RESTORE)
+          $iconic = [WpmElev]::IsIconic($hwnd)
+          $out.ok = (-not $iconic); $out.verified = $out.ok
+          $out.detail = 'op=restore iconic=' + $iconic.ToString().ToLowerInvariant()
+          if ($iconic) { $out.error = 'still_iconic' }
+        }
+        'move' {
+          # SWP_NOSIZE(1) | SWP_NOZORDER(4) | SWP_NOACTIVATE(16), the same triple win.ps1 passes: a move
+          # that stole the foreground would be the disturbance this product refuses to cause, and a High-IL
+          # process is the last place it should be tolerated.
+          $called = [WpmElev]::SetWindowPos($hwnd, [IntPtr]::Zero, $wx, $wy, 0, 0, ([uint32]1 -bor [uint32]4 -bor [uint32]16))
+          $r = [WpmElev]::RectOf($hwnd)
+          $landed = ($r -and ([int]$r[0] -eq $wx) -and ([int]$r[1] -eq $wy))
+          $out.ok = ($called -and $landed); $out.verified = $out.ok
+          $out.detail = "op=move called=$wx,$wy rect=$($r -join ',') before=$($before -join ',')"
+          if (-not $called) { $out.error = 'setwindowpos_refused' } elseif (-not $landed) { $out.error = 'not_moved' }
+        }
+        'resize' {
+          $rw = [Math]::Max(1, $ww); $rh = [Math]::Max(1, $wh)
+          $called = [WpmElev]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $rw, $rh, ([uint32]2 -bor [uint32]4 -bor [uint32]16))
+          $r = [WpmElev]::RectOf($hwnd)
+          $cw = 0; $ch = 0
+          if ($r) { $cw = [int]$r[2] - [int]$r[0]; $ch = [int]$r[3] - [int]$r[1] }
+          # +-2px, for the same reason win.ps1 allows it: a window may clamp a size to its own minimum, and
+          # a 1px frame difference between what the app asked for and what the rect reports is normal.
+          $fits = ($r -and ([Math]::Abs($cw - $rw) -le 2) -and ([Math]::Abs($ch - $rh) -le 2))
+          $out.ok = ($called -and $fits); $out.verified = $out.ok
+          $out.detail = "op=resize asked=${rw}x${rh} size=${cw}x${ch} rect=$($r -join ',')"
+          if (-not $called) { $out.error = 'setwindowpos_refused' } elseif (-not $fits) { $out.error = 'size_clamped' }
+        }
+        'topmost' {
+          $called = [WpmElev]::TopmostNoActivate($hwnd)
+          $ex = [WpmElev]::GetWindowLong($hwnd, [WpmElev]::GWL_EXSTYLE)
+          $isTop = ($ex -band [WpmElev]::WS_EX_TOPMOST) -ne 0
+          $out.ok = ($called -and $isTop); $out.verified = $out.ok
+          $out.detail = "op=topmost topmost=$($isTop.ToString().ToLowerInvariant()) exStyle=0x$($ex.ToString('X')) activated=no"
+          if (-not $isTop) { $out.error = 'not_topmost' }
+        }
+        default {
+          $out.error = "unknown_window_op($op)"
+        }
+      }
+    }
     default { $out.error = 'unknown_action' }
   }
   return $out
@@ -524,8 +640,31 @@ if ($ownRid -ne 0x3000) {
   # a silent Medium-IL "privileged" helper is the failure shape that would waste a debugging session.
   [Console]::Error.WriteLine("wpm-elevation-helper NOT elevated (il=$ilName rid=0x$('{0:X4}' -f $ownRid)); writes to a High-IL target will still be refused by UIPI")
 }
-Write-WpmAudit -Action 'start' -Hwnd '' -ClientPid $selfPid -Outcome 'online' -Note "pipe=$PipeName il=$ilName idleMs=$IdleMs parent=$ParentPid"
-[Console]::Out.WriteLine('wpm-elevation-helper online pid=' + $selfPid + ' il=' + $ilName + ' pipe=' + $PipeName)
+# WHICH BYTES THE OWNER CONSENTED TO. There is no Authenticode here (the helper is a script by measured
+# decision, not by omission -- see the header), so the reviewable fact is the digest of the file that just
+# started, hashed from the running process's own view of $PSCommandPath. src/engine/elevation.ps1 computes
+# the same value from the worker's side and reports it in `status`; the pair in one audit log is what makes
+# "the script changed between the consent and the command" an observation instead of a hope. Empty is
+# recorded as `unreadable`, never as a blank field a reader would parse as agreement.
+$selfHash = ''
+try {
+  # The same reason as Get-WpmSha256Hex in src/engine/elevation.ps1, and the reason this is inlined rather
+  # than dot-sourced: `Get-FileHash` resolves or not depending on how the powershell arm was started (the
+  # digest came back empty under the npm-spawned helper and populated under a direct one, same file, same
+  # machine). SHA256 comes from the assembly the HMAC key already uses, so the two sides of this comparison
+  # cannot disagree because of a MODULE and then be read as a swapped script.
+  $fs = [System.IO.File]::Open($PSCommandPath, 'Open', 'Read', 'ReadWrite')
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try { $selfHash = (([System.BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-', '')).ToLowerInvariant() }
+  finally {
+    try { $fs.Dispose() } catch { }
+    try { $sha.Dispose() } catch { }
+  }
+  if ($selfHash) { $selfHash = $selfHash.Substring(0, 16) }
+} catch { $selfHash = '' }
+if (-not $selfHash) { $selfHash = 'unreadable' }
+Write-WpmAudit -Action 'start' -Hwnd '' -ClientPid $selfPid -Outcome 'online' -Note "pipe=$PipeName il=$ilName idleMs=$IdleMs parent=$ParentPid script=$selfHash"
+[Console]::Out.WriteLine('wpm-elevation-helper online pid=' + $selfPid + ' il=' + $ilName + ' pipe=' + $PipeName + ' script=' + $selfHash)
 [Console]::Out.Flush()
 
 $lastCommandMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()

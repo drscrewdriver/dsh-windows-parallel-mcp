@@ -61,7 +61,7 @@ function lastLiteral(item) {
 }
 
 // ---- 1. the signature contract ---------------------------------------------------------------------
-const CLIENT_FIELDS = ['v1', 'action', 'hwnd', 'child', 'x', 'y', 'text', 'replace', 'caret'];
+const CLIENT_FIELDS = ['v1', 'action', 'hwnd', 'child', 'x', 'y', 'text', 'replace', 'caret', 'op', 'width', 'height'];
 const cItems = canonicalElements(fClient, 'Get-WpmElevCanonical');
 const hItems = canonicalElements(fHelper, 'Get-WpmCanonical');
 if (!cItems) fail('client canonical builder Get-WpmElevCanonical not found in src/engine/elevation.ps1');
@@ -79,7 +79,7 @@ if (cItems && hItems) {
   // Field NAMES must appear in the same order on both sides. The helper reads them as string keys off the
   // decoded frame; the client reads them as parameters. Renaming one side's key is the drift that makes
   // every frame fail auth, and it is invisible until a helper is actually running.
-  for (const field of ['action', 'hwnd', 'child', 'text', 'replace', 'caret']) {
+  for (const field of CLIENT_FIELDS.slice(1)) {
     const hc = hItems.findIndex((x) => x.includes(`'${field}'`));
     const cc = cItems.findIndex((x) => x.includes(`'${field}'`) || x.includes(`$${field[0].toUpperCase()}${field.slice(1)}`));
     if (hc < 0) fail(`helper canonical no longer reads the '${field}' field`);
@@ -130,6 +130,58 @@ if (winClick.length < 2) {
   }
 }
 
+// ---- 2b. the duplicated WINDOW primitives, and the op vocabulary ----------------------------------
+// The `window` verb (0.23.0) copies Invoke-WpmWindowOp's numbers as well as its messages. These four are
+// `const int`, which the uint scanner above deliberately does not claim, so they get their own comparison;
+// a SW_MINIMIZE that drifted to 3 would still "work" on most windows and be unverified on none of them.
+const SHARED_INT = ['SW_MINIMIZE', 'SW_RESTORE', 'GWL_EXSTYLE', 'WS_EX_TOPMOST'];
+/** @param {string} src @returns {Record<string, string>} */
+function intConstMap(src) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const m of src.matchAll(/(?:public\s+const\s+int|const\s+int)\s+[^;\n]+/g)) {
+    for (const pair of m[0].matchAll(/(\w+)\s*=\s*(-?0x[0-9A-Fa-f]+|-?\d+)/g)) out[pair[1]] = pair[2].toLowerCase();
+  }
+  return out;
+}
+const winI = intConstMap(fWin);
+const helpI = intConstMap(fHelper);
+for (const name of SHARED_INT) {
+  if (!(name in winI)) fail(`win.ps1 no longer declares ${name}; the shared-int list needs updating`);
+  else if (!(name in helpI)) fail(`the helper does not declare ${name}, which its window branch depends on`);
+  else if (winI[name] !== helpI[name]) fail(`${name} differs: win.ps1 ${winI[name]} vs helper ${helpI[name]}`);
+}
+// MakeTopmostNoActivate is a flag COMBINATION, not a constant, and the combination is the behaviour: swap
+// one of the three bits and the raise either activates the window or moves it. Read the call, not a name.
+const topAtWin = fWin.indexOf('public static bool MakeTopmostNoActivate');
+const topAtHelp = fHelper.indexOf('public static bool TopmostNoActivate');
+if (topAtWin < 0) fail('win.ps1 no longer has MakeTopmostNoActivate to compare against');
+if (topAtHelp < 0) fail('the helper no longer has TopmostNoActivate; its topmost op has no primitive');
+if (topAtWin >= 0 && topAtHelp >= 0) {
+  const flagsOf = (/** @type {string} */ text) => {
+    const m = /SetWindowPos\([^\n]*?0x([0-9A-Fa-f]+)u\s*\|\s*0x([0-9A-Fa-f]+)u\s*\|\s*0x([0-9A-Fa-f]+)u/.exec(text);
+    return m ? [m[1], m[2], m[3]].sort().join('|') : '';
+  };
+  const fw = flagsOf(fWin.slice(topAtWin, topAtWin + 400));
+  const fh = flagsOf(fHelper.slice(topAtHelp, topAtHelp + 400));
+  if (!fw) fail('could not read the three SWP flags out of win.ps1 MakeTopmostNoActivate');
+  else if (!fh) fail('could not read the three SWP flags out of the helper TopmostNoActivate');
+  else if (fw !== fh) fail(`the topmost flag set differs: win.ps1 0x${fw} vs helper 0x${fh}`);
+}
+// The five ops the schema advertises must be the five the helper names, and an unknown one must be refused
+// by name. This is the closed vocabulary again, one level down: `window` is not "whatever ShowWindow takes".
+const opEnum = JSON.parse(readFileSync('src/schema/tools.json', 'utf8'))
+  .tools.flatMap((t) => Object.values(t.inputSchema?.properties ?? {}))
+  .flatMap((p) => (p && Array.isArray(p.enum) && p.enum.includes('minimize') ? [p.enum] : []))[0];
+if (!opEnum) fail('could not read the window op enum out of src/schema/tools.json');
+else {
+  for (const op of opEnum) {
+    if (!fHelper.includes(`'${op}' {`)) fail(`the helper does not implement the advertised window op '${op}'`);
+  }
+  if (!fHelper.includes('unknown_window_op')) fail('the helper lost its unknown-window-op default');
+  if (!fHelper.includes('not_top_level')) fail('the helper no longer binds a window op to a top-level hwnd');
+}
+
 // ---- 3. what the helper is forbidden to hold -------------------------------------------------------
 // Redundant with check-no-cursor-control.mjs ON PURPOSE. That gate proves the shipped engine has no cursor
 // primitive; this one states what the PRIVILEGED process in particular may not do, because the argument
@@ -140,6 +192,22 @@ for (const banned of ['SendInput', 'SetCursorPos', 'mouse_event', 'keybd_event',
 }
 if (!fHelper.includes('unknown_action')) fail('the helper lost its closed-vocabulary default branch');
 if (!fHelper.includes('child_not_under_target')) fail('the helper no longer binds the child handle to the named target');
+
+// ---- 3b. the digest must not come from a cmdlet -------------------------------------------------
+// `Get-FileHash` is the obvious way to hash a file and the WRONG one here: cmdlet resolution depends on
+// module autoload, which was observed to differ between a directly spawned powershell arm and an
+// npm-spawned one on the SAME machine and file. A `script=` field that silently empties out in half the
+// launch environments reads as "the bytes match", so both sides hash through the assembly the file already
+// depends on. Measured once, then made a rule. The pattern looks for a CALL (cmdlet plus a parameter),
+// because both files name Get-FileHash in the prose that explains why it is not used, and banning the word
+// would make the gate fight the documentation.
+const hashCall = /Get-FileHash\s+-\w/;
+for (const [label, src] of [['elevation.ps1', fClient], ['elevation-helper.ps1', fHelper]]) {
+  if (hashCall.test(src)) fail(`${label} hashes via a Get-FileHash call; use Get-WpmSha256Hex (cmdlet resolution is not stable across spawn paths)`);
+}
+if (!fClient.includes('SHA256]::Create()')) fail('the worker side no longer hashes through SHA256 directly');
+if (!fHelper.includes('script=')) fail('the helper no longer records which bytes it started from');
+if (!fClient.includes('helperSha256')) fail('Get-WpmElevStatus no longer reports the helper digest the owner consented to');
 
 // ---- 4. the settings surface reaches the right halves ---------------------------------------------
 const fieldKeys = [...fConfig.matchAll(/\{\s*key:\s*'(\w+)'/g)].map((m) => m[1]);
@@ -170,6 +238,31 @@ if (!fWorkerClient.includes('get workerPid()')) {
 if (!fEngine.includes("$decision.channel -eq 'elevated'")) {
   fail('engine.ps1 has no elevated-channel dispatch; decide.ps1 would be returning a channel nobody runs');
 }
+// ---- 4b. the window surface reaches the helper through the SAME gates (0.23.0) ----------------------
+// The door actions route through decide.ps1's table; `window` does not, so its guard has to be visible in
+// the code that runs it. Without this triple the feature would degrade to "a helper that happens to be
+// listening gets used", which is the opposite of an owner's setting.
+if (!fEngine.includes('Invoke-WpmElevated -Action window')) {
+  fail('engine.ps1 does not forward window ops; the elevated route would refuse a target it could serve');
+}
+if (!fEngine.includes('$elevatedWindow -and $HelperAllowed')) {
+  fail('engine.ps1 probes the helper for a window op without the owner\'s setting being on');
+}
+if (!fEngine.includes('$elevatedWindow -and -not $elevHelperOnline')) {
+  fail('engine.ps1 no longer keeps the elevated_target refusal for a window with no helper online');
+}
+const fWorkerScript = readFileSync('src/engine/worker.ps1', 'utf8');
+{
+  const at = fWorkerScript.indexOf("'window' {");
+  const block = at < 0 ? '' : fWorkerScript.slice(at, at + 900);
+  if (!block.includes("-HelperAllowed:")) fail('worker.ps1 does not forward helperAllowed for the window action');
+}
+if (!/case 'window': \{[\s\S]*?\.\.\.\(settings\.elevationHelper \? \{ helperAllowed: true \} : \{\}\)/.test(fIndex)) {
+  fail('index.js does not gate the window request on settings.elevationHelper');
+}
+if (!fIndex.includes("args.action === 'window'")) {
+  fail('index.js does not include window in the one consent retry');
+}
 // The refusal text must still name the setting; the reason IS the product for a refusal.
 if (!/elevationHelper/.test(readFileSync('src/engine/decide.ps1', 'utf8'))) {
   fail('decide.ps1 no longer names elevationHelper in the elevated_target next step');
@@ -181,6 +274,13 @@ for (const p of ['lib/elevation.js', 'src/engine/elevation.ps1', 'src/engine/ele
   readFileSync(p, 'utf8');   // throws if the path is wrong at all
 }
 if (!fIndex.includes("elevateScript(wpmEngineRoot)")) fail('index.js does not resolve the launcher through engineRoot()');
+// The helper is a SCRIPT, which is why there is no Authenticode step in this release. That is a property of
+// the package, not a permanent fact, and the only cheap way to keep it true is to fail when a binary rule
+// disappears from the pack gate. Checked HERE rather than inside check-pack, because a gate cannot prove its
+// own list was not edited -- the same reasoning that puts the packaged-path list in this file.
+if (!/exe\|dll\|node\|so\|dylib/.test(fPack)) {
+  fail('check-pack.mjs no longer bans native binaries; "nothing to sign" must stay a checked fact, not a habit');
+}
 if (!fMcp || !fWorkerClient.includes('export function engineRoot')) fail('engineRoot is no longer exported for the launcher path');
 
 // ---- self-test: the parser above must be able to see a break --------------------------------------
@@ -192,14 +292,15 @@ if (!fMcp || !fWorkerClient.includes('export function engineRoot')) fail('engine
   if ((canonicalElements(dropped, 'X') || []).length !== 2) fail('self-test: canonicalElements mis-counted a 2-field builder');
   if ((canonicalElements(nested, 'X') || []).length !== 3) fail('self-test: nested calls were counted as extra fields');
   if (lastLiteral((canonicalElements(good, 'X') || [])[0]) !== 'v1') fail('self-test: lastLiteral could not read the sentinel');
-  // And the drift this gate exists to catch must actually be caught: drop the last field from the helper's
-  // real builder and the element count must go down by exactly one. The fixture is written against the
-  // COMMA AND THE LINE together -- replacing only the expression leaves an empty trailing element, which a
-  // depth-tracked parser still counts, and a mutation fixture that does not change the count is a self-test
-  // that proves nothing.
-  const caretArm = /,\s*\n\s*\[string\]\(Get-Field \$Req 'caret'[^\n]*\n/;
-  if (!caretArm.test(fHelper)) fail('self-test: the caret-drift fixture did not apply (the helper builder changed shape)');
-  const mutated = fHelper.replace(caretArm, '\n');
+  // And the drift this gate exists to catch must actually be caught: drop the LAST field from the helper's
+  // real builder and the element count must go down by exactly one. It has to be the last one -- deleting a
+  // middle arm takes its leading comma AND its trailing comma, which merges two surviving elements and
+  // reports -2 for a -1 mutation. The fixture is written against the COMMA AND THE LINE together: replacing
+  // only the expression leaves an empty trailing element, which a depth-tracked parser still counts, and a
+  // mutation fixture that does not change the count is a self-test that proves nothing.
+  const tailArm = /,\s*\n\s*\(\[long\]\(Get-Field \$Req 'height'[^\n]*\n/;
+  if (!tailArm.test(fHelper)) fail('self-test: the tail-drift fixture did not apply (the helper builder changed shape)');
+  const mutated = fHelper.replace(tailArm, '\n');
   const h2 = canonicalElements(mutated, 'Get-WpmCanonical');
   if (!h2) fail('self-test: the mutated builder could not be parsed at all');
   else if (hItems && h2.length !== hItems.length - 1) {
@@ -212,4 +313,4 @@ if (problems.length) {
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`OK check-elevation: canonical parity (${cItems.length} fields), ${SHARED.length + 2} shared message values (7 named constants + 2 unnamed mouse messages), message-only helper, ${fieldKeys.length} config fields vs ${envKeys.length} env mappings, 4 packaged paths, self-test green`);
+console.log(`OK check-elevation: canonical parity (${cItems.length} fields), ${SHARED.length + 2} shared message values (7 named constants + 2 unnamed mouse messages), ${SHARED_INT.length} shared window constants, ${opEnum ? opEnum.length : 0} advertised window ops implemented, message-only helper, ${fieldKeys.length} config fields vs ${envKeys.length} env mappings, 4 packaged paths, self-test green`);

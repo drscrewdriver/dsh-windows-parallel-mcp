@@ -1149,7 +1149,13 @@ function Invoke-WpmDesktopAction {
     [int]$PolicyIdleMs = 3000,
     [switch]$ForceUserActive,
     [bool]$AppLaunchAllowed = $false,
-    [string[]]$AppLaunchAllow = @()
+    [string[]]$AppLaunchAllow = @(),
+    # ---- 0.23.0 the helper reaches the `window` surface too. The desktop actions were the gap 0.22.0
+    # stated openly: they choose no channel, so decide.ps1 never looked at them, and a cross-IL window op
+    # was simply dropped by the kernel with verified=false as its only trace. This is the OWNER's setting
+    # gate, forwarded from lib/index.js exactly as the door actions forward it; it authorises nothing by
+    # itself, it only permits the liveness probe that follows.
+    [bool]$HelperAllowed = $false
   )
   $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $result = @{ ok = $false; action = $Action; hwnd = $Hwnd; refusal = ''; reason = ''; detail = ''
@@ -1295,8 +1301,43 @@ function Invoke-WpmDesktopAction {
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
     return $result
   }
+  $wh = [IntPtr][int64]$Hwnd
+  # THE ELEVATED WINDOW, measured rather than assumed. This surface needs the measurement MORE than a click
+  # does: UIPI does not return an error for a cross-IL ShowWindow/SetWindowPos, the kernel drops it and the
+  # call still answers true. Before 0.23.0 the only trace was the read-back disagreeing, which reads to a
+  # caller as "the window refused", not as "we were never allowed to touch it". The same two facts decide
+  # the route as in decide.ps1: the owner's setting AND a helper answering the pipe right now.
+  $elevHelperOnline = $false
+  $elevatedWindow = $false
+  try { $elevatedWindow = [WpmWin]::IsElevatedTarget([WpmWin]::PidOf($wh)) } catch { $elevatedWindow = $false }
+  if ($elevatedWindow -and $HelperAllowed) { $elevHelperOnline = Test-WpmElevHelperOnline }
+  if ($elevatedWindow -and -not $elevHelperOnline) {
+    $result.refusal = 'elevated_target'
+    $result.reason = 'the target window runs above this worker, and a window op on it is dropped by the kernel rather than refused; enabling settings.elevationHelper routes it through a helper started with one UAC consent'
+    $result.detail = "window=$Op helper=$(if ($HelperAllowed) { 'allowed-offline' } else { 'off' })"
+    $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+    return $result
+  }
   $fgBeforeOp = [WpmWin]::Fg()
-  $w = Invoke-WpmWindowOp -Hwnd ([IntPtr][int64]$Hwnd) -Op $Op -X $X -Y $Y -Width $Width -Height $Height
+  $w = $null
+  if ($elevHelperOnline) {
+    # The helper answers with the SAME read-back criteria Invoke-WpmWindowOp applies (its switch is a
+    # field-for-field copy, and scripts/check-elevation.mjs compares the constants it needs), so `verified`
+    # means one thing whichever side made the call. Shaping the reply into the local result's keys keeps
+    # everything below this branch a single code path instead of two that can drift.
+    $ev = Invoke-WpmElevated -Action window -Hwnd $wh.ToInt64() -Op $Op -X $X -Y $Y -Width $Width -Height $Height
+    $w = @{ ok = [bool]$ev.ok; op = $Op; reason = ''; helperDetail = [string]$ev.detail }
+    if ($ev.error) { $w.reason = 'the elevated helper answered [' + [string]$ev.error + ']' }
+    $result.helperLatencyMs = [int]$ev.latencyMs
+    if (-not $ev.ok) {
+      # NOT a new refusal code, for the reason the door path gives: a caller switching on `refusal` must see
+      # the answer it saw before the helper existed, and what changes is the detail naming the helper's
+      # reason instead of the kernel's silence.
+      $result.refusal = 'elevated_target'
+    }
+  } else {
+    $w = Invoke-WpmWindowOp -Hwnd $wh -Op $Op -X $X -Y $Y -Width $Width -Height $Height
+  }
   $fgAfterOp = [WpmWin]::Fg()
   # Only the 'hwnd is not a live window' branch carries a refusal code; the others answer ok/false with a
   # reason. Under StrictMode an unguarded read of a key that branch never sets would throw inside the
@@ -1305,6 +1346,12 @@ function Invoke-WpmDesktopAction {
   $result.ok = [bool]$w.ok
   $result.reason = [string]$w.reason
   $bits = @("window=$Op")
+  if ($w.ContainsKey('helperDetail') -and $w.helperDetail) {
+    # Which process made the call is part of the record: the same op that reports `via=elevated-helper` ran
+    # through a token the owner approved, and a reader comparing two runs is entitled to know that.
+    $bits += 'via=elevated-helper'
+    $bits += [string]$w.helperDetail
+  }
   foreach ($k in @('iconic', 'called', 'asked', 'size', 'rect', 'before', 'topmost', 'exStyle', 'activated')) {
     if ($w.ContainsKey($k)) {
       # Lower-cased deliberately: every other boolean this engine puts into `detail` reads
