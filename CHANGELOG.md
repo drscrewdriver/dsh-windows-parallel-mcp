@@ -18,6 +18,26 @@ one is a promise to anyone installing it.
 
 
 
+## 0.20.0 — 2026-12-05
+
+**Promotes the `0.20.0-rc.1` line unchanged.**
+
+A higher-integrity (elevated) window is now readable from a non-elevated host. UIPI stops synthetic input
+from reaching a High-IL window, but it never blocked UI Automation reads or BitBlt screen capture -- so the
+previous behaviour of refusing `elevated_target` for every windowed action was throwing away the screenshots
+and element frames a caller could still get.
+
+- `decide.ps1` now refuses an elevated target only for actions whose `requiredTier` is not `readonly`.
+  Writes (`click`, `type`, `focus`, `window`) keep the identical `elevated_target` refusal; reads
+  (`windows`, `status`, `snapshot`, `screenshot`, `preview`) proceed to the capability table.
+- The `elevated_target` reason names the split and the next step for each half (run the host elevated to
+  write; call a read-only action to read).
+- Two pure-table cases in `test/decide-test.ps1` lock both directions; `test/refusals-test.ps1`'s
+  `elevated-target` (a click) and every existing assertion stay green.
+
+No new refusal codes, no change to any write path, no change to what is physically possible -- writes to
+an elevated window from a non-elevated process remain an OS boundary, not a setting.
+
 ## 0.20.0-rc.1 — 2026-12-05 (prerelease)
 
 **An elevated window can now be READ. UIPI blocks writes to a higher-integrity window, not observation of it.**
