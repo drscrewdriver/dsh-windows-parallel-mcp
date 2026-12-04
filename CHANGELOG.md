@@ -18,6 +18,54 @@ one is a promise to anyone installing it.
 
 
 
+## 0.17.2-rc.1 — 2026-12-04 (prerelease)
+
+**Two structural fixes, one of which closes a gap the 0.17.1-rc.1 tag left open.**
+
+- **star panel v4 actually lands in `client.js`.** The `v0.17.1-rc.1` tag rewrote `STAR_GEN` to
+  `"v4"` and updated the header comment, but the `render(d)` function still branched only to
+  v1/v2/v3 — anyone who installed that tag saw the v3 footer. This rc adds the missing branch:
+  the `dsh-star-btn` outline-pill class, the `K_V4` (`dsh.star.win-parallel.v4.supported`) write
+  key that retires v1/v2/v3 without migrating their values, and the three-action pill row
+  (Star / Issue / Supported) documented in the 0.17.1-rc.1 commit message. Contract unchanged
+  per `tests/star-panel.test.*`.
+- **`npm run check` no longer touches the live desktop.** The three desktop-sensitive arms
+  (overlay promises, marker end-to-end, uia click acts on the point) drive real pointer/keyboard
+  input against real windows. They were worth running, but not as a side effect of every build.
+  They now `SKIP` unless `WPM_GATE_DESKTOP=1`. The unit and static gates still run in full.
+- **`.gitattributes` pins `lib/mcp-server.mjs text eol=lf`.** The release GHA runs on
+  `windows-latest` with `core.autocrlf=true`; a CR on the shebang line makes `check-pack` fail
+  and npm silently drops `bin['wpm-mcp']` from the published manifest. This is the fix.
+
+The 0.17.1-rc.1 tag is left in place (it records the release intent, and npm has never carried a
+0.17.1-rc.1 tarball). This rc supersedes it on the `rc` dist-tag.
+
+No new actions, no refusal-code change, no behavioural change to any tool call.
+
+## 0.17.2-rc.1 — 2026-12-04 (prerelease)
+
+**Two structural fixes, one of which closes a gap the 0.17.1-rc.1 tag left open.**
+
+- **star panel v4 actually lands in `client.js`.** The `v0.17.1-rc.1` tag rewrote `STAR_GEN` to
+  `"v4"` and updated the header comment, but the `render(d)` function still branched only to
+  v1/v2/v3 — anyone who installed that tag saw the v3 footer. This rc adds the missing branch:
+  the `dsh-star-btn` outline-pill class, the `K_V4` (`dsh.star.win-parallel.v4.supported`) write
+  key that retires v1/v2/v3 without migrating their values, and the three-action pill row
+  (Star / Issue / Supported) documented in the 0.17.1-rc.1 commit message. Contract unchanged
+  per `tests/star-panel.test.*`.
+- **`npm run check` no longer touches the live desktop.** The three desktop-sensitive arms
+  (overlay promises, marker end-to-end, uia click acts on the point) drive real pointer/keyboard
+  input against real windows. They were worth running, but not as a side effect of every build.
+  They now `SKIP` unless `WPM_GATE_DESKTOP=1`. The unit and static gates still run in full.
+- **`.gitattributes` pins `lib/mcp-server.mjs text eol=lf`.** The release GHA runs on
+  `windows-latest` with `core.autocrlf=true`; a CR on the shebang line makes `check-pack` fail
+  and npm silently drops `bin['wpm-mcp']` from the published manifest. This is the fix.
+
+The 0.17.1-rc.1 tag is left in place (it records the release intent, and npm has never carried a
+0.17.1-rc.1 tarball). This rc supersedes it on the `rc` dist-tag.
+
+No new actions, no refusal-code change, no behavioural change to any tool call.
+
 ## 0.17.0 — 2026-11-30
 
 **Half the per-turn invoice.** Promotes the `0.17.0-rc.1` line unchanged.

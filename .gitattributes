@@ -1,0 +1,3 @@
+# release GHA 跑在 windows-latest（core.autocrlf=true）；bin 入口的 shebang 必须保持 LF，
+# 否则 checkout 后 shebang 带 CR，check-pack 判红并让 npm 丢掉 bin['wpm-mcp']。
+lib/mcp-server.mjs text eol=lf

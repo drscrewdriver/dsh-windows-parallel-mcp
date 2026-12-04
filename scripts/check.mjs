@@ -44,6 +44,12 @@ const run = (name, fn) => {
 
 let pass = true;
 
+// A plain `npm run check` must not click or type on the live desktop. The three arms below drive a
+// real pointer/keyboard against real windows; they are worth running on purpose, but not as a side
+// effect of every build (the owner works on this desktop). Opt in with WPM_GATE_DESKTOP=1.
+const DESKTOP_ARMS = process.env.WPM_GATE_DESKTOP === '1';
+const desktopSkip = (name) => ({ ok: true, out: `SKIP: desktop arm disabled (${name}) -- set WPM_GATE_DESKTOP=1 to run it` });
+
 pass = run('powershell parse', () => {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
     '-File', 'scripts/check-ps-parse.ps1', ...roots], { encoding: 'utf8' });
@@ -241,6 +247,7 @@ pass = run('host half + sidecar (process)', () => {
 // Desktop-sensitive arms SKIP rather than FAIL when real input happened in the same window, so
 // this is safe to run while the owner is working. It costs ~12s, so it goes last.
 pass = run('overlay promises (desktop, STA)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('overlay promises');
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
     '-STA', '-File', 'test/overlay-test.ps1'], { encoding: 'utf8', timeout: 180000 });
   const raw = ((r.stdout || '') + (r.stderr || '')).trim();
@@ -257,6 +264,7 @@ pass = run('overlay promises (desktop, STA)', () => {
 // the DPI defect (marker at 303,263 for a target of 470,410) and the cross-thread Invoke defect
 // (1818ms), neither of which any unit test could see.
 pass = run('marker end-to-end (real click, independent oracle)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('marker end-to-end');
   const r = spawnSync(process.execPath, ['test/marker-e2e.mjs'], { encoding: 'utf8', timeout: 180000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN|SKIP|INFO)/.test(l));
@@ -271,6 +279,7 @@ pass = run('marker end-to-end (real click, independent oracle)', () => {
 // both directions: point-at-Bravo must bump Bravo (not Alpha), and a point outside the target must
 // refuse (not redirect). ~15s including the target.
 pass = run('uia click acts on the point (two buttons, app-side oracle)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('uia click acts on the point');
   const r = spawnSync(process.execPath, ['test/uia-click-truth.mjs'], { encoding: 'utf8', timeout: 240000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN|SKIP|INFO)/.test(l));
