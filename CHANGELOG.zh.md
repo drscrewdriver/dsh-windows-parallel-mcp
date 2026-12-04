@@ -21,6 +21,42 @@ one is a promise to anyone installing it.
 
 
 
+## 0.23.0-rc.1 — 2026-12-05 (prerelease)
+
+**Two lifetime defects in the privileged helper, both found by the cases this node added.**
+
+`0.23.0-rc.0` wired `window` through the helper and then tested it. The new cases did not fail because
+`window` was broken; they failed because the helper was disappearing, and that turned out to be two real bugs
+that `0.22.0` had shipped with.
+
+- **The idle self-destruct could never fire.** PowerShell compares variable names case-INSENSITIVELY, so
+  `$idleMs = <elapsed>` inside the accept loop was writing the `$IdleMs` PARAMETER, and the very next line
+  compared that value with itself: `$idleMs -gt $IdleMs` is false forever. The header, the plan and the
+  release notes all promised "the helper leaves after idleMs with no command" and none of it was true --
+  measured directly, a helper started with `-IdleMs 3000` was still listening 12 seconds later. Renamed to
+  `$sinceMs`, and the loop comment now states the case rule so the next tick variable cannot collide with a
+  parameter in either spelling. `check-elevation.mjs` pins the corrected comparison.
+  This mattered because a privileged process with no owner is exactly what the lifetime design was for: with
+  idle dead, only the parent-pid watchdog was real, and a worker that kept running while nobody needed
+  elevation kept its High-IL helper alive for the whole session.
+- **A benign disconnect could kill the server.** `EndWaitForConnection` and `Disconnect` each had
+  `catch { break }`, so one failure -- which is what the liveness probe produces, a connect and a close with
+  nothing sent -- ended the accept loop. The audit log was the witness: helpers leaving with
+  `outcome=offline` and NO exit reason, after which the worker reported `helper_absent` for the rest of the
+  session and the owner had to answer a second consent dialog for a pipe that died of a hiccup. Both catches
+  now count consecutive failures and exit at three, and each records which one fired. A privileged process
+  that dies on a benign disconnect is not safer, it is only unavailable.
+- The `-IdleMs` the protocol test passes went 60s -> 300s, because the case above made the budget MEAN
+  something: on a loaded machine (this arm runs inside `check.mjs`, after the overlay, marker and uia arms
+  have each started a worker) the target window alone can take most of a minute, and a helper idle-killed
+  mid-suite produces a red gate reporting a security refusal that never happened.
+
+Cases added, `npm run test:elevation` now 41/0 (was 37 at rc.0): the helper must exit on its idle budget
+with the parent still alive, twelve bare connects must all succeed and leave the process running, and the
+worker's and the helper's own digests of the helper script must agree. `plugin-test` 138/0, `worker-smoke`
+43/0, `decide-test` 28/0, `check-elevation` and `check-pack` green, full gate with `WPM_GATE_DESKTOP=1`
+green.
+
 ## 0.23.0-rc.0 — 2026-12-05 (prerelease)
 
 **The privileged helper takes the last write surface it was missing: `window`.**

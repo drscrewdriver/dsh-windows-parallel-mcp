@@ -145,9 +145,15 @@ $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 # the debugging experience this repo has been chasing all release long.
 $outF = Join-Path $env:TEMP ('wpm-elev-out-' + [guid]::NewGuid().ToString('N') + '.log')
 $errF = Join-Path $env:TEMP ('wpm-elev-err-' + [guid]::NewGuid().ToString('N') + '.log')
+# -IdleMs is the helper's OWN idle budget. 60s is right for a product and wrong for this arm: on a loaded
+# machine (this file also runs inside `check.mjs`, after overlay/marker/uia arms have each started a worker)
+# the target window alone can take most of a minute to appear, and an idle-killed helper comes back as
+# `helper_absent` on every remaining case -- a red gate that reports a security refusal that never happened.
+# The lifetime property this arm needs the helper alive for is "serves every command in the round trip";
+# the two kill conditions are measured separately below, each with its own helper and its own budget.
 $argLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helperPath + '"' +
            ' -PipeGuid ' + $state.guid + ' -SessionToken ' + $state.token +
-           ' -ParentPid ' + $PID + ' -IdleMs 60000'
+           ' -ParentPid ' + $PID + ' -IdleMs 300000'
 $helperProc = Start-Process -FilePath $ps -ArgumentList $argLine -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput $outF -RedirectStandardError $errF
 $state.helperPid = [int]$helperProc.Id
@@ -190,6 +196,16 @@ if (-not $online) {
   $mine = Get-WpmElevHelperDigest
   Assert-Case 'the worker digests the helper script it launches' ($mine -match '^[0-9a-f]{16}$') "digest='$mine'"
   Assert-Case 'the helper hashed the same bytes it was launched from' ($mine -and $startLine -like "*script=$mine*") "digest=$mine line=$startLine"
+
+  # A PROBE MUST NOT KILL THE SERVER. `Test-WpmElevHelperOnline` is a connect and a close with nothing sent,
+  # and until 0.23.0 the helper treated a single Disconnect/EndWaitForConnection failure around that shape as
+  # fatal -- the audit showed helpers leaving with `outcome=offline` and no exit reason, after which every
+  # later call reported `helper_absent` for the rest of the session. Twelve round trips and then a real
+  # command: surviving the loop is the property, and the command that follows is the proof it still serves.
+  $probeRounds = 0
+  for ($i = 0; $i -lt 12; $i++) { if (Test-WpmElevHelperOnline) { $probeRounds++ } }
+  Assert-Case 'twelve bare connects all succeed' ($probeRounds -eq 12) "onlineRounds=$probeRounds"
+  Assert-Case 'the helper process survives the probe storm' ([bool](Get-Process -Id $helperProc.Id -ErrorAction SilentlyContinue))
 
   # ---- the target: a real cross-process window -----------------------------------------------
   $targetTitle = 'WpmElevationTarget'
@@ -334,6 +350,36 @@ if (-not $online) {
   }
   $elapsed = $goneAt - $by + 8000
   Assert-Case 'helper exits within 5s of its parent dying' ($goneAt -gt 0 -and $elapsed -le 5000) "elapsedMs=$elapsed"
+
+  # THE SECOND KILL CONDITION, measured rather than read off the code. The helper is supposed to leave on
+  # its own after idleMs with a LIVE parent -- that is what keeps a consented High-IL process from sitting
+  # on the desktop for the rest of a session because the worker forgot about it. Short budget, live parent,
+  # so this cannot pass by accident: the parent outlives the helper here, and only the idle clock fires.
+  $idleGuid = ([guid]::NewGuid().ToString('N'))
+  $idleToken = (([System.BitConverter]::ToString((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 255 }))).Replace('-', '')).ToLowerInvariant()
+  $idleArgs = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helperPath + '"' +
+              " -PipeGuid $idleGuid -SessionToken $idleToken -ParentPid $PID -IdleMs 3000"
+  $idleProc = Start-Process -FilePath $ps -ArgumentList $idleArgs -WindowStyle Hidden -PassThru
+  $idleSeen = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 25000
+  $idleOnline = $false
+  while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $idleSeen -and -not $idleOnline) {
+    if (-not (Get-Process -Id $idleProc.Id -ErrorAction SilentlyContinue)) { break }
+    $savedState = $script:WpmElevState
+    $script:WpmElevState = @{ pipeName = 'wpm-elev-' + $idleGuid; token = $idleToken; helperPid = $idleProc.Id; attempts = 0; lastError = '' }
+    $idleOnline = Test-WpmElevHelperOnline
+    $script:WpmElevState = $savedState
+    if (-not $idleOnline) { Start-Sleep -Milliseconds 300 }
+  }
+  Assert-Case 'the idle-bound helper opened its pipe first' $idleOnline "pid=$($idleProc.Id)"
+  $idleGoneAt = 0
+  $idleBy = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 12000
+  while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $idleBy) {
+    if (-not (Get-Process -Id $idleProc.Id -ErrorAction SilentlyContinue)) { $idleGoneAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); break }
+    Start-Sleep -Milliseconds 250
+  }
+  # 3s budget + a 200ms poll tick + a 2s grace for the accept-loop wake-up.
+  Assert-Case 'helper exits on its idle budget with the parent still alive' ($idleGoneAt -gt 0) "pidAlive=$((Get-Process -Id $idleProc.Id -ErrorAction SilentlyContinue) -ne $null) waitedMs=$($idleBy - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
+  try { Stop-Process -Id $idleProc.Id -Force -ErrorAction SilentlyContinue } catch { }
 
   try { Stop-Process -Id $helperProc.Id -Force -ErrorAction SilentlyContinue } catch { }
   try { Remove-Item -LiteralPath $outF, $errF -Force -ErrorAction SilentlyContinue } catch { }

@@ -192,6 +192,13 @@ for (const banned of ['SendInput', 'SetCursorPos', 'mouse_event', 'keybd_event',
 }
 if (!fHelper.includes('unknown_action')) fail('the helper lost its closed-vocabulary default branch');
 if (!fHelper.includes('child_not_under_target')) fail('the helper no longer binds the child handle to the named target');
+// The idle self-destruct is the second of the two kill conditions, and it shipped broken for one release
+// because `$idleMs` and `$IdleMs` are THE SAME VARIABLE to PowerShell: the elapsed time was written into the
+// budget and then compared with itself, so the exit could never fire while the header promised it. Only the
+// POSITIVE shape is pinned here (a text ban on the old spelling would fight the prose that explains why the
+// old spelling was wrong, and a gate that argues with the documentation gets muted); reverting the
+// comparison fails this assertion, which is the same protection with less collateral damage.
+if (!/\$sinceMs\s*-gt\s*\$IdleMs/.test(fHelper)) fail('the helper no longer compares elapsed time against the idle budget (the case-insensitive collision of $idleMs with the $IdleMs parameter is why this line exists)');
 
 // ---- 3b. the digest must not come from a cmdlet -------------------------------------------------
 // `Get-FileHash` is the obvious way to hash a file and the WRONG one here: cmdlet resolution depends on

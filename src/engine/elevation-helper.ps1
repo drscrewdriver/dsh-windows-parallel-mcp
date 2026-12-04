@@ -669,11 +669,22 @@ Write-WpmAudit -Action 'start' -Hwnd '' -ClientPid $selfPid -Outcome 'online' -N
 
 $lastCommandMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $quit = $false
+# Consecutive pipe-layer failures, counted rather than fatal. See the two catches in the loop for why one
+# failure of EndWaitForConnection or Disconnect is a normal event on this protocol.
+$acceptMisses = 0
+$disconnectMisses = 0
 try {
   while (-not $quit) {
     # WAIT UNDER A WATCHDOG. WaitForConnection blocks with no way to notice that the worker died, and a
     # blocked High-IL process that outlives its owner is the precise failure this file exists to avoid. So
     # the async handle is polled on a 200ms tick and both kill conditions are re-checked on every tick.
+    #
+    # THE TICK VARIABLES ARE CASE-DISTINCT FROM THE PARAMETERS ON PURPOSE. PowerShell compares variable
+    # names case-INSENSITIVELY, so writing `$idleMs = <elapsed>` inside this loop ASSIGNS THE PARAMETER
+    # `$IdleMs`, and the next line's `$idleMs -gt $IdleMs` compares a value with itself -- an exit
+    # condition that can never fire, silently, while the file's own header promises it. Measured: a helper
+    # started with -IdleMs 3000 was still listening 12s later. Names here are `$sinceMs`/`$parentGone`;
+    # a new tick variable must not collide with a parameter name in either spelling.
     $ar = $server.BeginWaitForConnection($null, $null)
     while (-not $ar.AsyncWaitHandle.WaitOne(200)) {
       if ($ParentPid -gt 0) {
@@ -684,14 +695,28 @@ try {
           $quit = $true; break
         }
       }
-      $idleMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $lastCommandMs
-      if ($IdleMs -gt 0 -and $idleMs -gt $IdleMs) {
-        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome "idle_${idleMs}ms"
+      $sinceMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $lastCommandMs
+      if ($IdleMs -gt 0 -and $sinceMs -gt $IdleMs) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome "idle_${sinceMs}ms"
         $quit = $true; break
       }
     }
     if ($quit) { break }
-    try { $server.EndWaitForConnection($ar) } catch { $quit = $true; break }
+    try {
+      $server.EndWaitForConnection($ar)
+      $acceptMisses = 0
+    } catch {
+      # ONE throw here is a client that hung up around the completion of the wait -- the liveness probe does
+      # exactly that, connect and close without sending. Treating it as fatal made the helper leave through
+      # `stop offline` with no exit reason, and the worker then reported `helper_absent` for the rest of the
+      # session: a privileged process that dies on a benign disconnect is not safer, it is only unavailable,
+      # and the owner has to answer a second consent dialog for nothing. THREE in a row is a pipe that cannot
+      # serve, and that one does exit.
+      $acceptMisses++
+      Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "accept_failed_$acceptMisses"
+      if ($acceptMisses -ge 3) { $quit = $true; break }
+      continue
+    }
 
     $reply = ''
     $clientPid = 0
@@ -751,7 +776,13 @@ try {
         $server.WaitForPipeDrain()
       } catch { }
     }
-    try { $server.Disconnect() } catch { break }
+    try { $server.Disconnect(); $disconnectMisses = 0 } catch {
+      # Same reasoning as the accept catch: a disconnect failure usually means the client already went away,
+      # which is the probe's normal goodbye. It becomes an exit only when it repeats.
+      $disconnectMisses++
+      Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "disconnect_failed_$disconnectMisses"
+      if ($disconnectMisses -ge 3) { $quit = $true; break }
+    }
   }
 } finally {
   try { $server.Dispose() } catch { }
