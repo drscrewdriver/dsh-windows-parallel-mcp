@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.23.0-rc.1",
+  "version": "0.23.0",
   "publishConfig": {
     "access": "public",
     "tag": "latest",

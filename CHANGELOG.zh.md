@@ -21,6 +21,33 @@ one is a promise to anyone installing it.
 
 
 
+## 0.23.0 — 2026-12-05
+
+**Promotes the `0.23.0-rc.1` line unchanged.**
+
+`window` is the fourth verb the elevated helper serves, and it is the surface where the kernel gives no
+error at all: a cross-integrity `ShowWindow`/`SetWindowPos` returns `true` while the window stays put. The
+engine now measures the target's integrity before attempting the op instead of inferring it from a
+read-back that disagrees. The rc line also fixed two lifetime defects that 0.22.0 had shipped with -- the
+idle self-destruct was comparing a variable with itself and could never fire (PowerShell names are
+case-insensitive, so `$idleMs = <elapsed>` was writing the `$IdleMs` parameter), and one benign client
+disconnect could end the accept loop and leave the worker reporting `helper_absent` for the rest of the
+session. Both are now measured rather than documented. With `elevationHelper` off, the default, every
+action behaves as in 0.22.0.
+
+Evidence at the rc: `npm run test:elevation` 41/0 (real `minimize`/`restore` across a process boundary
+graded by `IsIconic`, an unadvertised op refused by name, a child handle refused as a window target, a
+resized frame rejected by the signature, the helper required to exit on its idle budget with its parent
+alive, twelve bare connects required to leave it serving, and the worker's and the helper's independent
+digests of the helper script required to agree), `plugin-test` 138/0 with five cases pinning the `status`
+pair `elevationHelper=on` against `elevHelperOnline=false`, `desktop-actions` 42/0 for the ordinary window
+path, `decide-test` 28/0, `worker-smoke` 43/0, `check-pack` 68 files / 2.30 MB, and the full gate with
+`WPM_GATE_DESKTOP=1` green.
+
+Still open on this feature, and tracked in the plan: the High-IL arm itself is verified live against
+Task Manager rather than in CI (a consent dialog cannot be answered by a runner), the MCP stdio half still
+has no consent flow, and the README「Elevated targets」section is the next node.
+
 ## 0.23.0-rc.1 — 2026-12-05 (prerelease)
 
 **Two lifetime defects in the privileged helper, both found by the cases this node added.**
