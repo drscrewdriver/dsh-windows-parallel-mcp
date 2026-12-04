@@ -207,6 +207,38 @@ if (-not $online) {
   Assert-Case 'twelve bare connects all succeed' ($probeRounds -eq 12) "onlineRounds=$probeRounds"
   Assert-Case 'the helper process survives the probe storm' ([bool](Get-Process -Id $helperProc.Id -ErrorAction SilentlyContinue))
 
+  # ---- the early-connect race (0.24.0) -------------------------------------------------------
+  # A HELPER MUST SURVIVE A CLIENT THAT ATTACHES WHILE IT IS STILL STARTING. The elevated arm was measured
+  # dying within a second of `outcome=online` with no exit reason; the crash dump named the
+  # BeginWaitForConnection call and Win32 said "The pipe is being closed." (233) -- the answer
+  # ConnectNamedPipe gives an instance whose client already arrived. CreateNamedPipe makes the name live
+  # long before the first wait is posted (the integrity read, the self-hash and the audit append sit in
+  # between), and Start-WpmElevHelper keeps a pending Connect open across all of it, which is why the
+  # elevated arm hit it almost every time while the medium-IL arms hit it only when a probe landed in the
+  # same window. This arm forces that window by polling every 20ms from before the process exists, so the
+  # first pending connect is guaranteed to be sitting there when the pipe is created. Twenty successes
+  # rather than one: the old code passed a single probe (the CLIENT side succeeds) and died on the next
+  # tick, so "answered once" is exactly the assertion that would have shipped the bug.
+  $raceGuid = ([guid]::NewGuid().ToString('N'))
+  $raceToken = (([System.BitConverter]::ToString((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 255 }))).Replace('-', '')).ToLowerInvariant()
+  $raceArgs = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helperPath + '"' +
+              " -PipeGuid $raceGuid -SessionToken $raceToken -ParentPid $PID -IdleMs 60000"
+  $raceProc = Start-Process -FilePath $ps -ArgumentList $raceArgs -WindowStyle Hidden -PassThru
+  $raceSaved = $script:WpmElevState
+  $script:WpmElevState = @{ pipeName = 'wpm-elev-' + $raceGuid; token = $raceToken; helperPid = $raceProc.Id; attempts = 0; lastError = '' }
+  $raceHits = 0
+  $raceBy = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 20000
+  while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $raceBy -and $raceHits -lt 20) {
+    if (Test-WpmElevHelperOnline) { $raceHits++ }
+    Start-Sleep -Milliseconds 20
+  }
+  Assert-Case 'a client attaching during start-up does not kill the helper' ($raceHits -ge 20) "probesAnswered=$raceHits pidAlive=$([bool](Get-Process -Id $raceProc.Id -ErrorAction SilentlyContinue)) early=$(@( @(Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'wpm\elevation-audit.log') -ErrorAction SilentlyContinue) | Where-Object { $_ -like "*pid=$($raceProc.Id) action=accept*outcome=early_connect_*" }).Count)"
+  # AND IT STILL SERVES. An online pipe that cannot answer is a listener, not a helper.
+  $raceRes = Invoke-WpmElevated -Action 'window' -Hwnd 1 -Op 'minimize'
+  Assert-Case 'the raced helper still answers a frame' ($raceRes.error -and $raceRes.error -notmatch 'helper_absent|helper_timeout') "err=$($raceRes.error)"
+  $script:WpmElevState = $raceSaved
+  try { Stop-Process -Id $raceProc.Id -Force -ErrorAction SilentlyContinue } catch { }
+
   # ---- the target: a real cross-process window -----------------------------------------------
   $targetTitle = 'WpmElevationTarget'
   $exitF = Join-Path $env:TEMP ('wpm-elev-' + [guid]::NewGuid().ToString('N') + '.stop')
@@ -324,6 +356,11 @@ if (-not $online) {
 
   ''
   '--- lifetime ---'
+  # WHERE THIS RUN'S AUDIT LINES START. The log is append-only across runs and Windows recycles pids, so
+  # "a line with this pid exists" is not evidence on its own -- slicing at the line count taken here bounds
+  # the search to the helpers this arm actually started.
+  $auditPathG = Join-Path $env:LOCALAPPDATA 'wpm\elevation-audit.log'
+  $auditSeen = if (Test-Path -LiteralPath $auditPathG) { @(Get-Content -LiteralPath $auditPathG).Count } else { 0 }
   # THE SELF-DESTRUCT. A separate helper, bound to a throwaway parent, because the property under test is
   # "dies when its owner dies" and that cannot be observed with this test process as the parent without
   # killing the test. The budget is the checklist's 5s, measured rather than asserted from the code.
@@ -350,6 +387,16 @@ if (-not $online) {
   }
   $elapsed = $goneAt - $by + 8000
   Assert-Case 'helper exits within 5s of its parent dying' ($goneAt -gt 0 -and $elapsed -le 5000) "elapsedMs=$elapsed"
+  # THE REASON, NOT THE FACT. "The process is gone" is also true of a crash, and a lifetime arm that passes
+  # on a crash is how the 0.22.0/0.23.0 accept race hid: the idle arm below was green for two releases while
+  # the same helper was dying on a pipe error instead of on its budget. The audit line is the only record of
+  # WHICH kill condition fired, so it is the thing asserted. Note the `parent_gone` line carries the PARENT's
+  # pid, because that is the fact it records (the helper's own pid appears on its `start`/`stop` pair), and
+  # `-like` matches the WHOLE string, hence the leading star on every pattern here.
+  $auditNew = @( @(Get-Content -LiteralPath $auditPathG -ErrorAction SilentlyContinue) | Select-Object -Skip $auditSeen )
+  $ghostCrash = @($auditNew | Where-Object { $_ -like "*pid=$($ghost.Id) action=*" -and $_ -match 'outcome=(crashed_|begin_failed_|accept_failed_|reopen_failed|begin_gave_up|accept_gave_up)' })
+  Assert-Case 'the orphan-bound helper names parent_gone as its exit reason' (@($auditNew | Where-Object { $_ -like "*pid=$($ghostParent.Id) action=exit*outcome=parent_gone*" }).Count -ge 1) "new=$(($auditNew | Select-Object -First 3) -join ' / ')"
+  Assert-Case 'the orphan-bound helper did not crash on the way out' ($ghostCrash.Count -eq 0) " $($ghostCrash -join ' / ')"
 
   # THE SECOND KILL CONDITION, measured rather than read off the code. The helper is supposed to leave on
   # its own after idleMs with a LIVE parent -- that is what keeps a consented High-IL process from sitting
@@ -379,6 +426,12 @@ if (-not $online) {
   }
   # 3s budget + a 200ms poll tick + a 2s grace for the accept-loop wake-up.
   Assert-Case 'helper exits on its idle budget with the parent still alive' ($idleGoneAt -gt 0) "pidAlive=$((Get-Process -Id $idleProc.Id -ErrorAction SilentlyContinue) -ne $null) waitedMs=$($idleBy - [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
+  # SAME RULE AS THE GHOST ARM: the idle clock has to be what killed it. This is the case that would have
+  # stayed green through the whole accept race, because a crash also removes the process.
+  $auditNew2 = @( @(Get-Content -LiteralPath $auditPathG -ErrorAction SilentlyContinue) | Select-Object -Skip $auditSeen )
+  $idleLines = @($auditNew2 | Where-Object { $_ -like "*pid=$($idleProc.Id) action=*" })
+  Assert-Case 'the idle-bound helper names its budget as the exit reason' (@($idleLines | Where-Object { $_ -like '*outcome=idle_*' }).Count -ge 1) "last=$($idleLines | Select-Object -Last 1)"
+  Assert-Case 'the idle-bound helper did not crash on the way out' (@($idleLines | Where-Object { $_ -match 'outcome=(crashed_|begin_failed_|accept_failed_|reopen_failed|begin_gave_up|accept_gave_up)' }).Count -eq 0) "$($idleLines -join ' / ')"
   try { Stop-Process -Id $idleProc.Id -Force -ErrorAction SilentlyContinue } catch { }
 
   try { Stop-Process -Id $helperProc.Id -Force -ErrorAction SilentlyContinue } catch { }
@@ -415,6 +468,17 @@ if (-not $Live) {
     }
     $es = Get-WpmElevStatus
     Assert-Case 'status reports the helper as online' ([bool]$es.online -and [int]$es.helperPid -gt 0) ($es | ConvertTo-Json -Compress)
+    if (-not $es.online) {
+      # Print the crash record rather than just the refusal. An elevated `-WindowStyle Hidden` child has no
+      # console the owner can read, and this arm is the only place its failure mode is ever seen, so a human
+      # running -Live should not have to know that %LOCALAPPDATA%\wpm\elevation-crash.txt exists.
+      $crashF = Join-Path (Join-Path $env:LOCALAPPDATA 'wpm') 'elevation-crash.txt'
+      if (Test-Path -LiteralPath $crashF) {
+        "  helper crash record (last entry): " + (([string](Get-Content -LiteralPath $crashF -Raw)).Trim() -split "`n`r`n" | Select-Object -Last 1)
+      } else {
+        '  (no crash record; the helper left through a normal exit or was killed)'
+      }
+    }
   }
 }
 

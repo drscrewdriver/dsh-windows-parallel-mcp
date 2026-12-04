@@ -21,6 +21,54 @@ one is a promise to anyone installing it.
 
 
 
+## 0.24.0-rc.0 — 2026-12-05
+
+**The elevated arm ran for the first time, and it found two reasons for a privileged process to disappear.**
+
+`npm run test:elevation:live` is the only arm that tests the integrity boundary itself — it needs a human at
+the console to approve one UAC dialog — and the moment it ran it reported the helper coming online at
+`il=high` and leaving in the same second with no exit reason. Elevation was never the problem: the audit
+shows a real click delivered into Task Manager once the two pipe defects below were fixed.
+
+1. **A client that attaches while the helper is still starting killed it.** `CreateNamedPipe` makes the name
+   live, and between that and the first `BeginWaitForConnection` sit the integrity read, the script's own
+   SHA-256, the audit append and two console writes. A client that lands in that window leaves the instance
+   CONNECTED, `ConnectNamedPipe` cannot wait for a connection that already happened, it fails with Win32 233,
+   and the uncaught error takes down a High-IL process the owner paid a consent dialog for. The launch path
+   holds a pending connect across the whole start-up, which is why the elevated arm hit it nearly every time.
+   The accept is now posted immediately after the instance is created, before any of that.
+2. **A pipe instance is spent once its client hangs up first.** `DisconnectNamedPipe` throws the same 233
+   after the other end's last handle closes — which is exactly what a liveness probe does — and no retry on
+   the same handle returns it to listening. The 0.23.0 answer ("count three failures, then exit") therefore
+   killed the helper after three successful probes. Every give-up path now rebuilds the instance under the
+   same name and the same DACL, and only a failed rebuild is terminal (`reopen_failed`).
+   `GetNamedPipeHandleState` is gone from the helper: measured on a server-side handle it answers
+   "unreadable" even with a client attached, so readiness now comes from `GetNamedPipeClientProcessId`.
+
+Two things had to exist before any of this could be seen. A crash now records the full error record,
+including the script line, to `%LOCALAPPDATA%\wpm\elevation-crash.txt`, because a `-Verb RunAs` child has no
+redirectable streams and a hidden window has no console to scroll back to; and every exit path in the accept
+loop writes its own `outcome=`, which `check-elevation.mjs` now asserts by name. The lifetime cases in the
+test suite previously asserted only that the process disappeared — a crash satisfied them, which is how this
+race stayed green through two releases. They now require the reason: `parent_gone` for the orphan arm,
+`idle_*` for the budget arm, and no crash code in either.
+
+Also in this release, unrelated to elevation but found by the same install-and-run check: the output schema's
+`imageRef` node declared no `additionalProperties`, which the host's schema compiler now rejects at
+`defineTool()` — the tool was not registered and **the plugin did not activate at all**. Fixed, with a fifth
+arm in `check-host-schema.mjs` that walks output schemas for bare object nodes and self-tests against the
+shape that actually failed. The README gains the "Elevated targets" section and the `elevationHelper`
+settings row, propagated to the nine translated bodies by a new `scripts/sync-readme-body.mjs` rather than by
+ten hand copies.
+
+Evidence at the rc: `npm run test:elevation:live` **50/0** including `action=click hwnd=525586 outcome=ok`
+against an elevated Task Manager, `npm run test:elevation` 47/0 without UAC (new early-connect regression
+case: a probe loop running from before the process exists must leave the helper serving twenty round trips
+and still answering a frame), full desktop gate green — `plugin-test` 138/0, `worker-smoke` 43/0,
+`proof-window` 48/0, `overlay` 16/0, `marker-e2e` 10/0, `uia-click-truth` 12/0, `mcp-stdio` 38/0 — and
+`scripts/verify-install.mjs` PASS. With `elevationHelper` off, the default, nothing in this file changes
+behaviour.
+
 ## 0.23.0 — 2026-12-05
 
 **Promotes the `0.23.0-rc.1` line unchanged.**

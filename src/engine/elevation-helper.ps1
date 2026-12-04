@@ -1,4 +1,4 @@
-# elevation-helper.ps1 -- the High-IL hand this engine borrows, and nothing else.
+﻿# elevation-helper.ps1 -- the High-IL hand this engine borrows, and nothing else.
 #
 # WHY THIS FILE EXISTS. UIPI is a kernel rule, not a setting: a Medium-IL process cannot send input
 # messages to a window owned by a higher-IL process, so an elevated target (Task Manager, an installer,
@@ -121,6 +121,13 @@ public static class WpmElev {
     // order to decide whether it trusts the caller.
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint pid);
+
+    // GetNamedPipeHandleState is the obvious way to ask "is a client on this instance" and it is NOT
+    // available here: on a SERVER-side handle it fails for every state, including the connected one that
+    // started this comment (measured 2026-12-04 as `begin_failed_1_state_-1` on a pipe that had a client
+    // attached since before the wait was posted). It is left undeclared on purpose rather than carried as a
+    // working-looking query that always answers "unreadable"; the readiness test that works is
+    // GetNamedPipeClientProcessId in Start-WpmAccept, and scripts/check-elevation.mjs keeps it that way.
 
     public const uint WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
     public const uint WM_CHAR = 0x0102, WM_SETTEXT = 0x000C, WM_GETTEXT = 0x000D;
@@ -422,6 +429,76 @@ function Write-WpmAudit {
   } catch { }
 }
 
+# ---- the accept post -------------------------------------------------------------------------------
+function Open-WpmElevInstance {
+  <#
+    A fresh server instance under the same name and the same DACL, or $null. exists because a named-pipe
+    INSTANCE is single-use once its client hangs up first: DisconnectNamedPipe answers 233 when the client's
+    last handle is already closed, which is exactly what a liveness probe does, and after that the handle
+    cannot be put back into a listening state by trying again. The recovery the API expects is a new
+    instance, and the DACL object is reusable, so the rebuild carries no new permission decision.
+
+    Measured 2026-12-04: with the accept posted first, the surviving failure shape became
+    `early_connect -> disconnect_failed_1 -> ... -> disconnect_failed_3 -> stop offline` -- the helper served
+    three probes and then left because every Disconnect after an EOF probe threw. Same second, same cause as
+    the original 233; the wait was never the only place this bites.
+  #>
+  param([string]$Name, [System.IO.Pipes.PipeSecurity]$Security, $OldServer)
+  if ($OldServer) { try { $OldServer.Dispose() } catch { } }
+  try {
+    return [System.IO.Pipes.NamedPipeServerStream]::new(
+      $Name, [System.IO.Pipes.PipeDirection]::InOut, 1,
+      [System.IO.Pipes.PipeTransmissionMode]::Byte,
+      [System.IO.Pipes.PipeOptions]::Asynchronous, 8192, 8192, $Security)
+  } catch { return $null }
+}
+
+function Start-WpmAccept {
+  <#
+    Post one async wait for the next client, and never throw. Returns @{ ar; ready; failed; clientPid }:
+      ar        the IAsyncResult to tick, when a wait is genuinely outstanding
+      ready     no wait was posted because a client is ALREADY attached -> skip the wait and serve it
+      failed    neither; the instance is in a state that cannot serve -> the caller counts and retries
+      clientPid the pid behind that already-attached client, when `ready` (recorded for the audit)
+
+    WHY THIS EXISTS. Measured on 2026-12-04: the elevated helper died within a second of coming online and
+    the audit showed `stop offline` with no exit reason. The crash dump named line 688 --
+    `BeginWaitForConnection` -- and the Win32 text was "The pipe is being closed." (ERROR_PIPE_NOT_CONNECTED,
+    233). The sequence is: CreateNamedPipe makes the instance listenable, then this file does slow work (a
+    token read for the IL, a SHA-256 of itself, an audit append, two console writes), and a client that
+    attaches during that work leaves the instance CONNECTED. ConnectNamedPipe cannot wait for a connection
+    that already happened, so it fails, and an uncaught failure there kills a High-IL process that the owner
+    consented to. The elevated arm hits it almost every time because Start-WpmElevHelper sits in a pending
+    Connect across the whole start-up; the medium-IL arms hit it whenever a liveness probe lands in the same
+    window (the race arm of the test suite reproduces it there without a UAC prompt, which is how both the
+    failure and this fix were measured). Two changes follow, and both are needed: post the accept BEFORE the
+    slow work, and treat a failed post as "there may already be someone to serve" rather than an exception.
+
+    THE READINESS TEST IS GetNamedPipeClientProcessId, not a state query and not $Server.IsConnected. The
+    state call is not available on a server handle (see the note at its declaration site in the C# block);
+    IsConnected reports the calls this .NET object made, and the whole question is what happened to the
+    handle while .NET was not looking. The client-pid call succeeds exactly when a client is attached, which
+    is the fact wanted, and it is the same call the serve path is about to make -- so readiness here cannot
+    disagree with the code that acts on it.
+  #>
+  param([System.IO.Pipes.NamedPipeServerStream]$Server)
+  $r = @{ ar = $null; ready = $false; failed = $false; clientPid = 0 }
+  try {
+    $r.ar = $Server.BeginWaitForConnection($null, $null)
+    return $r
+  } catch { }
+  $pidOut = [uint32]0
+  try {
+    if ([WpmElev]::GetNamedPipeClientProcessId($Server.SafePipeHandle.DangerousGetHandle(), [ref]$pidOut)) {
+      $r.ready = $true
+      $r.clientPid = [int]$pidOut
+      return $r
+    }
+  } catch { }
+  $r.failed = $true
+  return $r
+}
+
 # ---- signature -----------------------------------------------------------------------------------
 function Get-WpmHmacHex {
   param([string]$Canonical)
@@ -620,14 +697,18 @@ try {
     # prompt for a process doing nothing. Exiting is the only honest response to "I cannot serve".
     throw 'the pipe DACL has no access entries; refusing to start an unreachable privileged process'
   }
-  $server = [System.IO.Pipes.NamedPipeServerStream]::new(
-    $PipeName, [System.IO.Pipes.PipeDirection]::InOut, 1,
-    [System.IO.Pipes.PipeTransmissionMode]::Byte,
-    [System.IO.Pipes.PipeOptions]::Asynchronous, 8192, 8192, $pipeSec)
+  $server = Open-WpmElevInstance -Name $PipeName -Security $pipeSec
+  if (-not $server) { throw 'cannot open the elevation pipe (the instance was refused)' }
 } catch {
   Write-Error ('cannot open the elevation pipe: ' + $_.Exception.Message)
   exit 3
 }
+
+# POST THE ACCEPT BEFORE THE SLOW WORK, NOT AFTER IT. Everything between this line and the loop -- the token
+# read that measures the integrity level, the SHA-256 of this file, the audit append, the console writes --
+# is milliseconds of window in which the instance exists but nothing has asked to wait on it, and a client
+# that attaches in that window is the 233 that used to kill the helper. See Start-WpmAccept.
+$pending = Start-WpmAccept -Server $server
 
 $selfPid = [int][WpmElev]::GetCurrentProcessId()
 # MEASURED, never asserted: see [WpmElev]::IntegrityRid for why a helper that claims High on faith is worse
@@ -672,9 +753,54 @@ $quit = $false
 # Consecutive pipe-layer failures, counted rather than fatal. See the two catches in the loop for why one
 # failure of EndWaitForConnection or Disconnect is a normal event on this protocol.
 $acceptMisses = 0
-$disconnectMisses = 0
+$reconnects = 0
+$beginMisses = 0
 try {
   while (-not $quit) {
+    # ONE OUTSTANDING ACCEPT AT A TIME. `$pending` carries the wait posted by the previous pass (or, on the
+    # first pass, the one posted before the start-up work) and is cleared the instant it is consumed, so two
+    # ConnectNamedPipe requests are never in flight on the same instance.
+    if ($null -eq $pending) { $pending = Start-WpmAccept -Server $server }
+    if ($pending.failed) {
+      # Cannot wait, and no client is attached either. The instance is spent, so it is rebuilt rather than
+      # retried (a second Disconnect on the same handle is how the release above died); three in a row is a
+      # pipe that will not serve even when reopened, and then the helper leaves WITH A REASON.
+      $beginMisses++
+      Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "begin_failed_${beginMisses}_nopid"
+      if ($beginMisses -ge 3) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'begin_gave_up'
+        $quit = $true; break
+      }
+      $server = Open-WpmElevInstance -Name $PipeName -Security $pipeSec -OldServer $server
+      if (-not $server) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'reopen_failed'
+        $quit = $true; break
+      }
+      $pending = $null
+      Start-Sleep -Milliseconds 50
+      continue
+    }
+    $beginMisses = 0
+    $ready = [bool]$pending.ready
+    $earlyPid = [int]$pending.clientPid
+    $ar = $pending.ar
+    $pending = $null
+    if ($ready) {
+      # THE CLIENT GOT THERE FIRST, AND .NET CANNOT SERVE IT. No wait was ever completed, so the wrapper
+      # still believes the instance is listening, and a read on it throws (measured: `helper_exception` on
+      # the very next line, for a client that had a legitimate frame to send). Rebuilding is the honest
+      # answer -- the caller's round trip fails once and its next attempt lands on an instance that asked to
+      # be waited on before it could be attached to. The line is recorded because a helper that silently
+      # drops callers looks identical to one that never had a caller to drop.
+      Write-WpmAudit -Action 'accept' -Hwnd '' -ClientPid $selfPid -Outcome "early_connect_$earlyPid"
+      $server = Open-WpmElevInstance -Name $PipeName -Security $pipeSec -OldServer $server
+      if (-not $server) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'reopen_failed'
+        $quit = $true; break
+      }
+      $pending = $null
+      continue
+    }
     # WAIT UNDER A WATCHDOG. WaitForConnection blocks with no way to notice that the worker died, and a
     # blocked High-IL process that outlives its owner is the precise failure this file exists to avoid. So
     # the async handle is polled on a 200ms tick and both kill conditions are re-checked on every tick.
@@ -685,7 +811,6 @@ try {
     # condition that can never fire, silently, while the file's own header promises it. Measured: a helper
     # started with -IdleMs 3000 was still listening 12s later. Names here are `$sinceMs`/`$parentGone`;
     # a new tick variable must not collide with a parameter name in either spelling.
-    $ar = $server.BeginWaitForConnection($null, $null)
     while (-not $ar.AsyncWaitHandle.WaitOne(200)) {
       if ($ParentPid -gt 0) {
         $parentGone = $true
@@ -710,11 +835,21 @@ try {
       # exactly that, connect and close without sending. Treating it as fatal made the helper leave through
       # `stop offline` with no exit reason, and the worker then reported `helper_absent` for the rest of the
       # session: a privileged process that dies on a benign disconnect is not safer, it is only unavailable,
-      # and the owner has to answer a second consent dialog for nothing. THREE in a row is a pipe that cannot
-      # serve, and that one does exit.
+      # and the owner has to answer a second consent dialog for nothing. The handle is spent once the other
+      # end is gone, so the recovery is a new instance, not another wait on this one; THREE rebuilds in a
+      # row is a pipe that cannot serve at all, and that one does exit.
       $acceptMisses++
       Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "accept_failed_$acceptMisses"
-      if ($acceptMisses -ge 3) { $quit = $true; break }
+      if ($acceptMisses -ge 3) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'accept_gave_up'
+        $quit = $true; break
+      }
+      $server = Open-WpmElevInstance -Name $PipeName -Security $pipeSec -OldServer $server
+      if (-not $server) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'reopen_failed'
+        $quit = $true; break
+      }
+      $pending = $null
       continue
     }
 
@@ -776,14 +911,52 @@ try {
         $server.WaitForPipeDrain()
       } catch { }
     }
-    try { $server.Disconnect(); $disconnectMisses = 0 } catch {
-      # Same reasoning as the accept catch: a disconnect failure usually means the client already went away,
-      # which is the probe's normal goodbye. It becomes an exit only when it repeats.
-      $disconnectMisses++
-      Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "disconnect_failed_$disconnectMisses"
-      if ($disconnectMisses -ge 3) { $quit = $true; break }
+    try { $server.Disconnect(); $reconnects = 0 } catch {
+      # THE CLIENT HUNG UP FIRST, SO THE INSTANCE IS SPENT. DisconnectNamedPipe throws 233 once the other
+      # end's last handle is closed -- the probe's connect-and-close does exactly that -- and retrying the
+      # same handle cannot return it to listening. Rebuilding is the recovery: measured, counting three of
+      # these and exiting killed the helper after three successful probes, which is the same "dies right
+      # after coming online" shape as the accept race, one call later. A failure to rebuild IS terminal,
+      # because at that point nothing can reach the helper again.
+      $reconnects++
+      Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome "disconnect_failed_$reconnects"
+      $server = Open-WpmElevInstance -Name $PipeName -Security $pipeSec -OldServer $server
+      if (-not $server) {
+        Write-WpmAudit -Action 'exit' -Hwnd '' -ClientPid $selfPid -Outcome 'reopen_failed'
+        $quit = $true; break
+      }
+      $pending = $null
     }
   }
+} catch {
+  # A HELPER THAT DIES SILENTLY IS NOT SAFE, IT IS UNDEBUGGABLE. The elevated arm was measured doing
+  # exactly this: `start ... il=high` and then `stop offline` in the same second, with no exit reason -- the
+  # only two logged exits are the parent watchdog and the idle budget, so an uncaught exception had unwound
+  # through the `finally` and the process was gone. Nothing else could see why, because an elevated
+  # `-WindowStyle Hidden` child has no console to scroll back to, and Start-Process cannot redirect the
+  # streams of a -Verb RunAs launch. So the exception type lands in the same log as the audit trail.
+  #
+  # Type name and not message: a message is free text that can carry '=', spaces and -- from a P/Invoke
+  # failure -- a Windows error string, and this log is a key=value file a script will parse.
+  #
+  # THE SIDE FILE EXISTS BECAUSE THE AUDIT LINE CANNOT ANSWER "WHERE". `crashed_IOException` says a call
+  # failed; it does not say which of the statements in the loop failed, and only some of them have a fix
+  # worth making. An elevated `-WindowStyle Hidden` child has no console to scroll back to
+  # (`Start-Process` cannot redirect the streams of a `-Verb RunAs` launch), so this side file is the only
+  # place the line number and script stack trace exist at all -- it is how line 688 was found on 2026-12-04
+  # without making the owner answer a second consent dialog. It carries harness text -- exception, line,
+  # stack -- and never a caller payload, so it does not break the "no typed text in a log file" rule above.
+  $why = $_.Exception.GetType().Name
+  Write-WpmAudit -Action 'error' -Hwnd '' -ClientPid $selfPid -Outcome ("crashed_" + $why)
+  try {
+    $crashPath = Join-Path $AuditDir 'elevation-crash.txt'
+    $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $where = ''
+    if ($_.InvocationInfo) { $where = ' line=' + $_.InvocationInfo.ScriptLineNumber }
+    Add-Content -LiteralPath $crashPath -Encoding UTF8 -Value ($stamp + ' pid=' + $selfPid + $where + [Environment]::NewLine + ($_ | Out-String))
+  } catch { }
+  try { [Console]::Error.WriteLine('wpm-elevation-helper crashed: ' + $why + ' -- ' + $_.Exception.Message) } catch { }
+  exit 5
 } finally {
   try { $server.Dispose() } catch { }
   Write-WpmAudit -Action 'stop' -Hwnd '' -ClientPid $selfPid -Outcome 'offline'

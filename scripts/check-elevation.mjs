@@ -216,6 +216,56 @@ if (!fClient.includes('SHA256]::Create()')) fail('the worker side no longer hash
 if (!fHelper.includes('script=')) fail('the helper no longer records which bytes it started from');
 if (!fClient.includes('helperSha256')) fail('Get-WpmElevStatus no longer reports the helper digest the owner consented to');
 
+// ---- 3c. the accept must be posted before anything slow ------------------------------------------
+// Measured 2026-12-04: the High-IL helper died within a second of `outcome=online`, the audit showed only
+// `stop offline`, and the crash record named `BeginWaitForConnection` with Win32 233 ("The pipe is being
+// closed."). A client that attaches between CreateNamedPipe and the first wait leaves the instance
+// CONNECTED, which is a state ConnectNamedPipe cannot wait in, so the post either succeeds instantly or
+// throws -- and an uncaught throw here terminates a process the owner paid a UAC prompt for. The fix has a
+// SHAPE, not just a try/catch: the first post has to sit above the integrity read, the self-hash and the
+// start-up audit line, because that ordering is what shrinks the window. Pinning the shape is the point of
+// this arm; a gate that only checks "there is a catch somewhere" would pass the old file.
+const bootPost = /\$pending\s*=\s*Start-WpmAccept\s+-Server\s+\$server/;
+const startAudit = /Write-WpmAudit[^\n]*-Action\s+'start'/;
+const acceptPostedFirst = (src) => {
+  const a = src.search(bootPost);
+  const b = src.search(startAudit);
+  return a >= 0 && b >= 0 && a < b;
+};
+const FIX_POST_FIRST = "$pending = Start-WpmAccept -Server $server\nWrite-WpmAudit -Action 'start' -Outcome 'online'\n";
+const FIX_POST_LAST = "Write-WpmAudit -Action 'start' -Outcome 'online'\n$pending = Start-WpmAccept -Server $server\n";
+if (!acceptPostedFirst(fHelper)) fail('the helper no longer posts its first accept through Start-WpmAccept ABOVE the start-up audit line; the slow work in between is the window a client attaches through');
+const postCalls = (fHelper.match(/\.BeginWaitForConnection\(/g) || []).length;
+if (postCalls !== 1) fail(`the helper posts the accept in ${postCalls} places; exactly one, inside Start-WpmAccept, so no call site is unguarded`);
+if (!fHelper.includes('GetNamedPipeClientProcessId')) fail('the helper no longer identifies the process on the other end of the pipe');
+if (!fHelper.includes('begin_failed_')) fail('a failed accept post no longer reaches the audit log with a count');
+if (!fHelper.includes('crashed_')) fail('the helper no longer records an unexpected exit reason; a privileged process that dies silently is undebuggable');
+// THE READINESS BRANCH IS STATIC-TESTED, NOT TIMING-TESTED. Whether a client manages to attach before the
+// post is a microsecond race, and an assertion that the race occurred would be flaky in the direction that
+// matters least (the fix makes it rare). What must not rot is the branch that handles it, so its shape is
+// pinned here: one function, both calls inside it, and the outcome that proves it ran.
+const acceptFn = (fHelper.match(/function Start-WpmAccept[\s\S]*?\nfunction /) || [''])[0];
+if (!acceptFn) fail('Start-WpmAccept could not be isolated; the gate no longer sees the accept post');
+else {
+  if (!acceptFn.includes('.BeginWaitForConnection(')) fail('Start-WpmAccept no longer posts the wait it is named for');
+  if (!acceptFn.includes('GetNamedPipeClientProcessId(')) fail('Start-WpmAccept no longer decides readiness through GetNamedPipeClientProcessId');
+}
+// The state query was tried first and CANNOT answer for a server-side handle (measured: it failed while a
+// client was attached, which turned every recoverable race into begin_failed). Prose may name it; a binding
+// may not come back.
+if (/public static extern bool GetNamedPipeHandleState/.test(fHelper)) fail('the helper declares GetNamedPipeHandleState again; on a server handle it always answers "unreadable", which is why readiness uses the client-pid call');
+if (!fHelper.includes('early_connect_')) fail('an early connect is no longer recorded; a race that is not observable cannot be told apart from a race that never happened');
+// EVERY GIVE-UP PATH WRITES ITS OWN GOODBYE. Measured: the helper left `stop offline` with no exit reason
+// twice in one afternoon while the two "counted, not fatal" catches were doing exactly what they were
+// written to do -- the log only said the pipe stopped. A silent departure on any of these branches is the
+// one debugging failure this file is not allowed to have, because the process that leaves is the one whose
+// console nobody can open.
+for (const leave of ['begin_gave_up', 'accept_gave_up', 'reopen_failed', 'parent_gone', 'idle_', 'crashed_']) {
+  if (!fHelper.includes(`Outcome '${leave}`) && !fHelper.includes(`Outcome "${leave}`) && !fHelper.includes(`"${leave}`)) {
+    fail(`the helper no longer audits a departure named ${leave}; every exit path has to say so`);
+  }
+}
+
 // ---- 4. the settings surface reaches the right halves ---------------------------------------------
 const fieldKeys = [...fConfig.matchAll(/\{\s*key:\s*'(\w+)'/g)].map((m) => m[1]);
 if (fieldKeys.length < 10) fail(`only ${fieldKeys.length} config fields parsed -- the extractor is blind`);
@@ -313,6 +363,10 @@ if (!fMcp || !fWorkerClient.includes('export function engineRoot')) fail('engine
   else if (hItems && h2.length !== hItems.length - 1) {
     fail(`self-test: dropping one field changed the count from ${hItems.length} to ${h2.length}, not to ${hItems.length - 1}`);
   }
+  // The ordering predicate above must be able to see the ordering it is for: same file, post moved below
+  // the audit line, is the exact regression, so a predicate that scores both fixtures the same is decoration.
+  if (!acceptPostedFirst(FIX_POST_FIRST)) fail('self-test: acceptPostedFirst rejected the fixture that posts first');
+  if (acceptPostedFirst(FIX_POST_LAST)) fail('self-test: acceptPostedFirst accepted a helper that posts after the audit line');
 }
 
 if (problems.length) {
