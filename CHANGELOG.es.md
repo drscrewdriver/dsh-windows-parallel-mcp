@@ -21,6 +21,29 @@ one is a promise to anyone installing it.
 
 
 
+## 0.19.0 — 2026-12-05
+
+**Promotes the `0.19.0-rc.1` line unchanged.**
+
+The native (DSH plugin) half of Gap 1 closes: a successful screenshot is now handed to the host's
+attachment store so the model sees the picture, not only its file path and measurements.
+
+- `execute` reads the PNG and calls `ctx.get('attachments').saveImage({ data: Uint8Array, mediaType })`,
+  storing the returned `ImageAttachmentRef` as `imageRef`.
+- `output.render` (the model-facing "Pure Native/model rendering" projection Cordis defines) returns
+  `[{type:'text',...}, {type:'image', attachment: ref}]` when `imageRef` is set, and exactly the old
+  single text block when it is not. The async save happens in `execute`; `render` stays pure.
+- Reached by probing `ctx.get('attachments')`, never a hard `inject` -- an `inject` would be a required
+  dependency and would stop the plugin loading on any host that predates the store, against the
+  `engines.dsh >= 0.1.7` range this plugin ships. Absent store, rejected byte (over the deployment's own
+  `imageLimits`), read failure, or a non-DSH ctx all leave the result as the text-and-numbers it was.
+
+`imageRef` is now part of the public `WpmResult` contract and pinned by stub assertions in
+`test/plugin-test.mjs`; no live host was needed to check the wiring.
+
+No new actions, no refusal-code change. On a host without an attachment store the behaviour is identical
+to `0.18.0`.
+
 ## 0.19.0-rc.1 — 2026-12-05 (prerelease)
 
 **The DSH form now hands the model the picture, not just its path.**
