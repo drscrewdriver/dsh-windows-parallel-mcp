@@ -18,6 +18,29 @@ one is a promise to anyone installing it.
 
 
 
+## 0.18.0 — 2026-12-05
+
+**Promotes the `0.18.0-rc.2` line unchanged.**
+
+One guard on the inline screenshot, closing the only real gap Phase 1 of the wpm four-gap plan found
+still open (image inlining itself has shipped since 0.8.0):
+
+- **`WPM_MCP_MAX_IMAGE_BYTES`** caps the base64 image block the MCP stdio form attaches to a screenshot
+  result (default 8 MiB of raw PNG bytes — far above any single capture, so normal screenshots are
+  untouched). When a capture exceeds it, the picture is left out and the text carries a budget note
+  naming the switch and the downsampling knob; every measurement (`screenRect`, `scale`, `imageSize`,
+  `captureBackend`, file path) stays. `0` or a non-number disables the cap; `WPM_MCP_NO_IMAGE=1` still
+  drops images outright. Declared in `server.json`, documented across the ten READMEs, and pinned by
+  `test/mcp-image-cap.mjs`, now part of the always-on `npm run check`.
+- **`.gitattributes` pins `skills/** text eol=lf`** — the bundled skill's frontmatter parse breaks on a
+  CRLF checkout, and the `windows-latest` release runner converts one; this was failing the gate for
+  `0.18.0-rc.1`, `v0.17.2` and `v0.17.2-rc.1`.
+- **CHANGELOG drift repaired** — the two 0.17.2 blocks that had been added to the English file alone
+  were propagated to all nine translations, restoring the equal-heading invariant.
+
+No new actions, no refusal-code change, no behavioural change to any tool call other than an oversized
+screenshot now degrading to text plus numbers instead of riding the whole picture into the request.
+
 ## 0.18.0-rc.2 — 2026-12-05 (prerelease)
 
 **A build-only fix: the bundled skill's markdown is now pinned to LF, so the release gate stops failing on a Windows checkout.**
