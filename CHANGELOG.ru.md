@@ -21,6 +21,21 @@ one is a promise to anyone installing it.
 
 
 
+## 0.18.0-rc.2 — 2026-12-05 (prerelease)
+
+**A build-only fix: the bundled skill's markdown is now pinned to LF, so the release gate stops failing on a Windows checkout.**
+
+- `.gitattributes` gained `skills/** text eol=lf`. `check-skill` asserts SKILL.md carries zero CRLF
+  lines (its frontmatter parse breaks on CRLF), but the file was only saved LF in the blob — on the
+  `windows-latest` release runner, where `core.autocrlf=true`, a checkout without that pin converts
+  the whole file to CRLF and the gate goes red before any publish. This is the same class of defect the
+  0.17.2 `.gitattributes` line fixed for `lib/mcp-server.mjs`'s shebang; the skill markdown was simply
+  the next file with an LF-dependent parse and had not been pinned. (The two `v0.17.2` release runs and
+  `v0.18.0-rc.1` all failed on this exact step; `v0.17.2` reached npm only because it was published out
+  of band.)
+
+No runtime or contract change from `0.18.0-rc.1` — the inline size guard and its test are unchanged.
+
 ## 0.18.0-rc.1 — 2026-12-05 (prerelease)
 
 **One guard on the inline picture, so a capture cannot cost the request it was meant to serve.**

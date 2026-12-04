@@ -1,3 +1,6 @@
 # release GHA 跑在 windows-latest（core.autocrlf=true）；bin 入口的 shebang 必须保持 LF，
 # 否则 checkout 后 shebang 带 CR，check-pack 判红并让 npm 丢掉 bin['wpm-mcp']。
 lib/mcp-server.mjs text eol=lf
+# 同样原因：bundled skill 的 frontmatter 解析依赖 LF，check-skill 断言 SKILL.md 零 CRLF；
+# 不钉 eol=lf 时 CI 的 autocrlf 签出会把整份 markdown 变成 CRLF（127 行），门禁判红。
+skills/** text eol=lf
