@@ -18,6 +18,27 @@ one is a promise to anyone installing it.
 
 
 
+## 0.24.0 — 2026-12-05
+
+**Promotes the `0.24.0-rc.0` line unchanged.**
+
+The privileged helper is now measured against a real High-IL window rather than against a Medium-IL
+stand-in, and that one arm earned its keep: it exposed a start-up connect race and a spent-pipe-instance
+exit, both of which killed a consented High-IL process within a second of it coming online. The accept is
+posted before the slow start-up work, every pipe give-up path rebuilds the instance instead of retrying a
+dead handle, every exit path writes its own audit reason, and a crash writes its line number and stack
+beside that log because a `-Verb RunAs` child has nothing else to talk through. The lifetime tests no longer
+accept "the process is gone" as proof — they require the reason, which is what the old assertions could not
+tell apart for two releases.
+
+Also ships: the README "Elevated targets" section with its ten-language body driven by
+`scripts/sync-readme-body.mjs`, and a host schema fix without which the plugin failed to activate at all
+(`imageRef` needed an explicit `additionalProperties`).
+
+Evidence: `npm run test:elevation:live` 50/0 (a click delivered into an elevated Task Manager, followed by
+`parent_gone` within a second of the worker leaving), `npm run test:elevation` 47/0, full desktop gate green,
+`plugin-test` 138/0, `worker-smoke` 43/0, `verify-install` PASS. `elevationHelper` remains off by default.
+
 ## 0.24.0-rc.0 — 2026-12-05
 
 **The elevated arm ran for the first time, and it found two reasons for a privileged process to disappear.**
