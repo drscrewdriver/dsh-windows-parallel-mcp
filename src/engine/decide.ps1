@@ -265,8 +265,15 @@ function Get-WpmChannelDecision {
   }
 
   # TIER 2: UIA pattern. Measured to raise 6/6 and 12/12, therefore it always needs restoration.
+  # 0.20.0-tier-fix: this channel's tier is 'bounded-flash' (a UIA pattern costs one foreground flash,
+  # reversed once), NOT 'quiet'. $tier (defined above as quiet|takeover) conflates the message-door quiet
+  # tier with the flash tier and silently drops the distinction the whole disturbance model is built on --
+  # and lib/index.js reads `r.tier === 'bounded-flash'` for `declaredFlash`, so mislabelling this 'quiet'
+  # made declaredFlash always-false and disabled the proof-window's "a flash is EXPECTED here" accounting.
+  # takeover stays takeover; a non-takeover UIA click is the bounded-flash tier.
   if ($Facts.hasPattern -and $Facts.patternKind -ne 'none') {
-    return @{ channel = 'uia'; tier = $tier; needsRestore = $true; refusal = ''
+    $uiaTier = if ($Facts.takeoverRequested) { 'takeover' } else { 'bounded-flash' }
+    return @{ channel = 'uia'; tier = $uiaTier; needsRestore = $true; refusal = ''
       reason = "UIA $($Facts.patternKind) pattern available" + $(if ($Facts.takeoverRequested) { '; takeover keeps the focus until the action ends, then restores it' } else { '; costs one bounded foreground flash' }) }
   }
 

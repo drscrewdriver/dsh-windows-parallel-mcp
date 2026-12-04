@@ -18,6 +18,38 @@ one is a promise to anyone installing it.
 
 
 
+## 0.21.0-rc.1 — 2026-12-05 (prerelease)
+
+**Correctness: the UIA/flash channel reports its real tier again, so the engine's disturbance accounting works.**
+
+Gap 4's headline item (a WM_GETOBJECT lazy-activation retry for `uia_tree_empty` apps) was investigated and
+NOT shipped: a live probe against real Chromium/Electron windows on this desktop found the target windows
+return `uia_probe_failed` (the UIA read throws), not a content-empty tree, so the case the retry would serve
+does not reproduce here -- and the repo's own 2026-11-21 measurement (zero content across three re-reads,
+the switch being launch-time `--force-renderer-accessibility`) argues the same. `uia_tree_empty` itself was
+already a fully-implemented, real-tested refusal code with a next-step, so there was nothing to add there.
+Shipping an unverified activation path that also risks a blocking `SendMessage` would have been a promise,
+not a fix.
+
+What DID land is a regression the investigation exposed in `decide.ps1`:
+
+- **The UIA channel was mislabelling its tier as `quiet`.** The tier-2 (UIA pattern) branch returned
+  `tier = $tier`, where `$tier` is `quiet` unless takeover was requested. A UIA click costs one bounded
+  foreground flash and always needs restoration -- it is the `bounded-flash` tier, not the quiet message-door
+  tier. It now returns `bounded-flash` for a non-takeover UIA action (takeover stays `takeover`).
+- **This silently disabled the host's flash accounting.** `lib/index.js` derives `declaredFlash` from
+  `decision.tier === 'bounded-flash'`; while the channel reported `quiet`, `declaredFlash` was always false,
+  so the proof-window's "a foreground switch is EXPECTED here (and must be reversed)" invariant never
+  engaged for the flash tier. The `needsRestore` flag was correct throughout, so the behaviour was safe --
+  but the distinction between the do-not-touch door and the flash-and-reverse door was lost in the label.
+- **Pinned by the test that was already right.** `test/decide-test.ps1`'s
+  `pattern without a door costs a flash and demands restore` (expecting `tier = bounded-flash`) had been
+  red since the mislabelling landed -- it is not in the `npm test`/CI gate, so it sat unnoticed. It is
+  green again. `decide-test` now passes 22/0; `proof-window-test` 48/0; `worker-smoke` 43/0.
+
+No action surface change, no new refusal code. The model-facing tier label for a UIA click becomes honest
+again, and the disturbance proof for the flash tier is no longer silently skipped.
+
 ## 0.20.0 — 2026-12-05
 
 **Promotes the `0.20.0-rc.1` line unchanged.**
