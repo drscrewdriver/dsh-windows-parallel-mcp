@@ -106,7 +106,8 @@ for (const lang of LANGS) {
   while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
   need(false, f + ': English body differs from README.md at line ' + (i + 1)
     + '\n      ' + f + ': ' + JSON.stringify((a[i] ?? '<end>').slice(0, 90))
-    + '\n      README.md: ' + JSON.stringify((b[i] ?? '<end>').slice(0, 90)));
+    + '\n      README.md: ' + JSON.stringify((b[i] ?? '<end>').slice(0, 90))
+    + '\n      fix: node scripts/sync-readme-body.mjs   (copies the README.md body below the release line, keeps each localized summary)');
 }
 
 if (fail.length) {

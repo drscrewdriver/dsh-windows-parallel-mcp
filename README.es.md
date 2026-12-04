@@ -418,6 +418,78 @@ is asynchronous, notifications answered with nothing, a non-JSON line answered w
 closing meaning "dispose the sidecar and exit 0". Everything that is not a protocol line goes to stderr
 — `console.log` in the plugin half would otherwise print into the JSON stream and corrupt it.
 
+## Elevated targets: the privileged helper (opt-in, 0.22.0 / 0.23.0)
+
+A window started by another user or by an installer runs at a **higher integrity level** than this worker.
+Windows then enforces UIPI: synthetic input cannot cross that boundary upward. That is a kernel rule, not a
+setting, and no amount of `policy:'full'` or `takeoverAllowed` changes it. What UIPI does **not** block is
+reading — UI Automation walks and BitBlt capture work across it — which is why 0.20.0 split the refusal in
+two: an elevated target keeps `windows`, `status`, `snapshot`, `screenshot` and `preview`, and every write
+comes back **`elevated_target`**.
+
+The only way to write is to run the writer at the target's level. That is what `elevationHelper` does. It is
+**off by default**, and it is a separate switch from `takeoverAllowed` on purpose: one authorises moving the
+owner's cursor on an ordinary window, the other authorises starting a second process above this one's
+integrity level. With the switch off, behaviour is exactly 0.20.0's.
+
+**One consent, one process, four verbs.** The first elevated write asks the owner for **one UAC prompt**,
+through the host rather than the worker (a worker parked on a human answer gets killed by its own request
+timeout, which would take the helper with it and leave a dialog nobody answered). The helper then serves
+`click`, `type`, `focus` and `window` — and nothing else. It starts no process, reads no file, opens no
+socket and executes no string it was sent: the vocabularies are closed, and anything outside them answers
+`unknown_action` or `unknown_window_op`.
+
+**Three locks on the pipe**, because a High-IL process taking commands over a machine-global object is
+exactly the primitive a local attacker wants:
+
+1. an unguessable name (`wpm-elev-<guid>`, from `RandomNumberGenerator`, regenerated on every worker spawn);
+2. a DACL built from resolved SIDs — not an `Authenticated Users` SDDL string, which on a single-user
+   desktop is not a gate but a welcome;
+3. per-connection caller proof — same terminal session, same user SID compared as raw token bytes — plus an
+   HMAC-SHA256 over a canonical field-ordered payload (twelve fields; the typed text contributes its
+   **length**, never its content).
+
+The HMAC is an integrity bit, not a privilege bit, and it is worth saying so plainly: a process already
+running as this user can do everything this helper can. What the token does buy is that a *different logon
+session or a service context* cannot reach the pipe name, which the DACL alone would not have covered. The
+helper also deliberately does **not** `ImpersonateNamedPipeClient` — asking "is this the same user" while
+wearing the caller's token turns the check into a tautology that always passes.
+
+**Window ops are the case that had to be measured, not assumed.** UIPI returns no error for a cross-IL
+`ShowWindow` or `SetWindowPos`: the call answers `true` and the window does not move. Before 0.23.0 the only
+trace was a read-back that disagreed, which a caller reads as "the window refused" rather than "we were never
+allowed to touch it". The target's level is therefore measured before the op is attempted, and the helper
+grades its own work with the same read-back the in-process path uses — `IsIconic`, the rect, the
+`WS_EX_TOPMOST` bit — so `effect=readback-verified` means one thing whichever process made the call.
+
+**It reports the truth about itself.** The helper reads its own integrity level and prints `il=medium` when
+it was not elevated, rather than the banner its design implies; a privileged process that asserts its
+privilege on faith is how a declined elevation ends up looking like a working one.
+
+**Lifetime is bounded twice, and both bounds are tested.** The helper exits when the worker pid disappears
+*or* after its idle budget, polled on a 200 ms tick because `WaitForConnection` alone cannot notice that its
+owner died. 0.23.0 found that the idle half of that sentence was false for one release — PowerShell
+variable names are case-insensitive, so the elapsed-time local was writing the budget parameter and
+comparing it with itself — and it is now a case in `test/elevation-helper-test.ps1` rather than a line in a
+header.
+
+**`status` answers two separate questions.** `elevationHelper=on` is a permission the owner granted once;
+`elevHelperOnline=true` means a High-IL process is answering the pipe *right now*. The distance between them
+is the on-demand design, so they are printed on two lines, alongside `elevHelperPid`, the last consent
+outcome, the audit path and the SHA-256 of the script that was consented to (computed independently by the
+worker and by the helper itself — there is no Authenticode on a script, so the digest pair in one log is what
+makes "the file changed after the consent" observable).
+
+**What stays refused with the helper running.** `takeover:true` and `keyInput:"inject"` against an elevated
+target: the helper holds no `SendInput`, and quietly answering the loudest request with the quietest
+primitive would be a lie about what ran. `launch` and a `clipboard` write are not forwarded either, because
+the helper holds neither capability. The MCP stdio form has no consent flow at all, so an MCP caller keeps
+the 0.20.0 behaviour — that omission is stated in `lib/mcp-server.mjs`, and `scripts/check-elevation.mjs`
+fails if the setting ever becomes settable through that half.
+
+Every forwarded command is appended to `%LOCALAPPDATA%\wpm\elevation-audit.log` with a time, the action, the
+hwnd, the outcome and lengths. Never the typed text — the same rule the clipboard path follows.
+
 ## What it does not do
 
 - **No mouse injection.** `MOUSEEVENTF_*`, `mouse_event` and `keybd_event` are banned in every
@@ -514,6 +586,7 @@ when one is present, and the gate reports a named SKIP rather than a red when on
 | `logWorkerStderr` | `false` | forward worker diagnostics to the host log |
 | `takeoverAllowed` | `false` | allow `takeover:true`: cursor may move (always restored), focus held, HUD mandatory |
 | `keyInjectAllowed` | `false` | allow `keyInput:"inject"` inside the takeover tier (keyboard only, foreground asserted) |
+| `elevationHelper` | `false` | allow writes to a window running ABOVE this process's integrity level, by forwarding them to a helper started with one UAC consent. Independent of `takeoverAllowed` for the same reason that gate is independent of `appLaunchAllowed`: enabling a visible feature must not enable an invisible one. With it off — the default — an elevated target keeps 0.20.0's behaviour exactly: reads served, every write refused with `elevated_target`. See *Elevated targets* above |
 | `takeoverMaxMs` | `10000` | hard ceiling for one takeover action (500–60000); the HUD shows the clock |
 | `takeoverArmMs` | `800` | length of the arming phase: the window in which you can cancel before anything moves |
 | `snapshotMaxElements` | `300` | cap on elements per snapshot (1–5000); a tighter cap is a smaller frame for a deciding subagent |
