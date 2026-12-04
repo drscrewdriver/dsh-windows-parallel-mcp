@@ -71,5 +71,45 @@ const unprojected = auditSpec({ x: { type: 'number', integer: true, minimum: 0 }
 note(unprojected.bad.includes('x.integer'), 'arm 4: self-test — an unprojected spec is caught',
   unprojected.bad.join(', ') || '(the gate would have missed the 0.13.0–0.15.4 bug)');
 
+// ---- arm 5: the OUTPUT schema may not contain a bare object node ---------------------------------
+// Measured 2026-12-05 by `node scripts/verify-install.mjs`, the only check in this repo that boots a real
+// host: the schema compiler rejects
+//   schema.properties.imageRef.additionalProperties must be explicitly true or false
+// from inside `defineTool()`, which is inside `apply()`. The consequence is the same failure shape arms 1–4
+// were written for -- the plugin installs, one warning scrolls past, and NO tool exists -- and it lived in
+// the output schema, which every earlier arm and every unit test ignores because they only look at
+// `parameters`. `true` is the right answer for a host-owned reference object; what is not allowed is
+// silence.
+/** @param {any} node @param {string} path @returns {string[]} */
+function auditObjectNodes(node, path) {
+  const bare = [];
+  if (!node || typeof node !== 'object') return bare;
+  if (node.type === 'object' && node.additionalProperties !== true && node.additionalProperties !== false) {
+    bare.push(path);
+  }
+  for (const [key, child] of Object.entries(node.properties ?? {})) {
+    bare.push(...auditObjectNodes(child, `${path}.${key}`));
+  }
+  if (node.items) bare.push(...auditObjectNodes(node.items, `${path}[]`));
+  return bare;
+}
+
+const mod = await import('../lib/index.js');
+/** @type {any} */
+let registered = null;
+mod.apply({ logger: { info() {}, warn() {}, error() {} }, tools: { register: (t) => { registered = t; } }, on() {} }, {});
+const outSchema = registered?.output?.schema ?? null;
+note(Boolean(outSchema), 'arm 5a: the registered tool exposes an output schema');
+if (outSchema) {
+  const bareNodes = auditObjectNodes(outSchema, 'schema');
+  note(bareNodes.length === 0, 'arm 5b: every object node in the OUTPUT schema states additionalProperties',
+    bareNodes.length ? `bare: ${bareNodes.join(', ')}` : `${Object.keys(outSchema.properties ?? {}).length} output fields walked`);
+}
+// SELF-TEST: the exact shape that broke the boot must be caught by the walker above, or arm 5b is
+// measuring a schema it cannot read.
+const seededOut = { type: 'object', additionalProperties: true, properties: { imageRef: { type: 'object' } } };
+note(auditObjectNodes(seededOut, 'schema').join(',') === 'schema.imageRef',
+  'arm 5c: self-test — a bare object node under properties is caught');
+
 console.log(failures.length === 0 ? 'check-host-schema: PASS' : `check-host-schema: FAIL (${failures.length})`);
 process.exit(failures.length === 0 ? 0 : 1);
