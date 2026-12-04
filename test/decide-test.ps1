@@ -92,6 +92,19 @@ Assert-Case 'elevated target is refused before any capability check' (Get-WpmCha
   -Hwnd '0x8' -MessageDoor $true -ElevatedTarget $true -FactsMeasured $true)) `
   @{ channel = 'refuse'; refusal = 'elevated_target' }
 
+# 0.20.0: elevation is a WRITE constraint. UIPI blocks synthetic input to a higher-integrity window,
+# but UI Automation reads and BitBlt capture cross integrity levels -- so a read-only action against the
+# SAME elevated target must reach the capability table instead of being refused. If the gate ever flips
+# back to "elevated refuses everything", the read case below lands on 'refuse'/'elevated_target' and fails.
+Assert-Case 'elevated target still refuses a write action' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8w' -Family 'winforms' -MessageDoor $true -HasPattern $true -PatternKind 'invoke' `
+  -Action 'click' -RequiredTier 'quiet' -ElevatedTarget $true -FactsMeasured $true)) `
+  @{ channel = 'refuse'; refusal = 'elevated_target' }
+Assert-Case 'elevated target allows a read-only action (UIPI blocks writes, not reads)' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8r' -Family 'winforms' -MessageDoor $true -HasPattern $true -PatternKind 'invoke' `
+  -Action 'snapshot' -RequiredTier 'readonly' -ElevatedTarget $true -FactsMeasured $true)) `
+  @{ channel = 'message' }
+
 Assert-Case 'empty facts refuse rather than throw' (Get-WpmChannelDecision $null) @{ channel = 'refuse'; refusal = 'needs_facts' }
 
 # A pattern that exists but reports kind 'none' is not usable: claiming the flash tier off an

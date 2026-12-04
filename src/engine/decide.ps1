@@ -40,7 +40,7 @@ Set-StrictMode -Version 2.0
 $script:WpmRefusals = @{
   no_hwnd              = 'no target hwnd supplied; refuse rather than guess from screen coordinates'
   paused               = 'owner paused input; server-side refusal, not a prompt-level hint'
-  elevated_target      = 'target runs at a higher integrity level; a non-elevated process cannot write to it, and UIPI refuses synthetic input to it as well'
+  elevated_target      = 'target runs at a higher integrity level; a non-elevated process cannot send it synthetic input (UIPI blocks writes), so click/type/focus/window-write are refused. Read-only actions (windows, status, snapshot, screenshot, preview) are NOT blocked -- UI Automation reads and BitBlt capture work across integrity levels -- so they are served here rather than refused. Next step: to write to it, run the host elevated; to read it, call a read-only action'
   unreachable          = 'no message door and no usable UIA pattern; this target cannot be driven without physical input'
   uia_tree_empty       = 'the accessibility tree holds no content element at all: no pattern can ever appear here, and re-querying has nothing to wait for'
   uia_probe_failed     = 'the accessibility probe itself threw before it could measure this target; whether a usable pattern exists was never learned'
@@ -155,7 +155,13 @@ function Get-WpmChannelDecision {
     return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
       refusal = 'no_hwnd'; reason = $script:WpmRefusals.no_hwnd }
   }
-  if ($isWindowedAction -and $Facts.elevatedTarget) {
+  # ---- 0.20.0 elevated_target is a WRITE constraint, not a READ one ------------------------------
+  # UIPI stops a Medium-IL process from sending input to a High-IL window, but it does NOT stop UI
+  # Automation reads or BitBlt screen capture -- those work across integrity levels. So an elevated
+  # target is refused only for actions that write/inject; a read-only action (requiredTier 'readonly')
+  # falls through to the normal capability table and is served. Refusing reads too (the pre-0.20.0
+  # behaviour) threw away the one thing an elevated window can still give a caller: what is on screen.
+  if ($isWindowedAction -and $Facts.elevatedTarget -and $Facts.requiredTier -ne 'readonly') {
     return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
       refusal = 'elevated_target'; reason = $script:WpmRefusals.elevated_target }
   }

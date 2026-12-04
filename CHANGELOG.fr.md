@@ -21,6 +21,33 @@ one is a promise to anyone installing it.
 
 
 
+## 0.20.0-rc.1 — 2026-12-05 (prerelease)
+
+**An elevated window can now be READ. UIPI blocks writes to a higher-integrity window, not observation of it.**
+
+The decision table refused `elevated_target` for every windowed action, so a High-IL target (Task Manager,
+an admin terminal) was unreadable too -- even though UI Automation reads and BitBlt screen capture cross
+integrity levels without elevation. That threw away the one thing an elevated window could still give a
+caller: what is on screen.
+
+- **`decide.ps1`: the elevation gate is now a write gate** -- an elevated target is refused only when the
+  action's `requiredTier` is not `readonly`. `click`, `type`, `focus` and `window` writes still refuse with
+  the unchanged `elevated_target` code; `windows`, `status`, `snapshot`, `screenshot` and `preview`
+  (`requiredTier:'readonly'`) fall through to the normal capability table and are served. The code and its
+  meaning for a write are unchanged -- only the read half moves.
+- **The refusal reason now names the split** -- it says writes are what UIPI blocks, that reads still work,
+  and gives the next step for each (run the host elevated to write; call a read-only action to read). This
+  follows the repo's standing convention of embedding "Next step:" in the reason rather than a separate
+  field (as `keyinject_unavailable` and `policy_denied` already do).
+- **Locked by pure-table assertions** -- `test/decide-test.ps1` gains two cases: a read-only action against
+  an elevated target reaches the capability table (channel `message`, not `refuse`), and a write action
+  against the same target still refuses with `elevated_target`. The existing click case and
+  `test/refusals-test.ps1`'s `elevated-target` (click) stay green. No live high-integrity window is needed
+  to prove the decision logic; `test/integrity-probe.ps1` measures the flag on real windows.
+
+No new refusal codes, no action surface change. Writes to an elevated target remain impossible from a
+non-elevated host (an OS boundary, not a setting), and that refusal is unchanged.
+
 ## 0.19.0 — 2026-12-05
 
 **Promotes the `0.19.0-rc.1` line unchanged.**
