@@ -18,6 +18,25 @@ one is a promise to anyone installing it.
 
 
 
+## 0.22.0 — 2026-12-05
+
+**Promotes the `0.22.0-rc.0` line unchanged.**
+
+An elevated target can be written to through a helper the owner consents to once. `elevationHelper` is off by
+default, so with no settings change this release behaves exactly like 0.20.0: reads on a High-IL window are
+served, writes are refused with `elevated_target` and a next step that names the setting.
+
+Evidence at the rc: `npm run test:elevation` 27/0 (a real helper at Medium integrity, so the name lock, the
+HMAC arms, the caller proof, the target binding, the audit and the parent-death exit all run without a UAC
+prompt; the write case is graded against the target app's own in-process state file), `decide-test` 28/0
+(six new arms, including the two that must keep refusing), `plugin-test` 133/0, `worker-smoke` 43/0, and the
+new static gate `check-elevation.mjs` green.
+
+Still open on this feature, and tracked in the plan: `window` write ops do not consult the door table, so
+they are not routed through the helper yet; the settings surface has the switch but no helper-state card; the
+High-IL arm itself is verified live against Task Manager rather than in CI (a consent dialog cannot be
+answered by a runner).
+
 ## 0.22.0-rc.0 — 2026-12-05 (prerelease)
 
 **A window running above us can now be written to, through a helper the owner starts and can see.**
