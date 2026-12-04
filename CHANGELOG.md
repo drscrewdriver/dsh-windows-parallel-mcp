@@ -18,6 +18,33 @@ one is a promise to anyone installing it.
 
 
 
+## 0.21.0 — 2026-12-05
+
+**Promotes the `0.21.0-rc.1` line unchanged.**
+
+Correctness fix: the UIA/flash channel reports its real tier again, so the engine's disturbance accounting works for the flash tier.
+
+- Gap 4's headline item (a WM_GETOBJECT lazy-activation retry for `uia_tree_empty` apps) was investigated and
+  NOT shipped. A live probe against real Chromium/Electron windows returned `uia_probe_failed` (the UIA read throws),
+  not a content-empty tree, so the case the retry would serve does not reproduce; the repo's own 2026-11-21
+  measurement (zero content across three re-reads, the switch being launch-time `--force-renderer-accessibility`)
+  argues the same. `uia_tree_empty` was already a fully-implemented, real-tested refusal code with a next-step.
+- What DID land is the regression the investigation exposed in `decide.ps1`: the tier-2 UIA-pattern branch returned
+  `tier = quiet` instead of `bounded-flash`. A UIA click costs one bounded foreground flash and always needs
+  restoration; it is the flash tier, not the quiet message-door tier. It now returns `bounded-flash` for a
+  non-takeover UIA action (takeover stays `takeover`).
+- This silently disabled the host's flash accounting: `lib/index.js` derives `declaredFlash` from
+  `decision.tier === 'bounded-flash'`, so while the channel reported `quiet` the proof-window's
+  "a foreground switch is EXPECTED here (and must be reversed)" invariant never engaged for the flash tier.
+  `needsRestore` was correct throughout, so behaviour stayed safe -- but the do-not-touch vs flash-and-reverse
+  distinction was lost in the label.
+- Pinned by `test/decide-test.ps1`'s `pattern without a door costs a flash and demands restore` (green again;
+  it is not in the `npm test`/CI gate, which is why it sat unnoticed). `decide-test` 22/0; `proof-window-test` 48/0;
+  `worker-smoke` 43/0.
+
+No action surface change, no new refusal code. The model-facing tier label for a UIA click becomes honest again,
+and the disturbance proof for the flash tier is no longer silently skipped.
+
 ## 0.21.0-rc.1 — 2026-12-05 (prerelease)
 
 **Correctness: the UIA/flash channel reports its real tier again, so the engine's disturbance accounting works.**
