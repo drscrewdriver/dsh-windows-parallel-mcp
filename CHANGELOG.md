@@ -18,6 +18,33 @@ one is a promise to anyone installing it.
 
 
 
+## 0.18.0-rc.1 — 2026-12-05 (prerelease)
+
+**One guard on the inline picture, so a capture cannot cost the request it was meant to serve.**
+
+- **`WPM_MCP_MAX_IMAGE_BYTES` caps the base64 inline** — `contentBlocks` has attached a screenshot PNG
+  as image content since 0.8.0, but with no size ceiling: a pathologically large capture (a huge
+  multi-monitor full-screen shot) was inlined whole and could balloon the request. Now, when the raw PNG
+  exceeds the cap (default 8 MiB — far above any single screenshot, so a normal capture is never touched),
+  the server leaves the picture out and adds one budget note to the text instead. The numbers are the
+  product and always survive: `screenRect`, `scale`, `imageSize`, `captureBackend` and the file path stay
+  in the first text block. `0` or a non-number disables the cap (attach regardless); the existing
+  `WPM_MCP_NO_IMAGE=1` still drops images outright.
+- **New wire test `test/mcp-image-cap.mjs`** — spawns the server with a 1-byte cap so any real full-screen
+  PNG trips it deterministically, and asserts the picture is gone AND every measurement survived, not just
+  that the call answered. It is wired into the always-on `npm run check` process arm.
+- **The env is declared, not hidden** — `WPM_MCP_MAX_IMAGE_BYTES` is added to `server.json`, which
+  `test/schema-test.mjs` requires in both directions (every switch the server reads must be advertised,
+  and every advertised one must be read).
+
+**Docs drift repaired.** `check-i18n` was red on `v0.17.2`: the two 0.17.2 CHANGELOG blocks were added to
+the English file alone and never propagated to the nine translations, so the ten files no longer kept the
+required equal heading count. They were re-inserted across all ten via `add-changelog.mjs` (the translated
+bodies are English by this repo's standing decision, so the block travels verbatim).
+
+No new actions, no refusal-code change, no behavioural change to any tool call other than an oversized
+screenshot now degrading to text+numbers instead of riding the whole picture into the request.
+
 ## 0.17.2 — 2026-12-04
 
 **Promotes the `0.17.2-rc.1` line unchanged.**

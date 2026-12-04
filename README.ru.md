@@ -5,7 +5,7 @@
 > Плагин DSH, позволяющий агенту управлять **своими** окнами Windows — по умолчанию тихо, по запросу видимо. Когда окно принимает сообщения Windows, фокус никогда не перехватывается. Когда доступен только UI Automation, фокус претерпевает одну ограниченную вспышку и автоматически возвращается. При явном запросе режима takeover курсор перемещается в точку действия и всегда восстанавливается, а HUD предлагает три способа прерывания. Во всех остальных случаях действие отклоняется с кодом и причиной.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.17.2** — this document describes the contract as of that version. What
+> **Current release: 0.18.0-rc.1** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -404,7 +404,7 @@ file it wrote; a caller on the other end of a pipe cannot open it, so `tools/cal
 base64 `image` content alongside the text. The text is never replaced by it — `screenRect`, `scale`,
 `identity`, `frame` and `captureBackend` stay in the first block, and across the DSH bridge, where a
 host that cannot accept image input projects the picture into a text diagnostic, those numbers still
-arrive. `WPM_MCP_NO_IMAGE=1` opts out.
+arrive. `WPM_MCP_NO_IMAGE=1` opts out, and a capture larger than `WPM_MCP_MAX_IMAGE_BYTES` (default 8 MiB) is left out with a note in the text -- the numbers are the product and never ride on the picture, so an oversized shot costs tokens, never truth.
 
 **Refusals survive the trip.** A refused call comes back with `isError` and the code as the first token
 of the text, unsoftened. Over the DSH bridge the refusal is re-raised as an error whose message is that

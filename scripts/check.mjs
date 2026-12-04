@@ -230,7 +230,7 @@ pass = run('host half + sidecar (process)', () => {
   // mcp-bridge included, and it is the arm that can NAMED-SKIP: it drives the MCP client SDK and the
   // tool-definition code the DSH host itself ships, so on a machine without a DSH install it says so
   // and exits 0 rather than pretending the bridge was verified.
-  for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/signal-test.mjs', 'test/mcp-stdio.mjs', 'test/mcp-bridge.mjs']) {
+  for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/signal-test.mjs', 'test/mcp-stdio.mjs', 'test/mcp-image-cap.mjs', 'test/mcp-bridge.mjs']) {
     const r = spawnSync(process.execPath, [file], { encoding: 'utf8' });
     if (r.status !== 0) good = false;
     const tail = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-1)[0] || '';
