@@ -603,6 +603,63 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   ok('an ordinary decision line still carries no event field', !('event' in plain), JSON.stringify(Object.keys(plain)));
 }
 
+// ---- 0.19.0 native screenshot -> host attachment store ---------------------------------------
+// The claim under test is narrow and checkable without a cooperating DSH host: a successful screenshot
+// is handed to ctx.get('attachments').saveImage and, only when the host provides it AND accepts the
+// bytes, gains an imageRef that render turns into an image block. Every absent/rejecting/old case must
+// leave the result exactly the text-and-numbers it already was -- a degrade, never a throw, never a
+// lost number. These are stubs on purpose (the profile here has no attachment store to talk to).
+{
+  const { attachScreenshotImage } = mod._internals;
+  const { writeFileSync, unlinkSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: pjoin } = await import('node:path');
+  const png = pjoin(tmpdir(), `wpm-attach-test-${Date.now()}.png`);
+  // A handful of bytes is enough: the stub store does not decode, and the real host's saveImage does
+  // the limit check -- what this test owns is the WIRING, not the validation.
+  writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]));
+  const shotRes = () => ({ action: 'screenshot', ok: true, text: 'screenshot ok: 8x8 px', file: png, screenRect: { left: 0, top: 0, right: 8, bottom: 8 }, scale: 1 });
+
+  // A) host provides a working store -> imageRef set, and saveImage saw a Uint8Array + image/png.
+  let saw = null;
+  const goodCtx = { get: (n) => n === 'attachments' ? {
+    saveImage: async ({ data, mediaType }) => { saw = { ctor: data.constructor.name, bytes: data.byteLength, mediaType }; return { attachmentId: 'att-9', mediaType: 'image/png', bytes: data.byteLength, width: 8, height: 8 }; },
+  } : undefined };
+  const a = await attachScreenshotImage(goodCtx, shotRes());
+  ok('0.19.0: a screenshot attaches an imageRef when the host store accepts the bytes', a.imageRef?.attachmentId === 'att-9', JSON.stringify(a.imageRef ?? null));
+  ok('  ... passing the encoded bytes as a Uint8Array with the declared png media type',
+    saw?.ctor === 'Uint8Array' && saw?.bytes === 12 && saw?.mediaType === 'image/png', JSON.stringify(saw));
+
+  // B) host without the service (ctx.get returns undefined) -> unchanged, no throw.
+  const b = await attachScreenshotImage({ get: () => undefined }, shotRes());
+  ok('a host without an attachments store keeps the result text-only (no imageRef, no throw)', b.imageRef === undefined && b.text.includes('screenshot ok'));
+
+  // C) non-DSH ctx with no get (the MCP fake ctx, and this file's makeCtx) -> unchanged.
+  const c = await attachScreenshotImage({}, shotRes());
+  ok('a ctx without service lookup leaves the result untouched (MCP/older forms unaffected)', c.imageRef === undefined);
+
+  // D) store rejects (over the deployment's own imageLimits, undecodable, storage down) -> degrade.
+  const d = await attachScreenshotImage({ get: () => ({ saveImage: async () => { throw new Error('UNSUPPORTED_IMAGE_TYPE'); } }) }, shotRes());
+  ok('a rejected byte degrades to text-only rather than failing the whole call', d.imageRef === undefined && d.ok === true);
+
+  // E) a non-screenshot success never reaches the store even when one exists.
+  let storeHit = false;
+  const e = await attachScreenshotImage({ get: (n) => n === 'attachments' ? { saveImage: async () => { storeHit = true; return { attachmentId: 'x' }; } } : undefined },
+    { action: 'status', ok: true, text: 'status ok' });
+  ok('a non-screenshot result never consults the attachment store', !storeHit && e.imageRef === undefined);
+
+  // F) render is pure and reflects the two states.
+  const render = tool.output?.render ?? tool.render;
+  const withImg = render({}, { text: 'shot', imageRef: { attachmentId: 'att-9' } });
+  ok('render projects a text block AND an image block when an imageRef is present',
+    withImg.length === 2 && withImg[1].type === 'image' && withImg[1].attachment?.attachmentId === 'att-9', JSON.stringify(withImg.map((b2) => b2.type)));
+  const noImg = render({}, { text: 'shot' });
+  ok('render is text-only when there is no imageRef (older hosts, non-screenshots)',
+    noImg.length === 1 && noImg[0].type === 'text', JSON.stringify(noImg));
+
+  unlinkSync(png);
+}
+
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();

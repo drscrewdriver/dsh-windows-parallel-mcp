@@ -18,6 +18,37 @@ one is a promise to anyone installing it.
 
 
 
+## 0.19.0-rc.1 — 2026-12-05 (prerelease)
+
+**The DSH form now hands the model the picture, not just its path.**
+
+Gap 1 had two delivery halves. The MCP stdio half has inlined a screenshot as base64 image content since
+0.8.0. The native (DSH plugin) half only ever returned text -- `output.render` produced a single text
+block, and the screenshot file path was meaningless to a model that cannot open it. This closes the
+native half:
+
+- **`attachScreenshotImage(ctx, res)` in `execute`** -- on a successful screenshot, the PNG bytes are handed
+  to the host's attachment store via `ctx.get('attachments').saveImage({ data: Uint8Array, mediaType })`, and
+  the durable `ImageAttachmentRef` it returns is stored on the result as `imageRef`.
+- **`output.render` projects the image block** -- Cordis documents `render` as the *model-facing* projection
+  ("Pure Native/model rendering"), so when `imageRef` is present the render returns
+  `[{type:'text',...}, {type:'image', attachment: ref}]` beside the numbers; when it is absent, exactly the
+  old `[{type:'text', text}]`. The save is done in the async `execute`, not the pure `render`.
+- **Probed, not required** -- the store is reached with `ctx.get('attachments')` and never a hard `inject`.
+  An `inject: ['attachments']` would be a *required* dependency and would make the plugin refuse to load on
+  every host that predates the attachment store, contradicting the `engines.dsh >= 0.1.7` range this plugin
+  ships. `ctx.get` returns the service or `undefined`; a rejected byte (over the deployment's own
+  `imageLimits`, which `saveImage` enforces for us), a read failure, a non-DSH ctx without `get`, or an
+  older host all leave the result as the text-and-numbers it already was. The picture is additive -- it can
+  cost an attachment, never the measurements that were the product.
+- **`imageRef` added to the public `WpmResult` contract** and pinned by eight new stub assertions in
+  `test/plugin-test.mjs` (store accepts → imageRef + a Uint8Array/image/png reached saveImage; store
+  absent / no `get` / saveImage throws / non-screenshot → unchanged text, no throw; render with and
+  without a ref). No live host was required to check the wiring.
+
+No new actions, no refusal-code change. On a host without an attachment store the native form behaves
+exactly as it did before this release.
+
 ## 0.18.0 — 2026-12-05
 
 **Promotes the `0.18.0-rc.2` line unchanged.**

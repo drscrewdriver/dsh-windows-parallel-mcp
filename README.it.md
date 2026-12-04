@@ -5,7 +5,7 @@
 > Un plugin DSH che consente a un agente di pilotare **le proprie** finestre Windows — silenzioso per impostazione predefinita, visibile su richiesta. Quando una finestra accetta un messaggio Windows, il focus non viene mai sottratto. Quando solo UI Automation può raggiungerla, il focus subisce un solo lampo limitato e viene ripristinato automaticamente. Quando richiedi esplicitamente la modalità takeover, il cursore si sposta sul punto di azione e viene sempre ripristinato, con un HUD che offre tre modi per interrompere. In tutti gli altri casi rifiuta con un codice e una ragione.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.18.0** — this document describes the contract as of that version. What
+> **Current release: 0.19.0-rc.1** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -404,7 +404,7 @@ file it wrote; a caller on the other end of a pipe cannot open it, so `tools/cal
 base64 `image` content alongside the text. The text is never replaced by it — `screenRect`, `scale`,
 `identity`, `frame` and `captureBackend` stay in the first block, and across the DSH bridge, where a
 host that cannot accept image input projects the picture into a text diagnostic, those numbers still
-arrive. `WPM_MCP_NO_IMAGE=1` opts out, and a capture larger than `WPM_MCP_MAX_IMAGE_BYTES` (default 8 MiB) is left out with a note in the text -- the numbers are the product and never ride on the picture, so an oversized shot costs tokens, never truth.
+arrive. `WPM_MCP_NO_IMAGE=1` opts out, and a capture larger than `WPM_MCP_MAX_IMAGE_BYTES` (default 8 MiB) is left out with a note in the text -- the numbers are the product and never ride on the picture, so an oversized shot costs tokens, never truth. In the DSH form the picture reaches the model the same way since 0.19.0: `execute` hands the PNG to the host's `attachments` store (probed with `ctx.get`, so a host without one simply keeps the plain text) and `output.render` projects it as an image block beside the numbers -- never a raw path.
 
 **Refusals survive the trip.** A refused call comes back with `isError` and the code as the first token
 of the text, unsoftened. Over the DSH bridge the refusal is re-raised as an error whose message is that

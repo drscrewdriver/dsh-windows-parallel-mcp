@@ -167,6 +167,10 @@ export interface WpmResult {
   captureBackend?: WpmCaptureBackend;
   captureNote?: string;
   dpiAware?: boolean;
+  // 0.19.0: set on a successful screenshot only when the host exposes an `attachments` store and its
+  // saveImage accepted the bytes. It is the durable ImageAttachmentRef the host's output.render turns
+  // into an image block; absent on older hosts, non-screenshots, and any reject/read failure.
+  imageRef?: { attachmentId: string; mediaType: string; bytes: number; width: number; height: number; name?: string };
   // ---- preview ----
   preview?: { x: number; y: number; name: string; controlType: string; automationId: string };
   // ---- 0.7.0 desktop results ----

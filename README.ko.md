@@ -5,7 +5,7 @@
 > 에이전트가 **자신의** Windows 창을 조작하도록 하는 DSH 플러그인입니다. 기본은 조용히, 요청 시에는 눈에 보이게 동작합니다. 창이 창 메시지를 받으면 포커스를 전혀 빼앗지 않고, UI Automation으로만 도달 가능하면 포커스가 한 번의 제한된 플래시로 이동한 뒤 자동 복구됩니다. 테이크오버를 명시적으로 요청하면 커서가 동작 지점으로 이동해 항상 복원되며 HUD가 세 가지 중단 수단을 제공합니다. 그 밖의 경우에는 코드와 이유를 붙여 거부합니다.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.18.0** — this document describes the contract as of that version. What
+> **Current release: 0.19.0-rc.1** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -404,7 +404,7 @@ file it wrote; a caller on the other end of a pipe cannot open it, so `tools/cal
 base64 `image` content alongside the text. The text is never replaced by it — `screenRect`, `scale`,
 `identity`, `frame` and `captureBackend` stay in the first block, and across the DSH bridge, where a
 host that cannot accept image input projects the picture into a text diagnostic, those numbers still
-arrive. `WPM_MCP_NO_IMAGE=1` opts out, and a capture larger than `WPM_MCP_MAX_IMAGE_BYTES` (default 8 MiB) is left out with a note in the text -- the numbers are the product and never ride on the picture, so an oversized shot costs tokens, never truth.
+arrive. `WPM_MCP_NO_IMAGE=1` opts out, and a capture larger than `WPM_MCP_MAX_IMAGE_BYTES` (default 8 MiB) is left out with a note in the text -- the numbers are the product and never ride on the picture, so an oversized shot costs tokens, never truth. In the DSH form the picture reaches the model the same way since 0.19.0: `execute` hands the PNG to the host's `attachments` store (probed with `ctx.get`, so a host without one simply keeps the plain text) and `output.render` projects it as an image block beside the numbers -- never a raw path.
 
 **Refusals survive the trip.** A refused call comes back with `isError` and the code as the first token
 of the text, unsoftened. Over the DSH bridge the refusal is re-raised as an error whose message is that
