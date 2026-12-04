@@ -21,6 +21,69 @@ one is a promise to anyone installing it.
 
 
 
+## 0.22.0-rc.0 — 2026-12-05 (prerelease)
+
+**A window running above us can now be written to, through a helper the owner starts and can see.**
+
+0.20.0 made an elevated target READABLE (UIPI blocks synthetic input, not UI Automation reads or BitBlt
+capture). Writing to one was still impossible from this process, and no setting could change that -- it is a
+kernel rule. The only way to write is to run the writer at the target's integrity level. That is what this
+adds: a helper process, started through ONE UAC consent, that sends the messages the worker is not permitted
+to send.
+
+- `elevationHelper` (settings, **off by default**, independent of `takeoverAllowed`). With it off, an elevated
+  target behaves exactly as in 0.20.0: reads served, writes refused with `elevated_target`. The new next step
+  in that refusal names the setting, because the correct response is a settings change and not a retry.
+- The decision table grows one channel and keeps its ordering. Elevation is now TWO facts -- the owner's
+  setting, and whether a High-IL process is answering the pipe *right now* -- and a route opens only when both
+  hold. The route is taken **after** the `policy` ceiling rather than at the elevation check, so a write the
+  owner excluded cannot be reached by a code path that happened to be discovered earlier. An
+  elevated+`takeover:true` request stays refused: the helper holds no SendInput, and quietly answering the
+  loudest request with the quietest primitive would be a lie about what ran.
+- The helper is a message-only delegate. It can press, type into, and focus a control that the WORKER named,
+  and it refuses a child handle that is not rooted in the window the caller inspected. It cannot start a
+  process, read a file, open a socket, or execute a string it was sent; the action vocabulary is three verbs
+  and anything else is `unknown_action`. Three locks on the pipe: an unguessable name from
+  `RandomNumberGenerator`, a DACL built from resolved SIDs (not an `Authenticated Users` SDDL, which on a
+  single-user desktop is not a gate), and per-connection caller proof -- same session, same user SID, plus an
+  HMAC over a canonical field-ordered payload.
+- It reports the truth about itself. The helper reads its OWN integrity level and says `il=medium` when it is
+  not elevated, rather than printing the banner its design implies; a privileged process that asserts its
+  privilege on faith is how a declined elevation looks like a working one.
+- Lifetime is bound to the worker pid and to an idle budget, and both kill conditions are polled on a 200ms
+  tick -- `WaitForConnection` alone cannot notice that its owner died. `lib/engine.js` regenerates the pipe
+  identity on every worker spawn, so a helper whose worker vanished is unreachable rather than merely
+  short-lived.
+- Elevation is asked for by the HOST, not the worker. The consent dialog is answered by a human on unbounded
+  time, and a worker parked on it would be killed by its own `requestTimeoutMs` -- taking the helper's parent
+  with it and leaving the owner holding a prompt that accomplished nothing. `elevate.ps1` runs as a child
+  with a 45s budget; on success the same request is re-issued once, unchanged, and re-decided by the engine's
+  own table.
+- Writes keep the existing evidence discipline. The proof window, the focus table and the restore all stay on
+  this side -- a High-IL process pressing a button is still our disturbance. `effect` is
+  `readback-verified` only when the helper read the control's own `WM_GETTEXTLENGTH` change, and a custom
+  control that keeps its text outside its window buffer gets `reported-by-send`, not a guess.
+- Every forwarded command is appended to `%LOCALAPPDATA%\wpm\elevation-audit.log` (time, action, hwnd,
+  outcome, lengths). Never the typed text -- the same rule the clipboard path follows.
+- `status` answers `elevationHelperOnline` separately from the setting: "the switch is on" and "a High-IL
+  process is running" are different facts, and the distance between them IS the on-demand design.
+- The plan said a compiled C# exe. It is a PowerShell script, for two measured reasons: this machine has the
+  .NET runtime and **no SDK** (an exe nobody can rebuild is a blob, not code), and the worker is
+  PowerShell 5.1 -- so the helper's P/Invoke block is the same Framework shape as win.ps1's, with no runtime
+  dependency to add and no 60 MB self-contained payload against the package gate's 5 MB limit. An elevated
+  `powershell.exe` is a High-IL process; integrity comes from the token, not the extension.
+- Not wired on purpose: `window` write ops (they do not consult the door table at all -- tracked for the next
+  node), and the MCP stdio half (it has no consent flow; an MCP caller keeps the 0.20.0 behaviour). Both are
+  stated in the code, not left as omissions.
+
+Tested by `npm run test:elevation` (new): a real helper is started at Medium IL so the whole protocol --
+name, HMAC, caller proof, target binding, audit, self-destruct -- runs without a UAC prompt, and the write
+case is graded against the target app's own in-process state file, not against our read of it. 27 cases.
+`decide-test` 28/0 (six new arms, including the two that must keep refusing), `plugin-test` 133/0,
+`worker-smoke` 43/0, plus a new static gate `check-elevation.mjs` that pins the canonical field order on both
+sides of the signature, compares the helper's duplicated message constants against win.ps1, and asserts the
+helper declares no cursor primitive at all.
+
 ## 0.21.0 — 2026-12-05
 
 **Promotes the `0.21.0-rc.1` line unchanged.**

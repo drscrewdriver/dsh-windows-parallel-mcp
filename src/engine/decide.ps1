@@ -40,7 +40,7 @@ Set-StrictMode -Version 2.0
 $script:WpmRefusals = @{
   no_hwnd              = 'no target hwnd supplied; refuse rather than guess from screen coordinates'
   paused               = 'owner paused input; server-side refusal, not a prompt-level hint'
-  elevated_target      = 'target runs at a higher integrity level; a non-elevated process cannot send it synthetic input (UIPI blocks writes), so click/type/focus/window-write are refused. Read-only actions (windows, status, snapshot, screenshot, preview) are NOT blocked -- UI Automation reads and BitBlt capture work across integrity levels -- so they are served here rather than refused. Next step: to write to it, run the host elevated; to read it, call a read-only action'
+  elevated_target      = 'target runs at a higher integrity level; a non-elevated process cannot send it synthetic input (UIPI blocks writes), so click/type/focus/window-write are refused. Read-only actions (windows, status, snapshot, screenshot, preview) are NOT blocked -- UI Automation reads and BitBlt capture work across integrity levels -- so they are served here rather than refused. Next step: to write to it, turn on elevationHelper in settings (a High-IL helper process is started through one UAC consent and sends the messages on this process''s behalf) or run the host elevated; to read it, call a read-only action'
   unreachable          = 'no message door and no usable UIA pattern; this target cannot be driven without physical input'
   uia_tree_empty       = 'the accessibility tree holds no content element at all: no pattern can ever appear here, and re-querying has nothing to wait for'
   uia_probe_failed     = 'the accessibility probe itself threw before it could measure this target; whether a usable pattern exists was never learned'
@@ -108,7 +108,16 @@ function New-WpmFacts {
     [bool]$ForceUserActive = $false,      # the caller's explicit override, recorded in the audit
     [bool]$AppLaunchAllowed = $false,
     [string[]]$AppLaunchAllow = @(),
-    [string]$LaunchTarget = ''
+    [string]$LaunchTarget = '',
+    # ---- 0.22.0 the privileged helper. TWO facts, not one, because they answer different questions and
+    # conflating them is how a permission you never granted gets used:
+    #   elevatedHelperAllowed  the OWNER's setting (elevationHelper). Only the host knows this.
+    #   elevatedHelperOnline   a High-IL process is answering the pipe RIGHT NOW.
+    # A route exists only when both are true. `allowed` without `online` means "ask the owner for one UAC
+    # consent", which engine.ps1 attempts once; `online` without `allowed` means a helper is running that
+    # this call was never authorised to use, and it must not be touched.
+    [bool]$ElevatedHelperAllowed = $false,
+    [bool]$ElevatedHelperOnline = $false
   )
   return @{
     hwnd = $Hwnd; paused = $Paused; elevatedTarget = $ElevatedTarget; family = $Family
@@ -120,13 +129,14 @@ function New-WpmFacts {
     policy = $Policy; requiredTier = $RequiredTier
     lastInputAgeMs = $LastInputAgeMs; policyIdleMs = $PolicyIdleMs; forceUserActive = $ForceUserActive
     appLaunchAllowed = $AppLaunchAllowed; appLaunchAllow = $AppLaunchAllow; launchTarget = $LaunchTarget
+    elevatedHelperAllowed = $ElevatedHelperAllowed; elevatedHelperOnline = $ElevatedHelperOnline
   }
 }
 
 function Get-WpmChannelDecision {
   <#
     Returns @{ channel; tier; needsRestore; refusal; reason }
-      channel      'message' | 'uia' | 'input' | 'refuse'
+      channel      'message' | 'uia' | 'input' | 'elevated' | 'refuse'
       tier         'quiet' | 'bounded-flash' | 'takeover' | 'none'
       needsRestore true only for the tiers that may take the foreground (uia / takeover-through-uia)
   ORDER OF CHECKS IS THE DESIGN. Pause, elevation and the takeover preconditions are checked before any
@@ -161,9 +171,22 @@ function Get-WpmChannelDecision {
   # target is refused only for actions that write/inject; a read-only action (requiredTier 'readonly')
   # falls through to the normal capability table and is served. Refusing reads too (the pre-0.20.0
   # behaviour) threw away the one thing an elevated window can still give a caller: what is on screen.
+  #
+  # 0.22.0 adds the SECOND write door, and it is a fall-through rather than a new branch here. When the
+  # owner enabled elevationHelper AND a High-IL helper is answering the pipe, the write is not impossible
+  # -- it is only impossible FOR THIS PROCESS. Setting $elevatedRoute and falling through keeps every later
+  # check in its existing order (policy ceiling, then the takeover/injection preconditions), which is the
+  # safety design of this table: a route that bypassed the policy ceiling because it was discovered earlier
+  # would be a permission the owner never granted, and the whole reason the helper is acceptable is that it
+  # is not.
+  $elevatedRoute = $false
   if ($isWindowedAction -and $Facts.elevatedTarget -and $Facts.requiredTier -ne 'readonly') {
-    return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
-      refusal = 'elevated_target'; reason = $script:WpmRefusals.elevated_target }
+    if ($Facts.elevatedHelperAllowed -and $Facts.elevatedHelperOnline) {
+      $elevatedRoute = $true
+    } else {
+      return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
+        refusal = 'elevated_target'; reason = $script:WpmRefusals.elevated_target }
+    }
   }
 
   # ---- 0.7.0-A the policy ceiling, BEFORE any capability is consulted --------------------------
@@ -175,6 +198,27 @@ function Get-WpmChannelDecision {
     return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
       refusal = 'policy_denied'
       reason = $script:WpmRefusals.policy_denied + " [action needs $($Facts.requiredTier); policy '$($Facts.policy)' allows at most $($script:WpmPolicyCeiling[$Facts.policy])]" }
+  }
+
+  # ---- 0.22.0 the helper route, decided AFTER the ceiling so `policy` governs it ----------------
+  # Placed here rather than at the elevation check above: the policy answer ("may this rung be used at
+  # all") must be reached before any capability is consulted, which is the same ordering argument the
+  # policy block carries. Everything below that ordering is a permission leak with a nice name.
+  #
+  # THE HELPER IS MESSAGES ONLY, AND THAT IS NOT AN OMISSION. A takeover or an injection request against
+  # an elevated target is refused here rather than routed, because the helper deliberately holds no
+  # SendInput: the product's mouse-injection ban (README, scripts/check-no-cursor-control.mjs) was written
+  # for a Medium-IL process, and a High-IL process that moves the real cursor is strictly more invasive
+  # than the Medium one that was banned. Silently answering a takeover request with a message press would
+  # also be a lie about what ran -- the caller asked for the cursor to move.
+  if ($elevatedRoute) {
+    if ($Facts.takeoverRequested -or $Facts.keyInjectRequested) {
+      return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
+        refusal = 'takeover_unavailable'
+        reason = $script:WpmRefusals.takeover_unavailable + ' [the elevated helper sends window messages only -- it holds no SendInput, so a takeover or injection request against a higher-IL target has no path here; call without takeover:true/keyInput to use the message door]' }
+    }
+    return @{ channel = 'elevated'; tier = 'quiet'; needsRestore = $false; refusal = ''
+      reason = 'target is elevated; the write is sent by the High-IL helper through the same message door this table would use at equal integrity' }
   }
 
   # ---- R3 preconditions. These are refusals about the REQUEST, not about the target, and they come

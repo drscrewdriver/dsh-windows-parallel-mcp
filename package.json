@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.21.0",
+  "version": "0.22.0-rc.0",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -126,6 +126,8 @@
     "test:hud": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/hud-test.ps1",
     "test:takeover": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/takeover-test.ps1",
     "test:keyinject": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/keyinject-test.ps1",
+    "test:elevation": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/elevation-helper-test.ps1",
+    "test:elevation:live": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/elevation-helper-test.ps1 -Live",
     "smoke:installed": "node test/smoke-installed.mjs",
     "prepack": "node scripts/check-pack.mjs",
     "verify:install": "node scripts/verify-install.mjs",

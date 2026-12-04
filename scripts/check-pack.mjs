@@ -24,6 +24,14 @@ const REQUIRED = [
   'lib/host-tools.js',
   'lib/peers-schemastery.js',
   'lib/peers-tools.js',
+  // 0.22.0: the privileged helper's three files. Listed because a missing one is INVISIBLE at install --
+  // the tool registers, ordinary windows work, and the first elevated write is what discovers the helper or
+  // its launcher was never packaged. `files` already whitelists lib/ and src/engine/, so directory-level
+  // inclusion is not the guarantee; being on this list is, because it is checked per path.
+  'lib/elevation.js',
+  'src/engine/elevation.ps1',
+  'src/engine/elevation-helper.ps1',
+  'src/engine/elevate.ps1',
   'cordis.patch.yml',
   'dsh.plugin.json',
   'src/engine/worker.ps1',

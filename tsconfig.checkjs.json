@@ -14,6 +14,7 @@
     "lib/config.js",
     "lib/descriptions.js",
     "lib/engine.js",
+    "lib/elevation.js",
     "lib/host-tools.js",
     "lib/index.js",
     "lib/launch-log.js",

@@ -105,6 +105,49 @@ Assert-Case 'elevated target allows a read-only action (UIPI blocks writes, not 
   -Action 'snapshot' -RequiredTier 'readonly' -ElevatedTarget $true -FactsMeasured $true)) `
   @{ channel = 'message' }
 
+# ---- 0.22.0 the privileged helper route ----------------------------------------------------------
+# SIX cases, and the interesting ones are the two NEGATIVE arms. The route exists only when BOTH facts
+# hold, and each half alone must keep refusing:
+#   allowed, offline -> the pre-0.22 refusal (the owner enabled a capability that is not running; nothing
+#     may be assumed about a helper just because a setting says one is wanted)
+#   online, not allowed -> refusal too (a helper is running, but THIS call was never authorised to use it)
+# If either arm ever flips to 'elevated', the setting has stopped meaning anything.
+Assert-Case 'elevated write with an online, authorised helper routes' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8e' -Family 'winforms' -MessageDoor $true -HasPattern $true -PatternKind 'invoke' `
+  -Action 'click' -RequiredTier 'quiet' -ElevatedTarget $true -FactsMeasured $true `
+  -ElevatedHelperAllowed $true -ElevatedHelperOnline $true)) `
+  @{ channel = 'elevated'; tier = 'quiet'; needsRestore = 'False'; refusal = '' }
+Assert-Case 'an authorised but offline helper keeps the plain refusal' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8o' -Family 'winforms' -MessageDoor $true -Action 'click' -RequiredTier 'quiet' `
+  -ElevatedTarget $true -FactsMeasured $true -ElevatedHelperAllowed $true -ElevatedHelperOnline $false)) `
+  @{ channel = 'refuse'; refusal = 'elevated_target' }
+Assert-Case 'an online helper the owner never authorised is not used' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8u' -Family 'winforms' -MessageDoor $true -Action 'type' -RequiredTier 'quiet' `
+  -ElevatedTarget $true -FactsMeasured $true -ElevatedHelperAllowed $false -ElevatedHelperOnline $true)) `
+  @{ channel = 'refuse'; refusal = 'elevated_target' }
+# THE CEILING GOVERNS THE ROUTE. The elevated branch sits above the policy check and deliberately FALLS
+# THROUGH rather than returning, so `policy:'readonly'` must refuse a helper-routed write the same way it
+# refuses an ordinary one. A route that answered 'elevated' here would be a write the owner excluded,
+# reached by a code path that was discovered earlier than the permission.
+Assert-Case 'the policy ceiling refuses a helper-routed write too' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8p' -Family 'winforms' -MessageDoor $true -Action 'click' -RequiredTier 'quiet' `
+  -Policy 'readonly' -ElevatedTarget $true -FactsMeasured $true `
+  -ElevatedHelperAllowed $true -ElevatedHelperOnline $true)) `
+  @{ channel = 'refuse'; refusal = 'policy_denied' }
+# THE HELPER IS MESSAGES ONLY. A takeover or injection request against an elevated target has no path: the
+# helper holds no SendInput, so answering with a quiet message press would silently substitute a different
+# action for the one that was asked for. Refusing with the takeover code names the real reason.
+Assert-Case 'a takeover request is not quietly downgraded into a helper press' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8t' -Family 'winforms' -MessageDoor $true -Action 'click' -RequiredTier 'quiet' `
+  -Policy 'full' -TakeoverRequested $true -HudReady $true -ElevatedTarget $true -FactsMeasured $true `
+  -ElevatedHelperAllowed $true -ElevatedHelperOnline $true)) `
+  @{ channel = 'refuse'; refusal = 'takeover_unavailable' }
+# A read stays a read: the helper must not become a precondition for something UIPI never blocked.
+Assert-Case 'a read-only action never consults the helper' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0x8n' -Family 'winforms' -MessageDoor $true -Action 'screenshot' -RequiredTier 'readonly' `
+  -ElevatedTarget $true -FactsMeasured $true -ElevatedHelperAllowed $true -ElevatedHelperOnline $false)) `
+  @{ channel = 'message' }
+
 Assert-Case 'empty facts refuse rather than throw' (Get-WpmChannelDecision $null) @{ channel = 'refuse'; refusal = 'needs_facts' }
 
 # A pattern that exists but reports kind 'none' is not usable: claiming the flash tier off an

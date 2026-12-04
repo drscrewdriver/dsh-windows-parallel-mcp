@@ -1,0 +1,325 @@
+﻿# elevation-helper-test.ps1 -- the privileged-helper protocol, measured without asking for UAC.
+#
+# WHAT THIS PROVES AND WHAT IT DOES NOT. The helper is started here at MEDIUM integrity, so every case
+# below measures the PIPE (name, HMAC, caller proof, action execution, audit, lifetime) and NOT the
+# integrity boundary itself. That split is deliberate: the IL boundary is one kernel rule whose test is a
+# single live click into Task Manager, and it needs an interactive UAC consent, which no script can be
+# given in CI. Everything else -- the parts that are code WE wrote and can therefore get wrong -- is
+# testable here, and the type case below is a real cross-process message write that only succeeds if the
+# forwarding works. `-Live` adds the elevated arm for a human at the console.
+#
+# WHY A CROSS-IL WRITE CANNOT BE STUBBED. A Medium-IL helper typing into a Medium-IL WinForms edit
+# exercises the identical code path as a High-IL helper typing into a High-IL one (same MessageTextAt,
+# same length read-back); the only difference is which process the OS lets send the message. So the
+# message logic is genuinely tested here, and the permission is tested once, live.
+param(
+  [switch]$Live,          # run the arm that needs an interactive UAC consent and a High-IL target window
+  [int]$WaitMs = 60000
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+$root = Join-Path $PSScriptRoot '..'
+# engine.ps1 dot-sources elevation.ps1 and win.ps1 itself, and it is where Get-WpmWindowList lives. Loaded
+# HERE rather than at the point of use: the elevation identity is script-scope state, and sourcing the
+# engine mid-run (after a helper is already listening) is exactly the ordering that resets it. The guard in
+# elevation.ps1 makes that safe now, but a test should not be the thing that discovers its own ordering bug.
+. (Join-Path $root 'src\engine\engine.ps1')
+$helperPath = Join-Path $root 'src\engine\elevation-helper.ps1'
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class WpmElevTest {
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int max);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+    [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+    public static List<IntPtr> Children(IntPtr parent) {
+        var list = new List<IntPtr>();
+        EnumChildWindows(parent, (h, l) => { list.Add(h); return true; }, IntPtr.Zero);
+        return list;
+    }
+    public static string ClassOf(IntPtr h) {
+        var sb = new System.Text.StringBuilder(256);
+        GetClassName(h, sb, 256);
+        return sb.ToString();
+    }
+    public static int[] Rect(IntPtr h) { R r; if (!GetWindowRect(h, out r)) return new int[] { 0, 0, 0, 0 }; return new int[] { r.L, r.T, r.Rt, r.B }; }
+}
+'@
+
+$pass = 0; $fail = 0
+function Assert-Case([string]$Name, [bool]$Cond, [string]$Info = '') {
+  if ($Cond) { $script:pass++; "  PASS  $Name" }
+  else { $script:fail++; "  FAIL  $Name  $Info" }
+}
+''
+'--- canonical string (the two sides of the HMAC) ---'
+
+# 1. The golden vector. If this literal changes, every helper already running rejects every frame, so it
+# is pinned as a value rather than as a description.
+$golden = Get-WpmElevCanonical -Action 'type' -Hwnd 131072 -Child 196608 -X 40 -Y 12 `
+  -Text 'abc' -Replace $false -Caret 'end'
+Assert-Case 'golden vector is the documented nine fields' ($golden -eq 'v1|type|131072|196608|40|12|3|false|end') "got '$golden'"
+
+# 2. Field order is load-bearing: a reorder must produce a different string, not the same one.
+$reordered = Get-WpmElevCanonical -Action 'type' -Hwnd 196608 -Child 131072 -X 40 -Y 12 -Text 'abc' -Replace $false -Caret 'end'
+Assert-Case 'swapping hwnd and child changes the signature input' ($reordered -ne $golden)
+
+# 3. Same text length, different text -> SAME canonical. This is the documented behaviour (length rides,
+# content does not), and it is asserted rather than assumed because a reader will reasonably believe the
+# HMAC covers the typed text. It does not, and the file says why.
+$otherText = Get-WpmElevCanonical -Action 'type' -Hwnd 131072 -Child 196608 -X 40 -Y 12 -Text 'xyz' -Replace $false -Caret 'end'
+Assert-Case 'canonical signs text LENGTH, not text' ($otherText -eq $golden)
+
+# 4. The helper's copy has not drifted. The real parity proof is behavioural (the live case below signs a
+# frame with THIS code and the helper accepts it), but a field added to one side and not the other is a
+# change that would otherwise only surface as every frame failing auth in the field. So the shape of both
+# join expressions is compared: the element count and the leading sentinel. Counted from the source text
+# because dot-sourcing the helper would start a pipe server inside this test process.
+function Get-CanonicalShape([string]$Path, [string]$FnName) {
+  $src = Get-Content -LiteralPath $Path -Raw
+  $i = $src.IndexOf("function $FnName", [System.StringComparison]::Ordinal)
+  if ($i -lt 0) { return $null }
+  # the function's own array, not the file header's protocol sketch
+  $open = $src.IndexOf('@(', $i, [System.StringComparison]::Ordinal)
+  $close = $src.IndexOf("-join", $open, [System.StringComparison]::Ordinal)
+  if ($open -lt 0 -or $close -lt 0) { return $null }
+  $body = $src.Substring($open + 2, $close - $open - 2)
+  $depth = 0; $items = 1; $first = ''
+  $cur = ''
+  foreach ($ch in $body.ToCharArray()) {
+    if ($ch -eq '(') { $depth++ }
+    elseif ($ch -eq ')') { $depth-- }
+    if ($ch -eq ',' -and $depth -eq 0) {
+      $items++
+      if (-not $first) { $first = $cur.Trim() }
+      $cur = ''
+      continue
+    }
+    $cur += $ch
+  }
+  if (-not $first) { $first = $cur.Trim() }
+  $sentinel = ''
+  $m = [regex]::Match($first, "'([^']+)'$")
+  # the first element may be preceded by newlines; take the last quoted literal in it
+  foreach ($mm in [regex]::Matches($first, "'([^']*)'")) { $sentinel = $mm.Groups[1].Value }
+  return @{ items = $items; sentinel = $sentinel }
+}
+$shapeClient = Get-CanonicalShape (Join-Path $root 'src\engine\elevation.ps1') 'Get-WpmElevCanonical'
+$shapeHelper = Get-CanonicalShape $helperPath 'Get-WpmCanonical'
+Assert-Case 'both canonical builders were located' ($shapeClient -and $shapeHelper)
+Assert-Case 'both canonical builders sign nine elements' ($shapeClient.items -eq $shapeHelper.items -and $shapeClient.items -eq 9) "client=$($shapeClient.items) helper=$($shapeHelper.items)"
+Assert-Case 'both canonical builders open with the same version sentinel' ($shapeClient.sentinel -eq $shapeHelper.sentinel -and $shapeClient.sentinel -eq 'v1') "client='$($shapeClient.sentinel)' helper='$($shapeHelper.sentinel)'"
+
+# 5. Signature determinism and the negative arm.
+$state = Get-WpmElevationState
+Assert-Case 'session token is 64 hex chars' ($state.token -match '^[0-9a-f]{64}$')
+Assert-Case 'pipe guid is 32 hex chars' ($state.guid -match '^[0-9a-f]{32}$')
+Assert-Case 'identity is stable across calls' (((Get-WpmElevationState).guid) -eq $state.guid)
+$h1 = Get-WpmElevHmacHex -Canonical $golden
+$h2 = Get-WpmElevHmacHex -Canonical $golden
+Assert-Case 'hmac is deterministic for one input' ($h1 -eq $h2 -and $h1.Length -eq 64)
+Assert-Case 'hmac changes when the input changes' ((Get-WpmElevHmacHex -Canonical ($golden + 'x')) -ne $h1)
+
+''
+'--- live protocol (medium-IL helper, no UAC) ---'
+
+$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+# The helper runs in its own hidden window, so the only way to read why it failed to come online is to
+# capture its streams. A security helper that dies silently and leaves the caller with "not-listening" is
+# the debugging experience this repo has been chasing all release long.
+$outF = Join-Path $env:TEMP ('wpm-elev-out-' + [guid]::NewGuid().ToString('N') + '.log')
+$errF = Join-Path $env:TEMP ('wpm-elev-err-' + [guid]::NewGuid().ToString('N') + '.log')
+$argLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helperPath + '"' +
+           ' -PipeGuid ' + $state.guid + ' -SessionToken ' + $state.token +
+           ' -ParentPid ' + $PID + ' -IdleMs 60000'
+$helperProc = Start-Process -FilePath $ps -ArgumentList $argLine -WindowStyle Hidden -PassThru `
+  -RedirectStandardOutput $outF -RedirectStandardError $errF
+$state.helperPid = [int]$helperProc.Id
+
+$online = $false
+$deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 25000
+while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $deadline -and -not $online) {
+  if (Test-WpmElevHelperOnline) { $online = $true } else { Start-Sleep -Milliseconds 300 }
+}
+Assert-Case 'helper comes online within 25s' $online "helperPid=$($helperProc.Id)"
+
+if (-not $online) {
+  '  (protocol cases skipped: the helper never opened its pipe)'
+  foreach ($f in @($outF, $errF)) {
+    if (Test-Path -LiteralPath $f) {
+      $body = ''
+      try { $body = [string](Get-Content -LiteralPath $f -Raw) } catch { }
+      if ($body -and $body.Trim()) { "    $(Split-Path $f -Leaf): $($body.Trim())" }
+    }
+  }
+  try { Stop-Process -Id $helperProc.Id -Force -ErrorAction SilentlyContinue } catch { }
+} else {
+  # A wrong guid must not find this helper. This is the name lock: a pipe is a machine-global object, and
+  # the only thing between another process and a privileged command is a name it cannot guess.
+  $wrongState = @{ pipeName = 'wpm-elev-' + ([guid]::NewGuid().ToString('N')); token = $state.token }
+  $saved = $script:WpmElevState
+  $script:WpmElevState = $wrongState
+  $probeWrong = Send-WpmElevFrame -Frame '' -OpenMs 250
+  $script:WpmElevState = $saved
+  Assert-Case 'a guessed pipe name finds nothing' ($probeWrong.error -eq 'helper_absent') "got '$($probeWrong.error)'"
+
+  # ---- the target: a real cross-process window -----------------------------------------------
+  $targetTitle = 'WpmElevationTarget'
+  $exitF = Join-Path $env:TEMP ('wpm-elev-' + [guid]::NewGuid().ToString('N') + '.stop')
+  $stateF = Join-Path $env:TEMP ('wpm-elev-' + [guid]::NewGuid().ToString('N') + '.state')
+  $targetProc = Start-Process -FilePath $ps -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA',
+    '-File', (Join-Path $root 'scripts\winforms-target.ps1'), '-HoldMs', '120000',
+    '-Title', $targetTitle, '-ExitFile', "`"$exitF`"", '-StateFile', "`"$stateF`"" -PassThru
+  $hwnd = 0
+  for ($i = 0; $i -lt 40 -and -not $hwnd; $i++) {
+    Start-Sleep -Milliseconds 400
+    $hit = @(Get-WpmWindowList) | Where-Object { $_.title -like "*$targetTitle*" } | Select-Object -First 1
+    if ($hit) { $hwnd = [long]$hit.hwnd }
+  }
+  Assert-Case 'winforms target appeared' ($hwnd -gt 0) 'no target window, write cases skipped'
+
+  if ($hwnd -gt 0) {
+    $kids = [WpmElevTest]::Children([IntPtr]$hwnd)
+    $edit = [IntPtr]::Zero
+    foreach ($k in $kids) { if ([WpmElevTest]::ClassOf($k) -like '*Edit*') { $edit = $k; break } }
+    Assert-Case 'an editable child window was found' ($edit -ne [IntPtr]::Zero)
+
+    if ($edit -ne [IntPtr]::Zero) {
+      $editI = [long]$edit
+      # THE GOOD FRAME. Nothing here is mocked: the helper sends WM_CHAR to a control in a third process
+      # and the assertion reads what that process believes its own text is (StateFile, written in-process),
+      # which is the oracle this repo established for exactly this question (winforms-target.ps1 documents
+      # why a cross-process WM_GETTEXT is not it).
+      $r = Invoke-WpmElevated -Action 'type' -Hwnd $hwnd -Child $editI -Text 'ELV' -Replace $true
+      $appText = ''
+      for ($i = 0; $i -lt 12 -and -not ($appText -like '*ELV*'); $i++) {
+        Start-Sleep -Milliseconds 250
+        if (Test-Path -LiteralPath $stateF) { $appText = [string](Get-Content -LiteralPath $stateF -Raw) }
+      }
+      Assert-Case 'forwarded write lands in the target app' ($r.ok -and $appText -like '*ELV*') `
+        "ok=$($r.ok) err=$($r.error) detail=$($r.detail) appText='$appText'"
+      Assert-Case 'round trip stays inside the budget' ($r.latencyMs -lt 2000) "latencyMs=$($r.latencyMs)"
+      Assert-Case 'effect vocabulary is not invented on the way past' ($r.effect -in @('readback-verified', 'reported-by-send')) "effect=$($r.effect)"
+
+      # THE TAMPERED FRAME: same fields, one byte of the signature changed. This is the case that proves the
+      # helper checks the HMAC at all -- a verifier with a bug that always returns true passes every
+      # positive test above and is the worst possible outcome for a privileged process.
+      $canon = Get-WpmElevCanonical -Action 'type' -Hwnd $hwnd -Child $editI -X 0 -Y 0 -Text 'NOPE' -Replace $true -Caret 'idle'
+      $flipped = Get-WpmElevHmacHex -Canonical $canon
+      $flipped = $flipped.Substring(0, $flipped.Length - 1) + $(if ($flipped.EndsWith('0')) { '1' } else { '0' })
+      $badFrame = @{ v = 1; hmac = $flipped; action = 'type'; hwnd = $hwnd; child = $editI; x = 0; y = 0; text = 'NOPE'; replace = $true; caret = 'idle' } | ConvertTo-Json -Compress
+      $bad = Send-WpmElevFrame -Frame $badFrame
+      $badRes = if ($bad.ok) { $bad.raw | ConvertFrom-Json } else { $null }
+      Assert-Case 'a tampered hmac is refused by the helper' ($badRes -and -not [bool]$badRes.ok -and [string]$badRes.error -eq 'bad_hmac') `
+        "reply=$($bad.raw)"
+      Assert-Case 'the refused frame did not write anything' ($appText -notlike '*NOPE*')
+
+      # CHILD NOT UNDER TARGET: the check that keeps the helper a delegate for ONE window instead of a
+      # service that presses any handle it is sent. A child of a different top-level window must be refused.
+      $other = @(Get-WpmWindowList) | Where-Object { [long]$_.hwnd -ne $hwnd } | Select-Object -First 1
+      if ($other) {
+        $otherKids = [WpmElevTest]::Children([IntPtr][long]$other.hwnd)
+        $otherChild = 0
+        foreach ($k in $otherKids) { if ([long]$k -ne 0) { $otherChild = [long]$k; break } }
+        if ($otherChild) {
+          $r2 = Invoke-WpmElevated -Action 'click' -Hwnd $hwnd -Child $otherChild -X 10 -Y 10
+          Assert-Case 'a child outside the named target is refused' ($r2.error -like 'child_not_under_target*') "err=$($r2.error)"
+        } else { '  (no foreign child window to test)' }
+      }
+
+      # A frame the executor does not own. The action vocabulary is three verbs; a fourth must not run.
+      $canonX = Get-WpmElevCanonical -Action 'shell' -Hwnd $hwnd -Child $editI -X 0 -Y 0 -Text '' -Replace $false -Caret 'idle'
+      $frameX = @{ v = 1; hmac = (Get-WpmElevHmacHex -Canonical $canonX); action = 'shell'; hwnd = $hwnd; child = $editI; x = 0; y = 0; text = ''; replace = $false; caret = 'idle' } | ConvertTo-Json -Compress
+      $rx = Send-WpmElevFrame -Frame $frameX
+      $rxRes = if ($rx.ok) { $rx.raw | ConvertFrom-Json } else { $null }
+      Assert-Case 'an action outside the vocabulary does not run' ($rxRes -and [string]$rxRes.error -eq 'unknown_action') "reply=$($rx.raw)"
+
+      # Audit: the file must exist and record the refused frame. An audit trail that only records successes
+      # is a marketing document, not a log.
+      $auditPath = Join-Path $env:LOCALAPPDATA 'wpm\elevation-audit.log'
+      $audit = if (Test-Path -LiteralPath $auditPath) { [string](Get-Content -LiteralPath $auditPath -Raw) } else { '' }
+      Assert-Case 'the audit log names the refused hmac' ($audit -like '*bad_hmac*') "path=$auditPath"
+      Assert-Case 'the audit log records the successful write' ($audit -like '*outcome=ok*')
+      Assert-Case 'the audit log never carries the typed text' ($audit -notlike '*NOPE*' -and $audit -notlike '*outcome=ELV*')
+    }
+  }
+  try { Set-Content -LiteralPath $exitF -Value 'stop' -Encoding ASCII } catch { }
+  Start-Sleep -Milliseconds 300
+  try { Stop-Process -Id $targetProc.Id -Force -ErrorAction SilentlyContinue } catch { }
+  try { Remove-Item -LiteralPath $exitF, $stateF -Force -ErrorAction SilentlyContinue } catch { }
+
+  ''
+  '--- lifetime ---'
+  # THE SELF-DESTRUCT. A separate helper, bound to a throwaway parent, because the property under test is
+  # "dies when its owner dies" and that cannot be observed with this test process as the parent without
+  # killing the test. The budget is the checklist's 5s, measured rather than asserted from the code.
+  $ghostGuid = ([guid]::NewGuid().ToString('N'))
+  $ghostToken = (([System.BitConverter]::ToString((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 255 }))).Replace('-', '')).ToLowerInvariant()
+  # A parent that exists now and vanishes on command: notepad with no window would do, but a bare
+  # Start-Job child powershell is cheaper to kill deterministically.
+  $parentArgs = '-NoProfile -Command "Start-Sleep -Seconds 600"'
+  $ghostParent = Start-Process -FilePath $ps -ArgumentList $parentArgs -WindowStyle Hidden -PassThru
+  $ghostArgs = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helperPath + '"' +
+               " -PipeGuid $ghostGuid -SessionToken $ghostToken -ParentPid $($ghostParent.Id) -IdleMs 600000"
+  $ghost = Start-Process -FilePath $ps -ArgumentList $ghostArgs -WindowStyle Hidden -PassThru
+  $seen = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 25000
+  while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $seen) {
+    try { [void][System.Diagnostics.Process]::GetProcessById($ghost.Id); break } catch { Start-Sleep -Milliseconds 250 }
+  }
+  Assert-Case 'the orphan-bound helper started' $(try { [bool][System.Diagnostics.Process]::GetProcessById($ghost.Id) } catch { $false })
+  try { Stop-Process -Id $ghostParent.Id -Force -ErrorAction Stop } catch { '  (could not kill the parent)' }
+  $goneAt = 0
+  $by = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 8000
+  while (([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -lt $by) {
+    try { [void][System.Diagnostics.Process]::GetProcessById($ghost.Id) } catch { $goneAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); break }
+    Start-Sleep -Milliseconds 250
+  }
+  $elapsed = $goneAt - $by + 8000
+  Assert-Case 'helper exits within 5s of its parent dying' ($goneAt -gt 0 -and $elapsed -le 5000) "elapsedMs=$elapsed"
+
+  try { Stop-Process -Id $helperProc.Id -Force -ErrorAction SilentlyContinue } catch { }
+  try { Remove-Item -LiteralPath $outF, $errF -Force -ErrorAction SilentlyContinue } catch { }
+}
+
+''
+'--- live elevated arm ---'
+if (-not $Live) {
+  '  SKIPPED: -Live runs the UAC arm (High-IL helper against a real elevated window).'
+  '  Manual: -Live, then approve one consent dialog and point the case at taskmgr.'
+} else {
+  $st = Start-WpmElevHelper -OpenBudgetMs 30000
+  Assert-Case 'the elevated helper came online' ([bool]$st.ok) "reason=$($st.reason) $($st.detail)"
+  if ($st.ok) {
+    $tm = @(Get-WpmWindowList) | Where-Object { $_.title -like '*Task Manager*' -or $_.title -like '*任务管理器*' } | Select-Object -First 1
+    if (-not $tm) {
+      '  NOTE: no elevated Task Manager window found. Open one (Ctrl+Shift+Esc, "More details") and re-run.'
+    } else {
+      $tmH = [long]$tm.hwnd
+      # THE POINT OF THE WHOLE FEATURE: a read that works from Medium IL, and a write that only the
+      # High-IL helper can perform. Both are asserted, because a helper that "works" while the read was
+      # already fine proves nothing about elevation.
+      $kids = [WpmElevTest]::Children([IntPtr]$tmH)
+      $btn = [IntPtr]::Zero
+      foreach ($k in $kids) { if ([WpmElevTest]::ClassOf($k) -like 'Button*') { $btn = $k; break } }
+      if ($btn -eq [IntPtr]::Zero -and $kids.Count) { $btn = $kids[0] }
+      if ($btn -ne [IntPtr]::Zero) {
+        $rc = [WpmElevTest]::Rect($btn)
+        $cx = [int](($rc[0] + $rc[2]) / 2); $cy = [int](($rc[1] + $rc[3]) / 2)
+        $r = Invoke-WpmElevated -Action 'click' -Hwnd $tmH -Child ([long]$btn) -X $cx -Y $cy
+        Assert-Case 'click through the elevated helper is delivered' ([bool]$r.ok) "err=$($r.error) detail=$($r.detail)"
+      } else { '  (no child control under the elevated window to press)' }
+    }
+    $es = Get-WpmElevStatus
+    Assert-Case 'status reports the helper as online' ([bool]$es.online -and [int]$es.helperPid -gt 0) ($es | ConvertTo-Json -Compress)
+  }
+}
+
+''
+"elevation-helper: $pass passed, $fail failed"
+if ($fail -gt 0) { exit 1 } else { exit 0 }

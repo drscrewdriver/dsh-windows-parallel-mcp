@@ -215,6 +215,15 @@ pass = run('package tarball contents', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// The privileged helper lives in two PowerShell files that must agree on a byte-level signature, plus a
+// settings surface split across three JS files. A disagreement is silent in the worst way -- every frame
+// fails auth and the report says "attacker-shaped", or a setting exists that nothing can turn on.
+// Static, ~5ms, and self-tested (the gate proves it can see a drift before it is trusted to report none).
+pass = run('elevation helper invariants (static, self-tested)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-elevation.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The two process-level suites cost about a second each (one PowerShell start). They belong in the
 // gate because a broken protocol or a broken projection is exactly as fatal as a syntax error, and
 // because a test that only runs when someone remembers to run it is not a gate.
@@ -284,6 +293,16 @@ pass = run('uia click acts on the point (two buttons, app-side oracle)', () => {
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN|SKIP|INFO)/.test(l));
   const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
+  return { ok: r.status === 0, out: notable.length ? `${tail} | ${notable.join(' | ')}` : tail };
+}) && pass;
+
+pass = run('elevated helper protocol (desktop, no UAC)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('elevated helper protocol');
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', 'test/elevation-helper-test.ps1'], { encoding: 'utf8', timeout: 300000 });
+  const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  const notable = lines.filter((l) => /^(FAIL|SKIP|WARN)/.test(l));
+  const tail = lines.filter((l) => /passed, .* failed/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
   return { ok: r.status === 0, out: notable.length ? `${tail} | ${notable.join(' | ')}` : tail };
 }) && pass;
 

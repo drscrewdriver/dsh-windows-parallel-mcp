@@ -18,6 +18,12 @@ Set-StrictMode -Version 2.0
 $script:WpmEngineRoot = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'decide.ps1')
 . (Join-Path $PSScriptRoot 'win.ps1')
+# 0.22.0: the privileged-helper CLIENT. Dot-sourced with the engine rather than by worker.ps1 so that
+# every entry point which can act on a window (Invoke-WpmAction, and any test that dot-sources this file)
+# has the same forwarding primitives, and so a helper is never reachable from one caller and not another.
+# It defines functions and one script-scope state holder; it opens no pipe and starts no process until
+# something calls it, which is what makes loading it unconditional safe.
+. (Join-Path $PSScriptRoot 'elevation.ps1')
 
 # THE PAUSE FLAG LIVES IN [WpmCtl], a static holder -- not in a script variable. The global hotkey
 # (Ctrl+Alt+Q, overlay.ps1) flips it from the overlay thread while actions read it on the main
@@ -214,7 +220,13 @@ function Invoke-WpmAction {
     [string]$Policy = 'balanced',
     [string]$RequiredTier = 'quiet',
     [int]$PolicyIdleMs = 3000,
-    [switch]$ForceUserActive
+    [switch]$ForceUserActive,
+    # ---- 0.22.0 the elevated write route, authorised by the OWNER and never by this call ----------
+    # The host resolves the `elevationHelper` setting and forwards it as this field, exactly the way
+    # takeover and keyInput travel: a permission that lives in the settings layer is stripped there, so a
+    # request that arrives with helperAllowed:true was already authorised by the owner. The engine cannot
+    # read settings (decide.ps1 does no IO for the same reason) and must not be able to turn itself on.
+    [bool]$HelperAllowed = $false
   )
   $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $h = [IntPtr][int64]$Hwnd
@@ -509,6 +521,18 @@ function Invoke-WpmAction {
   $facts.keyInjectAllowed = [bool]$KeyInject     # the host gate already stripped the field when off
   $facts.hudReady = $false
   $facts.foregroundIsTarget = $false
+  # ---- 0.22.0 the helper, measured only when it could matter --------------------------------------
+  # The probe is a named-pipe connect, and a connect costs a syscall and an event-loop tick. Asking it for
+  # every action on an ordinary window would be a tax paid by 100% of calls to serve the fraction of
+  # targets that are elevated, so the condition is `elevated AND allowed` first and the measurement after.
+  # An OFFLINE helper is a normal state, not an error: the table then returns the unchanged
+  # `elevated_target` refusal, and the HOST is what starts the helper (one UAC consent, outside the
+  # worker's request budget) and retries. Nothing in this file may block on a human answering a dialog.
+  $facts.elevatedHelperAllowed = [bool]$HelperAllowed
+  $facts.elevatedHelperOnline = $false
+  if ($facts.elevatedTarget -and $facts.elevatedHelperAllowed -and -not $facts.paused) {
+    $facts.elevatedHelperOnline = Test-WpmElevHelperOnline
+  }
   # 0.7.0: the rung this call actually needs. An explicit takeover request outranks the action's declared
   # minimum because moving the real cursor IS the higher permission; that escalation has to be visible to
   # the policy and idle checks or `policy:'quiet'` would be bypassed by a single flag.
@@ -694,6 +718,72 @@ function Invoke-WpmAction {
     if ($abortedBeforeAct) {
       $result.refusal = 'takeover_aborted'
       $result.reason = if ($abortedByPause) { 'the owner paused the engine during the arming window; nothing was clicked or typed' } elseif ($abortedDuringSetup) { 'cancelled by the host before the arming window opened; nothing was clicked or typed' } else { 'interrupted during the arming window; nothing was clicked or typed' }
+    } elseif ($decision.channel -eq 'elevated') {
+      # ---- 0.22.0 the forwarded write ------------------------------------------------------------
+      # WHAT TRAVELS IS THE TARGET, NOT THE DECISION. The child handle is resolved HERE, by the worker
+      # (EnumChildWindows / WindowFromPoint / GetClassName all work across integrity levels -- UIPI filters
+      # the INPUT QUEUE, not the metadata), and the helper is only allowed to press what it is handed. The
+      # helper re-checks that the handle is rooted in the window this call named; the check on this side is
+      # that the handle came from a window this side actually inspected.
+      #
+      # WHAT DOES NOT TRAVEL: the proof window, the focus table, and the restore. Those stay here because
+      # the disturbance happens on this desktop either way -- a High-IL process pressing a button is still
+      # our action, and the owner's cursor/focus accounting must not depend on which token sent it.
+      $childH = 0
+      $noDoor = ''
+      if ($Action -eq 'type') {
+        foreach ($d in $probe.doorHandles) {
+          if ($d.kind -eq 'text') { $childH = [long]$d.hwnd; break }
+        }
+        if (-not $childH) { $noDoor = 'no editable child window for the message tier' }
+      } elseif ($Action -eq 'focus' -and ($X -lt 0 -or $Y -lt 0)) {
+        # A focus request names a CONTROL, not a point, and a point probe is not available. The text door
+        # is the honest fallback because it is the control the caller wants keyboard input to reach; a
+        # elementName/label resolved to a UIA element cannot be handed over (a UIA runtime id is not a
+        # window handle), so a labelled focus on an elevated window stays unreachable rather than becoming
+        # "focus whatever the first child is" -- an action on a control the caller did not name.
+        foreach ($d in $probe.doorHandles) {
+          if ($d.kind -eq 'text') { $childH = [long]$d.hwnd; break }
+        }
+        if (-not $childH) {
+          $noDoor = 'focus on an elevated target needs a message-door child to press; no editable child window exists (a UIA-only labelled control cannot be addressed through the helper)'
+        }
+      } else {
+        if ($X -lt 0 -or $Y -lt 0) { $noDoor = 'click needs screen coordinates' }
+        else {
+          $child = Resolve-WpmChildAtPoint $h $X $Y
+          if ($child -eq [IntPtr]::Zero) {
+            $noDoor = $(if ($script:WpmPointCovered) {
+              "the point is inside a child of the target but another window is on top (blocker class=$($script:WpmPointBlocker))"
+            } else { 'no child window of the target sits under that point' })
+          } else { $childH = [long]$child }
+        }
+      }
+      if ($noDoor) {
+        $result.refusal = 'unreachable'; $result.reason = $noDoor
+        $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+        return $result
+      }
+      $ev = Invoke-WpmElevated -Action $Action -Hwnd $h.ToInt64() -Child $childH -X $X -Y $Y `
+        -Text $Text -Replace ([bool]$Replace) -Caret $CaretPosition
+      $result.helperLatencyMs = [int]$ev.latencyMs
+      $result.detail = "elevated child=$childH $($ev.detail) readbackBy=helper"
+      if ($ev.error) { $result.detail += " helperError=$($ev.error)" }
+      if ($ev.ok) {
+        # The effect vocabulary is inherited, not invented. The helper read the CONTROL's own length on
+        # both sides of the write, which is a state read -- so `verified` from it buys readback-verified on
+        # exactly the same terms the in-process read does. A custom control that keeps its text outside its
+        # window buffer answers 0 either way, and the honest report is reported-by-send.
+        $result.effect = $(if ($ev.verified) { 'readback-verified' } else { 'reported-by-send' })
+      } else {
+        # NOT a new refusal code. The elevated target is still the thing that could not be written, and a
+        # caller that switches on `refusal` must see the same answer it saw before the helper existed --
+        # what changes is the detail, which now names the helper's reason instead of UIPI.
+        $result.refusal = 'elevated_target'
+        $result.reason = 'the elevated helper refused or could not serve this write [' + $(if ($ev.error) { $ev.error } else { 'no detail' }) + ']; the target window itself is unchanged'
+        $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+        return $result
+      }
     } elseif ($decision.channel -eq 'message') {
       if ($Action -eq 'type') {
         # The door kind is decided ONCE, in the probe (win.ps1), and consumed here by kind.

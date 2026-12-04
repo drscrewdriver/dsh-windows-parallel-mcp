@@ -141,7 +141,8 @@ while ($true) {
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -KeyInject:([bool](([string](Get-Arg $req 'keyInput' 'none')) -eq 'inject')) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
-          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500))
+          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         Write-Response $id @{ id = $id; ok = $true; result = $r }
       }
       'type' {
@@ -163,7 +164,8 @@ while ($true) {
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -KeyInject:([bool](([string](Get-Arg $req 'keyInput' 'none')) -eq 'inject')) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
-          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500))
+          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         Write-Response $id @{ id = $id; ok = $true; result = $r }
       }
       'focus' {
@@ -177,8 +179,20 @@ while ($true) {
           -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
           -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
           -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
-          -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000))
+          -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         Write-Response $id @{ id = $id; ok = $true; result = $r }
+      }
+      # ---- 0.22.0 the privileged helper, read-only surface ---------------------------------------
+      # STATUS ONLY. There is deliberately no `start` verb here: launching the helper blocks on a human
+      # answering a UAC dialog, and a worker request is bounded by the host's requestTimeoutMs -- a worker
+      # that sits waiting for consent gets killed by the timeout, its helper's parent vanishes with it, and
+      # the owner is left with a prompt nobody answered. So the NODE half owns the launch (it can await the
+      # child with its own budget and a real cancellation path) and the worker only reports what it can see:
+      # whether a helper is answering the pipe this worker generated the name for.
+      'elevation' {
+        $st = Get-WpmElevStatus
+        Write-Response $id @{ id = $id; ok = $true; result = $st }
       }
       'snapshot' {
         # Read path (0.5.0). The cap comes from the host settings (snapshotMaxElements), which sends it
