@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.25.0-rc.2",
+  "version": "0.25.0-rc.3",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -118,7 +118,7 @@
   },
   "scripts": {
     "check": "node scripts/check.mjs",
-    "test": "node scripts/check.mjs && node test/plugin-test.mjs && node test/worker-smoke.mjs",
+    "test": "node scripts/check.mjs && node test/plugin-test.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs",
     "test:decide": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/decide-test.ps1",
     "test:refusals": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/refusals-test.ps1",
     "test:mcp": "node test/mcp-stdio.mjs",
@@ -132,6 +132,8 @@
     "prepack": "node scripts/star-version.mjs && node scripts/check-pack.mjs",
     "verify:install": "node scripts/verify-install.mjs",
     "check:desc": "node scripts/check-description-budget.mjs",
-    "check:version": "node scripts/star-version.mjs --check"
+    "check:version": "node scripts/star-version.mjs --check",
+    "test:tdd": "node scripts/check.mjs && powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/decide-test.ps1 && node test/plugin-test.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs",
+    "test:refusals:pure": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/refusals-test.ps1 -NoDesktop"
   }
 }

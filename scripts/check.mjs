@@ -230,16 +230,17 @@ pass = run('elevation helper invariants (static, self-tested)', () => {
 pass = run('host half + sidecar (process)', () => {
   const out = [];
   let good = true;
-  // signal-test included: a shim that drops the call context (`exec`) silently disables host cancellation,
-  // and that failure is invisible to every other arm here. It creates its own target window and types
-  // through the message door, so it does not depend on what is on screen.
+  // signal-test is NOT here any more (0.25.0): it launches a real WinForms target window and drives a
+  // real takeover against it. 'It does not depend on what is on screen' was true and beside the point --
+  // it still PUTS a window on screen and takes the foreground, on a machine somebody is working on. It
+  // moved to the opt-in desktop block below, next to the other arms with the same cost.
   // mcp-stdio included: the second delivery form's transport discipline (one tool, keyed replies, a
   // notification that stays silent, a malformed line that does not kill the loop, a refusal code that
   // arrives verbatim) is only observable from outside the process.
   // mcp-bridge included, and it is the arm that can NAMED-SKIP: it drives the MCP client SDK and the
   // tool-definition code the DSH host itself ships, so on a machine without a DSH install it says so
   // and exits 0 rather than pretending the bridge was verified.
-  for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/signal-test.mjs', 'test/mcp-stdio.mjs', 'test/mcp-image-cap.mjs', 'test/mcp-bridge.mjs']) {
+  for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/mcp-stdio.mjs', 'test/mcp-bridge.mjs']) {
     const r = spawnSync(process.execPath, [file], { encoding: 'utf8' });
     if (r.status !== 0) good = false;
     const tail = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-1)[0] || '';
@@ -255,6 +256,30 @@ pass = run('host half + sidecar (process)', () => {
 // have shipped a "pause switch" that deadlocked -- the trace is in .tmp/ov-step.log.
 // Desktop-sensitive arms SKIP rather than FAIL when real input happened in the same window, so
 // this is safe to run while the owner is working. It costs ~12s, so it goes last.
+// signal-test: a shim that drops the call context (`exec`) silently disables host cancellation, and that
+// failure is invisible to every other arm here. Proving it needs a live target and a real HUD, so it is
+// opt-in like the rest of this block -- the assertion is worth having, the window on the owner's screen
+// is not worth paying for on every build.
+// mcp-image-cap: the inline-cap rule for screenshots. It proves the rule by TAKING a real full-screen
+// capture, which is read-only but still photographs whatever the owner has open -- not a TDD-level check,
+// so it is opt-in too. The same rule is asserted structurally by test/schema-test.mjs without a capture.
+pass = run('mcp image cap (real full-screen capture)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('mcp image cap');
+  const r = spawnSync(process.execPath, ['test/mcp-image-cap.mjs'], { encoding: 'utf8', timeout: 180000 });
+  const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
+  return { ok: r.status === 0, out: tail };
+}) && pass;
+
+pass = run('host cancellation reaches the takeover (desktop)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('host cancellation');
+  const r = spawnSync(process.execPath, ['test/signal-test.mjs'], { encoding: 'utf8', timeout: 180000 });
+  const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  const notable = lines.filter((l) => /^(FAIL|WARN)/.test(l));
+  const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
+  return { ok: r.status === 0, out: notable.length ? `${tail} | ${notable.join(' | ')}` : tail };
+}) && pass;
+
 pass = run('overlay promises (desktop, STA)', () => {
   if (!DESKTOP_ARMS) return desktopSkip('overlay promises');
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',

@@ -5,7 +5,7 @@
 > Un plugin DSH che consente a un agente di pilotare **le proprie** finestre Windows — silenzioso per impostazione predefinita, visibile su richiesta. Quando una finestra accetta un messaggio Windows, il focus non viene mai sottratto. Quando solo UI Automation può raggiungerla, il focus subisce un solo lampo limitato e viene ripristinato automaticamente. Quando richiedi esplicitamente la modalità takeover, il cursore si sposta sul punto di azione e viene sempre ripristinato, con un HUD che offre tre modi per interrompere. In tutti gli altri casi rifiuta con un codice e una ragione.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.25.0-rc.2** — this document describes the contract as of that version. What
+> **Current release: 0.25.0-rc.3** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -36,7 +36,7 @@ bundle with a broad tool surface; this one is a single action tool whose entire 
 
 ## What it does
 
-One tool, eleven actions:
+One tool, seventeen actions:
 
 | action | what it returns |
 |---|---|
@@ -51,6 +51,12 @@ One tool, eleven actions:
 | `launch` | start a whitelisted program; reports the pid, and the window only once it really exists |
 | `clipboard` | read or write the system clipboard — a read reports lengths and never the payload |
 | `window` | minimize / restore / move / resize / topmost ONE named window, verified by reading its state back |
+| `scroll` | wheel at a point: the window message first, the UIA Scroll pattern as the fallback |
+| `hover` | a pointer report at a point — moves no cursor and presses nothing |
+| `key` | a virtual key with modifiers, as press or as a separate down/up |
+| `drag` | press, move, release: the message door when the target has one, the real cursor otherwise |
+| `mouse` | raw mouse down/up — its own switch, its own file, L1 only |
+| `sequence` | a batch of the above, run in order, stopping at the first refusal |
 
 The engine picks the cheapest available door per call:
 
@@ -322,26 +328,36 @@ sides of that specific call: `restore` activates by definition (that is what res
 honest answer is to report it, not to hide it or to refuse the op the caller asked for. There is no
 "all windows" op and no `#32770` discovery: acting on a window nobody named is not a convenience.
 
-### One ceiling, eleven actions
+### One ceiling, seventeen actions
 
 The old shape of this problem was a boolean per capability, which does not scale past the number of
 settings anyone will actually read. Instead the two axes are independent:
 
 ```
-the action declares the lowest rung it can ever need  (src/schema/tools.json#requiresTier)
-the owner sets one ceiling                             (settings: policy)
+the action declares two levels  (src/schema/tools.json#level and #worstLevel)
+the owner sets one ceiling      (settings: policy)
 
-readonly  <  quiet  <  flash  <  takeover
-reads        message     bounded-UIA   real cursor / held focus / launch
-door         flash
+L1 system      real cursor move/click/drag, keyboard or mouse injection
+L2 focus       one self-reversing foreground flash (the UIA pattern path)
+L3 restore     background window changes: no focus, no cursor
+L4 silent      reads, message-door writes, background scroll/hover, clipboard
 ```
+
+0.25.0 replaced the four-NAME rung ladder with these official numbered levels. The numbers run
+**loudest first**, so a ceiling is the loudest level permitted and `policy` is checked against the action's
+**`worstLevel`**, not its typical one: a click's usual message door is silent, but its UIA fallback costs
+one flash, and a permission that only counted the happy path would authorise the flash the owner
+excluded. Each result reports the `level` and `door` that actually ran.
 
 | `policy` | permits | refuses |
 |---|---|---|
-| `readonly` | `windows`, `status`, `snapshot`, `screenshot`, `preview`, `clipboard` read | every write |
-| `quiet` | + `click` / `type` / `focus` through the message door | the flash tier, `clipboard` write, `window`, `launch` |
-| `balanced` *(default)* | + the bounded-flash tier, `clipboard` write, `window` ops | `takeover:true`, `keyInput:"inject"`, `launch` |
-| `full` | + the takeover tier and `launch` | nothing extra |
+| `readonly` | L4 only: every read, message-door writes, background scroll/hover, clipboard read | L3, L2, L1 |
+| `quiet` | + L3: `window` ops, `clipboard` write | L2, L1 |
+| `balanced` *(default)* | + L2: the UIA pattern path, `launch` | L1: `takeover:true`, `keyInput:"inject"`, `key`, `drag` with no door, `mouse` |
+| `full` | + L1: the real cursor, keyboard and mouse injection | nothing extra |
+
+One compatibility change is worth naming: `window` was graded `flash` by the old ladder, so `quiet` used
+to refuse a minimize. L3 is quieter than L2, so the same setting now permits it.
 
 Above the ceiling a call is refused with **`policy_denied`** and the reason names both numbers (what the
 action needed, what the policy allows), because the correct next step is a settings change and the wrong

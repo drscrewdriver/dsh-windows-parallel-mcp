@@ -57,15 +57,30 @@ whenToUse: The user asks you to operate a real Windows window — open an app an
 
 `snapId` 是每次 `snapshot` 的句柄；跨进程/跨快照复用会 `stale_ref`。同一个 worker 里连点多个元素，用**同一份** snapshot 的 `snapId` 即可。
 
-## 4. 三档通道与代价（选最便宜的那档）
+## 4. 四档打扰梯度（选能达到目的的最安静一档）
 
-| 档 | 触发 | 代价（实测） |
-|---|---|---|
-| message（窗口消息） | 目标有经典子窗口控件 | 零焦点变化，~ms 级 |
-| uia（UI Automation invoke） | 目标只暴露 UIA 模式（Calculator、WinUI 应用） | 焦点闪现一次并自动还回；`flashMs≈420–460`，整调用 `latencyMs≈455–780` |
-| takeover（真人接管） | `policy:"full"` **且** 设置里 `takeoverAllowed:true` **且** 调用带 `takeover:true` | 真鼠标移到落点、HUD 三阶段、`Ctrl+Alt+X` 中止、结束必还 |
+0.25.0 起轴换成官方编号：**1 最吵 … 4 不打扰**。每个动作声明两件事——`level`（它通常达到的档次）和
+`worstLevel`（它最坏能落到哪档）；`policy` 设的是「允许的最吵一档」，**按 worstLevel 卡**（fail-closed），
+结果里回报的是**实际**用掉的 `level` 和那次走的门 `door`。
 
-takeover 默认关，且**不会静默降级**：没开就 `takeover_unavailable`。只有在 quiet/uia 都被拒（终端类 `terminal_no_door`）才值得开。
+| 档 | 代价 | 动作 | 门 |
+|---|---|---|---|
+| **L4 不打扰** | 零焦点、零光标 | 只读（windows/status/snapshot/screenshot/preview）、消息门 click/type、后台 scroll/hover、clipboard | 窗口消息 / UIA 读 / BitBlt |
+| **L3 后台还原** | 改变你看到的东西，但不抢焦点、不动光标 | window 的 minimize/restore/move/resize/topmost | ShowWindow / SetWindowPos |
+| **L2 前台焦点** | 焦点闪现一次并自动还回（实测 flashMs≈420–460） | UIA pattern 路由的 click/type/focus/scroll 兜底 | UIA pattern |
+| **L1 系统输入** | 真光标移动、真按键、鼠标注入 | click/drag 无消息门时、key 组合键、mouse 按下/抬起 | SetCursorPos + SendInput |
+
+三件事要记住：
+
+- **设置值没变**（`readonly|quiet|balanced|full`），含义变成「允许的最吵一档」= L4/L3/L2/L1。
+- **0.25.0 的一处行为变化**：`window` 从旧 flash 档改判 L3，所以在 `quiet` 下**由拒变允**（L3 比 L2 安静）。
+- L1 还有两道额外闸：`mouseInjectAllowed`（默认关）与一次性系统输入审批；在**子代理里 L1 一律拒**
+  （`subagent_denied`），因为主代理拿到的是「对一个可见动作的同意」，不是给下级复制的授权。
+
+takeover 仍默认关，且**不会静默降级**：没开就 `takeover_unavailable`。只有在 L4/L3/L2 都被拒
+（终端类 `terminal_no_door`）才值得开。
+
+首次调用的冷启动：插件本体 import ≈18ms，`apply()` ≈1ms；**第一次 action 会拉起 PowerShell sidecar，≈570ms**，之后同进程内 ≈3–35ms。所以"启动偏慢"是 sidecar 冷启动，不是插件加载；一个会话里先做一次 `status` 就能把它热起来。
 
 首次调用的冷启动：插件本体 import ≈18ms，`apply()` ≈1ms；**第一次 action 会拉起 PowerShell sidecar，≈570ms**，之后同进程内 ≈3–35ms。所以“启动偏慢”是 sidecar 冷启动，不是插件加载；一个会话里先做一次 `status` 就能把它热起来。
 
@@ -75,27 +90,40 @@ takeover 默认关，且**不会静默降级**：没开就 `takeover_unavailable
 |---|---|
 | `restore_failed` | **动作已经执行了**，只是 OS 拒绝把前台还回去。读回验证，别重试（重试=二次点击） |
 | `no_hwnd` | 缺参数或 hwnd 不存在 → 重跑 `windows` |
-| `stale_ref` | snapId/shotId 过期或跨进程 → 重新 `snapshot` / `screenshot` |
 | `paused` | 设置 `enabled:false` → 打开总开关 |
-| `policy_denied` | 该 action 高于 `policy` 档位 → 抬 `policy`，不是重试 |
+| `policy_denied` | 该动作的 worstLevel 比 `policy` 允许的更吵 → 抬 `policy`，不是重试 |
 | `takeover_unavailable` | `takeoverAllowed` 未开 |
-| `user_active` | 用户刚在键盘前（`policyIdleMs` 内）且该动作需要 takeover → 等，或明确 `forceUserActive:true`（会记进审计） |
+| `user_active` | 用户刚在键盘前（`policyIdleMs` 内）且该动作需要 L1 → 等，或明确 `forceUserActive:true`（会记进审计） |
 | `elevated_target` | 目标是管理员权限窗口，本进程降权驱动不了 |
 | `app_launch_denied` | `appLaunchAllowed` 关 / 白名单无此程序（精确匹配，无通配符） |
 | `terminal_no_door` | 终端类窗口只有注入通道 → `keyInput:"inject"` 且 `keyInjectAllowed:true`，且仅 takeover 档 |
 | `invalid_argument` | 数值越界/非整数被拒（**不取整、不夹取**）→ 按提示给合法值 |
 | `engine_busy` / `worker_wedged` | 前者等一下可重试；后者重启预算用尽，读日志别再试 |
+| `stale_snapshot` | **0.25.0 拆码**：label 的 snapId 被新帧取代/不是本 worker 发的 → 重新 `snapshot`，别把编号套到新帧上 |
+| `stale_screenshot` | **0.25.0 拆码**：shotId 被保留策略删了或从没发过（含 `space:"image"` 却没带 shotId）→ 重新 `screenshot`，别把图像像素当屏幕像素 |
+| `window_changed` | 快照到动作之间目标挪了或换了标题 → 重新 `snapshot`；**别按旧坐标重试** |
+| `window_obscured` | **只在 L1**：真光标要落的点被别的窗口压住（错误里点名 `coverHwnd`/`coverClass`）→ 把目标提到前面，或改用 `label` |
+| `window_unavailable` | 你拿到它之后窗口没了（带上一代 snapId/shotId 才这么判）→ 重跑 `windows`；**同一个 hwnd 不会复活** |
+| `hover_unavailable` | 落点下没有目标子窗口、UIA 也解析不出元素 → 换个落在内容上的点；hover 不动光标，换点零成本 |
+| `subagent_denied` | **子代理里 L1 一律拒**，与设置无关 → 把 L1 那步放回主会话，或改走 L2/L3/L4 |
+| `approval_denied` | 人拒绝了这次一次性系统输入审批，**且被闩住不会重问** → 人的决定，换门或由人重新授权 |
+| `approval_unavailable` | 没人能同意（无审批缝 / 请求被取消 / MCP 下默认拒）→ 换门，或主人关掉 `requireSystemInputApproval`（审计记 `unapproved=true`） |
+| `mouse_inject_unavailable` | `mouseInjectAllowed` / `policy:"full"` / `takeover:true` 三者缺一 → 补齐；**不会**降级成消息门点击 |
+| `app_consent_denied` | `appConsentMode:"allowlist"` 下目标 exe 不在白名单也不是前台 → 加精确 exe 名，或把窗口切到前台 |
+
+> `stale_ref` 已在 0.25.0 **退役**，拆成上面两个半边；旧提示词里还带着它的话，按那两个码处理。
 
 完整表与每个码的实测说明：`references/refusals.md`。
 
-## 6. 六个必踩的坑
+## 6. 七个必踩的坑
 
 1. **拿 `windows` 的 window rect 当点击坐标** → 偏一个边框量（本机 `frameInset=7,0,7,7`）。用 `screenshot.screenRect` 或 `space:"image"`。
 2. **只看 `effect=reported-by-pattern` 就宣布成功** → 一定补一次 `snapshot` 读回。
 3. **`restore_failed` 当成失败** → 动作其实成功了；重试会点两下。
 4. **窗口最小化/无标题/工具窗口不在 `windows` 列表里** → 引擎只列可见、有标题、非最小化窗口；先 `window {op:"restore"}` 或让用户打开。
 5. **`--` 参数名写错当无事发生** → 未知参数会被拒（`additionalProperties:false`），报错里点名。
-6. **在中文/本地化系统里按英文名找控件** → `name` 是本地化的（本机 `"最小化 Calculator"`），**认 `automationId`**（`num9Button`/`equalButton`/`CalculatorResults`），它是跨语言的稳定键。
+6. **以为组合键/拖拽/鼠标注入随时能用** → `key`/`drag`/`mouse` 是 L1：`policy:"full"` + `takeover:true` + 一次系统输入审批，`mouse` 还要单独开 `mouseInjectAllowed`；**子代理里一律拒**。想省事就先试 L4/L3/L2 的门，别一上来用 L1。
+7. **在中文/本地化系统里按英文名找控件** → `name` 是本地化的（本机 `"最小化 Calculator"`），**认 `automationId`**（`num9Button`/`equalButton`/`CalculatorResults`），它是跨语言的稳定键。
 
 ## 7. 配置面（插件形态）
 

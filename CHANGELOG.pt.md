@@ -21,6 +21,75 @@ one is a promise to anyone installing it.
 
 
 
+## 0.25.0 — 2026-12-07
+
+### The authorization axis is now the four-level disturbance ladder
+
+0.24.0 gated actions on a four-NAME tier ladder (`readonly < quiet < flash < takeover`). 0.25.0 replaces
+that axis with the official numbered disturbance levels, 1 loudest through 4 silent:
+
+| level | cost | actions |
+|---|---|---|
+| L4 silent | no cursor, no focus | reads, message-door click/type, background scroll/hover, clipboard |
+| L3 restore | changes what you see, never takes focus or the cursor | window minimize/restore/move/resize/topmost |
+| L2 focus | one self-reversing foreground flash | UIA-pattern-routed click/type/focus/scroll |
+| L1 system | real cursor, real keystrokes, mouse injection | takeover click/drag, `key`, `mouse` |
+
+Every action declares `level` (what it usually costs) **and** `worstLevel` (the loudest it can fall back
+to). `policy` names the loudest level permitted and is checked against **worstLevel** — fail closed. A
+result reports the `level` and `door` that actually ran, so "what was asked" and "what happened" stay
+distinguishable. The four settings values are unchanged; their meaning is now "the loudest level allowed".
+
+### Three behaviour changes to expect on upgrade
+
+1. **`window` is now L3, so `quiet` permits it.** The old ladder classified window ops as `flash`
+   (L2-equivalent) and `quiet` refused them. L3 is quieter than L2, so the same setting now allows a
+   minimize/restore/move/resize/topmost. This is a deliberate loosening in exactly one place.
+2. **`stale_ref` is retired and split.** A superseded snapshot generation is `stale_snapshot`; a
+   `shotId` the retention policy dropped (or `space:"image"` with no `shotId` at all) is
+   `stale_screenshot`. The old name stays in the contract table as a documented migration entry so a
+   prompt that still carries it can find where it went, but nothing emits it any more.
+3. **L1 needs a human the first time.** `key`, `mouse` and a takeover click/drag now go through a
+   one-time system-input approval (`ctx.get('approval')`), latched per agent: one grant widens L1 for
+   that agent, one denial closes it and is not re-asked. A host with no approval seam answers
+   `approval_unavailable` rather than silently allowing. L1 is refused outright inside any delegated
+   subagent (`subagent_denied`) regardless of settings.
+
+### Six new actions, all level-admitted
+
+`scroll` (L4 message door, L2 UIA Scroll fallback), `hover` (L4: a pointer report, never moves the
+cursor), `key` (L1: press/down/up with a VK table and modifiers), `drag` (L4 message door first, L1
+real-cursor drag otherwise), `mouse` (L1 down/up only, in the new `mouse-inject.ps1` — the single file
+allowed to name `MOUSEEVENTF_*`), and `sequence` (a batch executed step by step, judged by its loudest
+step, stopping at the first refusal and reporting `completed[]`/`refusedAt`).
+
+New gates, all default OFF so an upgrade cannot start synthesising input on its own: `mouseInjectAllowed`,
+`appConsentMode` (`off|allowlist`), `appConsentAllow`, `mcpSystemInput`; plus
+`requireSystemInputApproval` which defaults ON, because the absence of a consent service must not read as
+consent. Environment equivalents: `WPM_MOUSE_INJECT_ALLOWED`, `WPM_REQUIRE_SYSTEM_INPUT_APPROVAL`,
+`WPM_APP_CONSENT_MODE`, `WPM_APP_CONSENT_ALLOW`, `WPM_MCP_SYSTEM_INPUT`.
+
+### Occlusion and drift are checked only where they can be wrong
+
+`window_obscured` fires **only on L1**: a real cursor click on a point covered by another window lands on
+that window. The message door and the UIA element route never hit-test a pixel, so they are not filtered —
+refusing them would be a false positive on the cheapest and most common path. `window_changed` compares a
+snapshot's rect and title fingerprint against the window at action time; the foreground is deliberately
+excluded, because alt-tabbing does not move a control.
+
+### Prompt cost: +~450 tokens per registered turn
+
+The registered description grew from 6,400c to 8,200c (~1,671 → ~2,228 tokens) to carry six actions,
+eight parameters and eleven refusal codes. A ladder the caller cannot see is not a ladder. **If a
+deployment cannot pay that**, the cheaper alternative is to stay on `policy:"balanced"` and trim the L1
+paragraph from the description: the L1 gates still hold, only the model's awareness of them shrinks.
+
+### The gates grew with the contract
+
+`check-policy-table` now compares three level tables (contract / host / engine) with seven self-test
+mutators; `check-refusals` scans `lib/index.js` and `lib/approval.js` as well as the engine, because the
+new gates live in the host half, and it understands a `retired` code; the description budget was raised
+with its measurement recorded next to the number.
 ## 0.24.1 — 2026-12-07 · star footer version derived at build time
 
 - The footer version is no longer hand-maintained: scripts/star-version.mjs reads package.json at prepack time and rewrites every literal, fixing footers that still showed 0.17.2-rc.1.
