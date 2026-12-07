@@ -34,14 +34,25 @@ const chars = description.length + schemaJson.length;
 const tokens = Math.round(chars / 3.6);
 
 /**
- * The budget. It is a CEILING, not a target: measured 6,117 chars when the trim landed, and the cap
- * sits ~7% above that so an ordinary wording fix passes while re-adding a rationale paragraph (the
- * cheapest way to bloat this text) fails. Raise it only together with a fresh measurement, in the
- * same commit — and if the number had to rise twice in a row, the right fix is the skill, not the cap.
+ * The budget. It is a CEILING, not a target, and raising it is a DECISION with a price that has to be
+ * written down -- this text is paid on every turn the tool is registered.
+ *
+ * HISTORY. 6,400c carried 0.24.0's eleven actions. 0.25.0 admits six more (scroll, hover, key, drag,
+ * mouse, sequence) plus eight parameters (key, modifiers, direction, mouseButton, deltaX, deltaY, steps,
+ * confirm) and eleven new refusal codes, because the official four-level ladder has to be visible to the
+ * caller or it is not a ladder -- the model cannot pick the least disruptive door if the contract never
+ * mentions the doors. Measured 7,981c on the first pass; ~200c of that was trimmed out of three
+ * parameters that had grown rationales (snapId, shotId, takeover) and the cap now sits at 8,200c, which
+ * is ~2,280 tokens per turn.
+ *
+ * THE PRICE, STATED PLAINLY: +~450 tokens per registered turn versus 0.24.0. The cheaper alternative is
+ * documented in CHANGELOG.md (0.25.0, "prompt cost") -- keep policy:'balanced' and drop the L1 section
+ * from the description if a deployment cannot pay it. The cap is NOT raised again without the same
+ * treatment: if it has to rise twice in a row, the right fix is the bundled skill, not the cap.
  *
  * For scale: the pre-trim registered size was 12,467 chars (~3,460 tokens) for this one tool.
  */
-const CHAR_BUDGET = 6400;
+const CHAR_BUDGET = 8200;
 
 // ---- 1. budget ---------------------------------------------------------------------------------
 const budgetOk = chars <= CHAR_BUDGET;
@@ -57,8 +68,14 @@ const all = description + '\n' + paramText;
 const REFUSAL_CODES = [
   'no_hwnd', 'paused', 'elevated_target', 'unreachable', 'uia_tree_empty', 'uia_probe_failed',
   'terminal_no_door', 'needs_facts', 'action_failed', 'restore_failed', 'takeover_unavailable',
-  'keyinject_unavailable', 'takeover_aborted', 'stale_ref', 'app_launch_denied', 'policy_denied',
+  'keyinject_unavailable', 'takeover_aborted', 'app_launch_denied', 'policy_denied',
   'user_active', 'invalid_argument', 'worker_wedged', 'engine_busy',
+  // 0.25.0: stale_ref split into its two halves, plus the ten codes the level ladder added. The old
+  // merged name is NOT on this list on purpose -- it is retired, and demanding it in the registered
+  // text would make the product advertise a code it can never return.
+  'stale_snapshot', 'stale_screenshot', 'window_changed', 'window_obscured', 'hover_unavailable',
+  'window_unavailable',
+  'mouse_inject_unavailable', 'app_consent_denied',
 ];
 
 /** Numeric bounds the engine enforces and the host schema cannot carry (no minimum/maximum key). */
@@ -73,7 +90,7 @@ const RANGES = [
 
 /** Facts a caller must know before/after the call. */
 const FACTS = [
-  ['11 actions', 'the action count'],
+  ['17 actions', 'the action count'],
   ['hwnd', 'the mandatory target selector'],
   ['takeoverAllowed', 'the takeover gate'],
   ['keyInjectAllowed', 'the key-inject gate'],
@@ -82,8 +99,10 @@ const FACTS = [
   ['readback-verified', 'the only strong effect claim'],
   ['reported-by-send', 'the weak effect claim'],
   ['report lengths', 'clipboard never returns contents'],
-  ['stale_ref', 'superseded references'],
+  ['stale_snapshot', 'superseded snapshot references'],
   ['never degrades silently', 'takeover refusal semantics'],
+  ['worstLevel', 'the level the ceiling is checked against'],
+  ['level', 'the level the call actually cost'],
 ];
 
 const missing = [];

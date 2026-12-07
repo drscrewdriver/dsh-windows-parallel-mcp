@@ -24,7 +24,13 @@ const problems = [];
 // restart budget is gone -- a real code the engine.ps1 side can never produce (the engine is the
 // thing that is gone). The same literal shape (`refusal = 'code'`) is what the regex reads, and
 // a host-emitted code held out of this scan is exactly the drift class this gate exists to catch.
-const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1', 'lib/engine.js'];
+// 0.25.0 adds the two HOST decision files for the same reason lib/engine.js was added in 0.11.0: the
+// new level-1 gates (subagent fence, one-time approval, mouse-injection switch, per-app consent) live in
+// the host half because that is the only place with an agent, an approval seam and the settings. A code
+// emitted there and held out of this scan is exactly the drift class this gate exists to catch -- the
+// vocabulary would be promised in tools.json, explained in docs/refusals.md, and never checked against
+// the code that actually fires it.
+const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1', 'lib/engine.js', 'lib/index.js'];
 const emitted = new Map(); // code -> ['file:line', ...]
 for (const f of codeFiles) {
   const lines = read(f).split('\n');
@@ -62,6 +68,13 @@ for (const code of emitted.keys()) {
   if (!contract.has(code)) problems.push(`code '${code}' is emitted (${emitted.get(code).join(', ')}) but absent from src/schema/tools.json refusals`);
 }
 for (const code of contract.keys()) {
+  // A RETIRED code is the one legitimate exception, and it has to be stated as one: 0.25.0 split the
+  // merged `stale_ref` into two codes, and deleting the old name outright would leave every prompt that
+  // still carries it with no way to find out what happened. Retired means layer 'retired' AND an
+  // uncoveredReason that says so -- an unmarked exception here would be the silent gap this gate exists
+  // to prevent, so the label alone is not enough.
+  const entry = contract.get(code);
+  if (entry && entry.layer === 'retired' && entry.uncoveredReason) continue;
   if (!emitted.has(code)) problems.push(`code '${code}' is declared in tools.json but no branch in src/engine can emit it`);
 }
 for (const [code, at] of emitted) {
@@ -86,7 +99,13 @@ for (const ln of doc.split('\n')) {
 }
 if (!documented.size) problems.push('docs/refusals.md: no code table rows found (expected lines starting with "| `code` |")');
 for (const code of documented) if (!contract.has(code)) problems.push(`docs/refusals.md documents '${code}' which tools.json does not declare`);
-for (const code of contract.keys()) if (!documented.has(code)) problems.push(`tools.json declares '${code}' which docs/refusals.md does not document`);
+// Retired codes are exempt from the doc table only when they carry the retirement note; the two
+// successors are documented like any other code.
+for (const code of contract.keys()) {
+  const entry = contract.get(code);
+  if (entry && entry.layer === 'retired' && entry.uncoveredReason) continue;
+  if (!documented.has(code)) problems.push(`tools.json declares '${code}' which docs/refusals.md does not document`);
+}
 
 // --- 4. the executable refusal cases --------------------------------------------------------
 const ALLOWED_PLACEHOLDERS = new Set(['$deadHwnd', '$liveHwnd', '$winformsHwnd', '$missingName']);
@@ -124,6 +143,8 @@ for (const c of schema.refusalCases) {
 // no EXECUTABLE case must carry an uncoveredReason in the contract. Marking a code 'not covered'
 // is acceptable; marking it so silently is not -- that is how an empty arm starts speaking.
 for (const code of contract.keys()) {
+  const entry = contract.get(code);
+  if (entry && entry.layer === 'retired' && entry.uncoveredReason) continue;
   const cases = schema.refusalCases.filter((c) => c.expect === code);
   if (!cases.length) problems.push(`code '${code}' has no case at all`);
   if (!covered.has(code)) {

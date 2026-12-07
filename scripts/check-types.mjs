@@ -115,11 +115,15 @@ try {
     "const eff: WpmEffect = 'readback-verified';",
     "const effRes: WpmResult = { effect: eff, action: 'type' };",
     "const code: RefusalCode = 'takeover_aborted';",
-    "const stale: RefusalCode = 'stale_ref';",
+    // 0.25.0: `stale_ref` was split; a declaration that still advertised the merged name would compile
+    // this line and then never match a code the engine actually sends.
+    "const stale: RefusalCode = 'stale_snapshot';",
+    "const stale2: RefusalCode = 'stale_screenshot';",
+    "const lvlRes: WpmResult = { action: 'click', level: 4, door: 'message' };",
     'const declared: readonly WpmAction[] = ACTIONS;',
     '// The instrument: this line MUST be rejected, by name. See the header.',
     "const mustFail: WpmAction = 'nope';",
-    'void [read, shot, args, img, snap, typed, caret, effRes, code, stale, declared, mustFail];',
+    'void [read, shot, args, img, snap, typed, caret, effRes, code, stale, stale2, lvlRes, declared, mustFail];',
     '',
   ].join('\n'));
   writeFileSync(join(scratch, 'tsconfig.json'), JSON.stringify({

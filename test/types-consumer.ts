@@ -53,7 +53,14 @@ void caret; void effect; void clipOp; void winOp; void policy; void backend;
 void code15; void code16; void code17;
 
 const code: RefusalCode = 'takeover_aborted';
-const code2: RefusalCode = 'stale_ref';
+// 0.25.0: `stale_ref` is retired; the two halves are the codes a consumer must now branch on. Asserting
+// both keeps the .d.ts honest about the split -- a declaration that still advertised the merged name
+// would compile here and then never match anything the engine sends.
+const code2: RefusalCode = 'stale_snapshot';
+const code2b: RefusalCode = 'stale_screenshot';
+const code2c: RefusalCode = 'window_obscured';
+const code2d: RefusalCode = 'mouse_inject_unavailable';
+void code2b; void code2c; void code2d;
 const mode: KeyInputMode = 'none';
 const space: WpmPointSpace = 'image';
 const frame: WpmFrameSource = 'dwm';

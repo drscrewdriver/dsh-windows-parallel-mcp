@@ -108,6 +108,15 @@ public static class WpmInject
         return SendInput((uint)n, seq, Marshal.SizeOf(typeof(INPUT)));
     }
 
+    // 0.25.0: ONE key event, for the `down`/`up` halves of a hold. SendCombo always sends a matched
+    // pair, which is right for a press and wrong for a hold -- a `down` that also released would make a
+    // drag impossible. Flags carry KEYEVENTF_KEYUP for the release half.
+    public static uint SendOne(ushort vk, uint flags) {
+        INPUT[] one = new INPUT[1];
+        one[0] = Make(vk, flags);
+        return SendInput(1, one, Marshal.SizeOf(typeof(INPUT)));
+    }
+
     public static string ForegroundClass() {
         IntPtr fg = GetForegroundWindow();
         return fg.ToInt64().ToString();
@@ -226,4 +235,85 @@ function Send-WpmKeyPress {
   }
   $queued = [WpmInject]::SendCombo([uint16]$map[$k], [uint16[]]@())
   return @{ ok = [bool]($queued -gt 0); sent = [int]$queued; reason = if ($queued -gt 0) { '' } else { 'SendInput accepted no events' } }
+}
+
+# ---- 0.25.0 the VK channel, behind the `key` action -------------------------------------------
+# WHY A TABLE AND NOT VkKeyScan. VkKeyScan resolves a CHARACTER through the CURRENT layout, so 'z' is
+# 0x5A on a US board and 0x59 on a German one -- an agent that types Ctrl+Z on a de-DE desktop would
+# redo instead of undo. Virtual-key codes for NAMED keys and for ASCII letters/digits are
+# layout-independent, which is exactly what a "press this key combination" contract needs. The price is
+# stated rather than hidden: symbols and accented characters are NOT addressable here (use `type`),
+# because their VK depends on the layout.
+$script:WpmVkMap = @{
+  'enter' = 0x0D; 'return' = 0x0D; 'tab' = 0x09; 'escape' = 0x1B; 'esc' = 0x1B; 'space' = 0x20
+  'backspace' = 0x08; 'back' = 0x08; 'delete' = 0x2E; 'del' = 0x2E; 'insert' = 0x2D; 'ins' = 0x2D
+  'up' = 0x26; 'down' = 0x28; 'left' = 0x25; 'right' = 0x27
+  'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22; 'prior' = 0x21; 'next' = 0x22
+  'capslock' = 0x14; 'numlock' = 0x90; 'scrolllock' = 0x91; 'printscreen' = 0x2C; 'pause' = 0x13
+  'apps' = 0x5D; 'menu' = 0x5D; 'numpad0' = 0x60; 'numpad1' = 0x61; 'numpad2' = 0x62
+  'numpad3' = 0x63; 'numpad4' = 0x64; 'numpad5' = 0x65; 'numpad6' = 0x66; 'numpad7' = 0x67
+  'numpad8' = 0x68; 'numpad9' = 0x69; 'multiply' = 0x6A; 'add' = 0x6B; 'subtract' = 0x6D
+  'decimal' = 0x6E; 'divide' = 0x6F
+  'shift' = 0x10; 'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'win' = 0x5B; 'lwin' = 0x5B
+  'rwin' = 0x5C; 'lctrl' = 0xA2; 'rctrl' = 0xA3; 'lshift' = 0xA0; 'rshift' = 0xA1
+  'lalt' = 0xA4; 'ralt' = 0xA5
+}
+for ($i = 0; $i -lt 26; $i++) { $script:WpmVkMap[[string][char](0x41 + $i)] = 0x41 + $i }   # A-Z
+for ($i = 0; $i -lt 10; $i++) { $script:WpmVkMap[[string][char](0x30 + $i)] = 0x30 + $i }  # 0-9
+for ($i = 1; $i -le 24; $i++) { $script:WpmVkMap["f$i"] = 0x6F + $i }                          # F1-F24 (VK_F1 = 0x70)
+
+function Resolve-WpmVk {
+  # One name (or one ASCII letter/digit) to a virtual-key code. Returns 0 for anything the table does
+  # not cover -- never a guessed code, because a wrong VK is a real keystroke in the wrong place.
+  param([string]$Name)
+  if (-not $Name) { return 0 }
+  $k = $Name.Trim().ToLowerInvariant()
+  if ($script:WpmVkMap.ContainsKey($k)) { return [int]$script:WpmVkMap[$k] }
+  # A single printable ASCII character that is a letter or a digit is addressable; anything else
+  # (punctuation, an accented letter) resolves through the layout and is therefore refused by design.
+  if ($k.Length -eq 1 -and ([char]$k -match '[a-z0-9]')) { return [int][char]([char]::ToUpperInvariant([char]$k)) }
+  return 0
+}
+
+function Send-WpmVkPress {
+  <#
+    0.25.0: the `key` action. Three shapes, and the difference is not cosmetic:
+      press  down+up in ONE SendInput batch, so another process's input cannot land between them
+      down   the key is HELD -- the other half of a drag or a modal accelerator
+      up     releases a hold, and must be sendable on its own or a failed sequence leaves a key stuck
+    Modifiers are resolved to VKs and applied by SendCombo (held across the key, released in reverse).
+    The `down`/`up` shapes deliberately do NOT use SendCombo: a hold is one event, and sending the
+    pair would make `down` indistinguishable from `press` in a drag sequence.
+  #>
+  param([string]$Name, [string[]]$Modifiers = @(), [string]$Direction = 'press')
+  $vk = Resolve-WpmVk $Name
+  if ($vk -eq 0) {
+    return @{ ok = $false; sent = 0; vk = 0
+      reason = "unknown key '$Name': this channel addresses named keys (enter, tab, f1-f12, arrows, modifiers, numpad) and ASCII letters/digits. Symbols and accented characters depend on the keyboard layout, so they are refused rather than pressed into the wrong key -- use `type` for text" }
+  }
+  $mods = @()
+  foreach ($m in @($Modifiers)) {
+    if (-not $m) { continue }
+    $mv = Resolve-WpmVk ([string]$m)
+    if ($mv -eq 0) { return @{ ok = $false; sent = 0; vk = $vk; reason = "unknown modifier '$m'; named modifiers: ctrl, alt, shift, win" } }
+    $mods += [uint16]$mv
+  }
+  if ($Direction -eq 'down' -or $Direction -eq 'up') {
+    # A partial press: the modifiers go down first for 'down' and come up last for 'up', so the hold
+    # is bracketed by its modifiers exactly as SendCombo brackets a full press.
+    $seq = @()
+    if ($Direction -eq 'down') { foreach ($m in $mods) { $seq += $m } }
+    $seq += [uint16]$vk
+    if ($Direction -eq 'up') { [array]::Reverse($mods); foreach ($m in $mods) { $seq += $m } }
+    $sent = 0
+    foreach ($code in $seq) {
+      $flags = if ($Direction -eq 'up') { 0x0002 } else { 0 }
+      $sent += [int][WpmInject]::SendOne([uint16]$code, [uint32]$flags)
+    }
+    return @{ ok = [bool]($sent -gt 0); sent = [int]$sent; vk = $vk; direction = $Direction
+      reason = if ($sent -gt 0) { '' } else { 'SendInput accepted no events' } }
+  }
+  $queued = [WpmInject]::SendCombo([uint16]$vk, [uint16[]]$mods)
+  return @{ ok = [bool]($queued -gt 0); sent = [int]$queued; vk = $vk; direction = 'press'
+    reason = if ($queued -gt 0) { '' } else { 'SendInput accepted no events' } }
 }

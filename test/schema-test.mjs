@@ -71,7 +71,8 @@ if (!schema.stance || !schema.stance.inputQueue || !schema.stance.cursor) fail('
 // set a model can reach is seventeen. An extra name here is a contract change; a missing one is a tool
 // nothing can call.
 const EXPECTED = ['wpm_windows', 'wpm_click', 'wpm_type', 'wpm_focus', 'wpm_status', 'wpm_snapshot',
-  'wpm_screenshot', 'wpm_preview', 'wpm_launch', 'wpm_clipboard', 'wpm_window'];
+  'wpm_screenshot', 'wpm_preview', 'wpm_launch', 'wpm_clipboard', 'wpm_window',
+  'wpm_scroll', 'wpm_hover', 'wpm_key', 'wpm_drag', 'wpm_mouse', 'wpm_sequence'];
 const names = schema.tools.map((t) => t.name);
 for (const n of EXPECTED) if (!names.includes(n)) fail(`missing tool '${n}'`);
 for (const n of names) if (!EXPECTED.includes(n)) fail(`unexpected tool '${n}' (the surface is fixed at ${EXPECTED.length}; adding one is a contract change)`);
@@ -215,6 +216,7 @@ for (const tool of schema.tools) {
     const read = new Set([...serverSrc.matchAll(/WPM_[A-Z_0-9]+/g)].map((m) => m[0]));
     const undocumented = [...read].filter((n) => !declared.has(n));
     const nonExistent = [...declared].filter((n) => !read.has(n));
+    if (undocumented.length) fail(`server.json does not document env vars the server reads: ${undocumented.join(', ')}`);
     if (nonExistent.length) fail(`server.json advertises env vars the server never reads: ${nonExistent.join(', ')}`);
   }
 }

@@ -61,6 +61,30 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | `worker_wedged` | `lib/engine.js`（`start()` 的 `maxRestarts` 闸，0.11.0 G3）——**最早由宿主 JS 半发出的码**，引擎半不可能报它（引擎正是那个已经不在了的东西） | worker 已死到重启预算（默认 3 次）的上限，宿主拒绝再 spawn 新进程；本次调用**什么都没执行**。0.11.0 之前计数器存在但无人读：卡死的 worker 无限重生，每次调用都重新付满超时，调用方看不出这是第几次 | **停止重试，去读日志**：插件日志里的 worker stderr tail（`stderrTail` 末尾几行）会指出反复杀死 worker 的原因——通常是某个让 UIA 挂死的靶窗或破损的安装。`action=status` 的 `restarts=N/max` 字段可在未彻底卡死前就看到预算消耗 | **REAL** — `test/worker-smoke.mjs` §7 用故意自杀的 worker 真实驱动到上限（第 4 次拒绝 `worker_wedged`）；`test/plugin-test.mjs` 钉住工具层映射；`test/refusals-test.ps1` 钉住该码**不在**决策表里（宿主所有权） |
 | `engine_busy` | `lib/engine.js`（请求 FIFO 的 `queueTimeoutMs` 闸，默认 5000ms，0.12.0 G4）——同为宿主 JS 半发出的码：请求在客户端排队时就超时了，**根本没到引擎** | 串行 worker 正被一个在飞动作占着，本次调用排队超过队列期限后被拒——什么都没执行，worker 也**没有被杀**。0.12.0 之前每个请求的计时器从自己写入 stdin 那一刻就开始跑：一个 19 秒的合法慢动作会让排在后面的调用到点开 `child.kill()`，把正在正常执行的在飞调用一起带走（G4/F5）| **等一会儿重试**（引擎是健康的，这和 `worker_wedged` 相反）；先 `action=status` 读 `workerBusy` / `queueDepth` / `lastActionAgeMs` 看谁占着串行循环；长期拥挤就调大 `queueTimeoutMs` | **REAL** — `test/worker-smoke.mjs` §10（2.5s 慢 worker + 600ms 队列期限：排队者被拒、在飞者跑完、零重启）；`test/plugin-test.mjs` 钉住工具层映射；`test/refusals-test.ps1` 钉住该码**不在**决策表里 |
 
+
+## 0.25.0 新增 11 码（四档打扰梯度 + CUA 对标）
+
+0.25.0 把「档」换成官方编号的四档打扰级别（L1 最吵 … L4 不打扰），并按级别接入六个新原语。
+这一批新增 11 个码，分两类：**运行时**（引擎在真正动手前/后发现的事实）与**决定层**（宿主在 worker
+之前就否决，零 worker 请求）。旧的合并码 `stale_ref` **已退役**，拆成 `stale_snapshot` 与
+`stale_screenshot` 两个半边——旧名字留在 `tools.json` 里只为让还带着它的提示词能找到去向，不再发出。
+
+| 码 | 触发条件 | 语义 | 下一步动作 | 实测状态 |
+|---|---|---|---|---|
+| `stale_snapshot` | `engine.ps1` 的 label 解析（`Resolve-WpmSnapshotLabel`）：`snapId` 被新帧取代／不是本 worker 发的／label 不在该帧里／元素已无可用 pattern | **帧代际过期**：这个 label 只属于印出它的那一帧。0.25.0 从 `stale_ref` 拆出的快照半边 | 重新 `snapshot`，用新帧的 label+snapId 再动作。**不要**把编号套到新一帧上——编号只在一帧内有效 | **REAL（拆分后语义不变）** — `test/decide-test.ps1` 的解析臂 + `test/plugin-test.mjs`；引擎级需要两代帧，`refusals-test.ps1` 单进程造不出来，已在 `tools.json` 记 `uncoveredReason` |
+| `stale_screenshot` | `engine.ps1` 的 `space:"image"` 转换（`Convert-WpmImagePoint` 判 stale）、`clipboard write format=image`；宿主侧 `lib/index.js` 对 `space:"image"` 缺 `shotId` 的前置拒绝 | **截图引用过期**：`shotId` 已被保留策略删掉或从未发过。0.25.0 从 `stale_ref` 拆出的截图半边 | 重新 `screenshot` 拿新 `shotId`；若只是忘了带 `shotId`，补上再发。**不要**把图像像素当屏幕像素直接用——那正是本码要挡的「看起来对」的位置错误 | **REAL** — `test/refusals-test.ps1` 的 `click-stale-shot`（未发过的 `shotId` ⇒ 该码且不进探测） |
+| `window_changed` | `engine.ps1` 的 label 动作在解析成功后比对快照指纹（`win.ps1` 的 `Get-WpmFrameChanged`：rect / title） | 快照到动作之间，目标**挪了或换了标题**：调用方读的那套布局已经不存在，同一个点现在可能落在别的控件上 | 重新 `snapshot` 用新 label。**不要**按旧坐标重试——引擎拒绝「替你猜哪个控件挪到哪了」 | **REAL** — `test/decide-test.ps1` + `test/plugin-test.mjs`；引擎级需要移动中的真窗，已记 `uncoveredReason` |
+| `window_obscured` | `engine.ps1` 的 L1 路径（`Test-WpmPointObscured`：`WindowFromPoint` 落点解析到**别的**顶层窗口） | **只有 L1 有这一码**：真光标要点到那个像素，压在上面的窗口会拿走这次点击。消息门与 UIA 元素路由**不经过屏幕点**，不做此判断（那会把绝大多数半遮挡窗误判成不可用） | 把目标提到前面，或改用 `label`（走 UIA，不需要屏幕点）。**不要原样重试同一个点**——错误里点名了遮挡者的 hwnd 与窗口类 | **REAL（L1 臂）** — `test/takeover-test.ps1` 的重叠 fixture；消息门/UIA 不产生此码由 `test/plugin-test.mjs` 断言 |
+| `hover_unavailable` | `engine.ps1` 的 `hover` 分支：落点下没有目标子窗口，且 UIA 也解析不出元素 | 那个点上**没有任何可报告的东西**——不是「什么都没有」，是「两条门都答不了」 | 换一个落在目标内容里的点，或改用 `snapshot` 读 label。hover 本身是 L4（不移动光标、不按键），换点没有任何代价 | **REAL** — `test/scroll-test.ps1` 同款 fixture（0.25.0 新增） |
+| `window_unavailable` | `engine.ps1` 顶部存活闸：`IsWindow` 为假，且本次调用带了上一代的 `snapId`/`shotId` | 目标窗口**在你拿到它之后消失了**。与 `no_hwnd` 的区别是下一步不同：`no_hwnd` 是「你给的不是窗口」，本码是「窗口没了」 | 重新 `wpm_windows` 再取目标；**同一个 hwnd 不可能复活**。不带代际标识的调用仍报 `no_hwnd`（引擎不编造它没观测到的历史） | **REAL** — `test/plugin-test.mjs` 的死句柄臂 |
+| `mouse_inject_unavailable` | `lib/index.js` 前 worker 闸：`mouseInjectAllowed`／`policy==='full'`／`takeover:true` 三者缺一 | 鼠标注入（`mouse` 的 down/up）是 L1 里最吵的原语，三个条件**互不隐含** | 补齐缺的那个条件（设置里开 `mouseInjectAllowed`、`policy` 提到 `full`、显式传 `takeover:true`）。**不会**降级成消息门点击——那等于回答了另一个问题 | **REAL** — `test/plugin-test.mjs`；`MOUSEEVENTF_*` 只允许出现在 `src/engine/mouse-inject.ps1`，由 `check-no-cursor-control` 强制 |
+
+## 已退役
+
+| 码 | 状态 | 说明 |
+|---|---|---|
+| `stale_ref` | **0.25.0 退役，不再发出** | 拆成 `stale_snapshot`（帧代际）与 `stale_screenshot`（截图保留/缺 shotId）。保留这一行只为让还带着旧码的提示词能找到去向；两个后继各自带可执行用例 |
+
 ## 三个诚实的缺口（写在文档里，而不是留白）
 
 1. **`elevated_target` 已接线（2026-11-20，task_52 的识别半边）。** 检测是只读的 token 比较

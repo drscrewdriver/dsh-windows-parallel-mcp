@@ -20,7 +20,13 @@
       "wpm_preview": "preview",
       "wpm_launch": "launch",
       "wpm_clipboard": "clipboard",
-      "wpm_window": "window"
+      "wpm_window": "window",
+      "wpm_key": "key",
+      "wpm_scroll": "scroll",
+      "wpm_hover": "hover",
+      "wpm_drag": "drag",
+      "wpm_mouse": "mouse",
+      "wpm_sequence": "sequence"
     },
     "extraWorkerActions": [
       {
@@ -59,14 +65,15 @@
     "The `refusalCases` array is executable: test/refusals-test.ps1 iterates it and binds the placeholders, so a documented refusal path cannot rot into fiction.",
     "0.5.0 adds snapshot/screenshot/preview. They are READ paths: `snapshot` walks the accessibility tree and hands the model numbered `label`s, `screenshot` captures the window rect and returns the coordinate mapping as data, `preview` draws the marker at a point and reports the element UNDER it as text. No new input primitive, no automatic fallback chain -- the model decides.",
     "0.6.0 adds NO action and NO refusal code. It changes what `type` reports: the value is read back after the settle window and `effect=readback-verified` is granted only on an exact match against a prediction built from the control's own measurements. A masked field is readback=unavailable, a reformatted value is readbackMismatch=true, and both stay successes -- 'the application changed my input' is not an error in the call.",
-    "0.7.0 adds launch/clipboard/window and every action now declares `requiresTier` (the LOWEST rung it can ever need). One setting, `policy`, is the ceiling; `requiresTierFor` refines an action whose halves differ (clipboard read is readonly, clipboard write is flash). The rung an undeclared action would get is `takeover`: silence about a capability must not read as permission for it. That table is checked against lib/policy.js by scripts/check-policy-table.mjs, because a policy table kept in two places is the drift this repo has been bitten by three times."
+    "0.7.0 adds launch/clipboard/window and (until 0.24.0) declared their authorization rung as a `requiresTier` ladder. 0.25.0 REPLACES that axis with the official four-level ladder: every action declares `level` (the disturbance it typically achieves) and `worstLevel` (the loudest it can fall back to), and ONE setting, `policy`, names the loudest level permitted. The ceiling is checked against `worstLevel` (fail closed) while the result reports the `level` and `door` that actually ran. Per-op halves live in `levelFor` (clipboard read L4 vs write L2; every window op L3). The rung an undeclared action would get is L1: silence about a capability must not read as permission for it. That table is checked against lib/policy.js and src/engine/decide.ps1 by scripts/check-policy-table.mjs, because a permission table kept in two places is the drift this repo has been bitten by three times.",
+    "0.25.0 also adds the six level-admitted primitives (key L1, scroll L4/L2, hover L4, drag L4/L1, mouse L1, sequence = its loudest step). Each one is refused by the ladder BEFORE the worker when its worst level is above the ceiling, so a policy that excludes system input cannot be talked into it by a request shape."
   ],
   "stance": {
     "inputQueue": "quiet and bounded-flash tiers write nothing to the OS input queue. The takeover tier (opt-in, takeoverAllowed) may send KEYBOARD input (SendInput + KEYEVENTF_UNICODE) only when keyInput='inject' was requested; mouse injection is structurally impossible (MOUSEEVENTF_* is banned repo-wide and the gate enforces it)",
     "focus": "no forged Alt key, no synthetic activation code. The bounded-flash tier reverses its one flash; the takeover tier holds the focus until the action ends and then restores it through the same table",
     "cursor": "the cursor is 0 px in the quiet and bounded-flash tiers (24 measured rounds, scripts/channel-raise-matrix.ps1). The takeover tier moves it to the action point BY REQUEST and always restores it; a restore that fails is reported as cursorRestored=false and turns proof=fail",
     "keyboard": "keyboard injection exists only inside the takeover tier, only for targets with no message door and no UIA pattern (terminals, measured), only after asserting GetForegroundWindow() is the target. It does not carry hardware scancodes (KEYEVENTF_UNICODE), so a target that reads scancodes only will ignore it -- documented, not a bug",
-    "tiers": "quiet (window messages) preferred over bounded-flash (UIA patterns) preferred over takeover (explicit request, HUD mandatory, always restored); the flash tier must reverse itself once and never pulls focus from a window the owner chose",
+    "tiers": "four numbered levels, loudest first: L1 system input (real cursor click/drag, key or mouse injection; explicit request + gate + approval, denied in subagents), L2 foreground focus (one self-reversing flash, app.activate), L3 background restore (minimize/restore/move/resize/topmost), L4 silent (reads, message-door writes, background scroll/hover, clipboard). The door table prefers the quietest level it can reach; the flash level must reverse itself once and never pulls focus from a window the owner chose",
     "hud": "the takeover tier cannot run without the HUD: it is a hard precondition (refuse takeover_unavailable), not a decoration. Three phases (arming/active/done), no-activate, click-through outside its button, and three independent interruption paths"
   },
   "refusals": [
@@ -128,8 +135,9 @@
     },
     {
       "code": "stale_ref",
-      "layer": "runtime",
-      "summary": "the call names a previous generation of engine output that no longer exists: a shotId that was cleaned up, a label whose snapId was superseded, or space:'image' without any shotId. Read paths are cheap; re-take the snapshot/screenshot and act on the new ids instead of substituting coordinates"
+      "layer": "retired",
+      "summary": "RETIRED IN 0.25.0 -- no longer emitted. The pre-0.25.0 merged code for \"this call names a previous generation of engine output\" split into stale_snapshot (a label whose snapId is superseded) and stale_screenshot (a shotId the retention policy dropped, or space:\"image\" with no shotId at all). Kept in this table so the two halves are findable from the name an older client may still have in its prompt.",
+      "uncoveredReason": "retired: nothing can emit it, by design. Its two successors carry the executable cases."
     },
     {
       "code": "restore_failed",
@@ -175,6 +183,48 @@
       "layer": "runtime",
       "summary": "0.12.0: the serial worker was busy with an in-flight action, this request waited past queueTimeoutMs (default 5000ms) inside the client request FIFO, and it was NEVER SENT. Nothing executed and the worker was not killed. Pre-0.12.0 this was the G4 shape: every request timer started at its own write into the worker stdin, so a 19s legitimate action let each queued caller run its deadline out and fire child.kill(), taking the in-flight call down with it. Queueing is the FIFO doing its job; refusing past the queue deadline is what keeps a waiting request from murdering a healthy worker. Unlike worker_wedged the engine is fine -- the next step is retrying, or reading action=status (workerBusy/queueDepth/lastActionAgeMs) to see what holds the serial loop. Emitted only from lib/engine.js; abort requests bypass the queue by design and cannot surface it",
       "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it"
+    },
+    {
+      "code": "stale_snapshot",
+      "layer": "runtime",
+      "summary": "the call names a snapId that this engine generation no longer holds (superseded, cleaned up, or from another worker). Read paths are cheap: take a fresh snapshot and use the new label+snapId instead of substituting coordinates. Replaces the pre-0.25.0 merged stale_ref for the snapshot half",
+      "uncoveredReason": "needs a live snapshot generation: the label resolver compares against the newest frame THIS worker holds, and refusals-test.ps1 cannot take two generations inside one process without a second worker. Proven by test/decide-test.ps1 (the resolver arm) and by the host-side assertion in test/plugin-test.mjs."
+    },
+    {
+      "code": "stale_screenshot",
+      "layer": "runtime",
+      "summary": "the call names a shotId whose PNG the retention policy already deleted, or space:'image' arrives with no shotId at all. Re-take the screenshot and use the new shotId; the image pixels of a deleted shot are not reinterpreted as screen pixels",
+      "uncoveredReason": "needs a screenshot that the retention policy has already dropped, which means taking shotsKeep+1 captures first. The pre-worker half (space:\"image\" with no shotId at all) IS executable and is the click-image-without-shot case; the retention half is proven by test/plugin-test.mjs."
+    },
+    {
+      "code": "window_changed",
+      "layer": "runtime",
+      "summary": "the target window's identity moved since the snapshot/screenshot the call refers to: the hwnd was re-used, the rect moved, the title changed or the foreground set differs. The engine refuses rather than acting on stale coordinates, because the point that was measured belongs to a frame that no longer exists. Re-read the window and re-take the frame before acting",
+      "uncoveredReason": "fires when a window changes between the read and the write; covered by test/decide-test.ps1 for the fingerprint comparison and by test/plugin-test.mjs for the host-side pass-through"
+    },
+    {
+      "code": "window_obscured",
+      "layer": "runtime",
+      "summary": "a physical click or drag would land on a DIFFERENT top-level window than the target because the target is covered at that point (WindowFromPoint names a foreign window). The refusal names the covering hwnd/class and the next steps: raise or activate the target, or act through UIA label (which never goes through a screen point). Never retried blind -- the covering window is a fact about the desktop, not a transient",
+      "uncoveredReason": "needs two overlapping windows at the exact point; the fixture is in test/takeover-test.ps1 and the code is asserted uncovered here because the refusal-case harness cannot construct the overlap on its own"
+    },
+    {
+      "code": "hover_unavailable",
+      "layer": "runtime",
+      "summary": "no message door accepted the mouse-move and no UI Automation element was found under the point, so there is nothing to hover over. Pick a point inside the target's content, or a target whose tree exposes the surface (hover needs either a classic child window or a UIA element at the point)",
+      "uncoveredReason": "requires a target with no door and an empty tree at once; reported by the hover arm of test/scroll-test.ps1"
+    },
+    {
+      "code": "window_unavailable",
+      "layer": "runtime",
+      "summary": "the target window existed when the call was decided but could not be reached or was destroyed before the action ran -- the hwnd is gone, minimized, or belongs to another desktop/session. Re-run action=windows to get a live handle; do not retry the same hwnd",
+      "uncoveredReason": "needs a window to exist when the call arrives and be gone when the engine looks -- a race that cannot be constructed deterministically in refusals-test.ps1. The dead-handle arm of test/plugin-test.mjs proves the branch is reachable with a caller-supplied generation."
+    },
+    {
+      "code": "mouse_inject_unavailable",
+      "layer": "decision",
+      "summary": "the mouse down/up was requested but no mouse-injection route is open: mouseInjectAllowed is off, policy is below 'full', takeover:true was not sent, or the worker was built without the injection file. The next step names the missing switch; there is no silent fallback to a window-message click",
+      "uncoveredReason": "host-emitted: requires mouseInjectAllowed/policy/takeover to disagree. Proven by test/plugin-test.mjs; the engine never sees this code."
     }
   ],
   "tools": [
@@ -249,6 +299,11 @@
             "default": 350,
             "description": "How long to let the app commit its state before the effect is judged."
           },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
           "takeover": {
             "type": "boolean",
             "default": false,
@@ -278,7 +333,8 @@
         "uia_tree_empty",
         "uia_probe_failed",
         "terminal_no_door",
-        "stale_ref",
+        "stale_snapshot",
+        "stale_screenshot",
         "action_failed",
         "restore_failed",
         "takeover_unavailable",
@@ -288,7 +344,9 @@
         "user_active",
         "invalid_argument",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "window_changed",
+        "window_obscured"
       ]
     },
     {
@@ -346,6 +404,11 @@
             "default": 350,
             "description": "How long to let the app commit its state before the effect is judged."
           },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
           "takeover": {
             "type": "boolean",
             "default": false,
@@ -393,7 +456,9 @@
         "user_active",
         "invalid_argument",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "stale_snapshot",
+        "window_changed"
       ]
     },
     {
@@ -432,6 +497,11 @@
             "default": 350,
             "description": "How long to let the app commit its state before the effect is judged."
           },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
           "takeover": {
             "type": "boolean",
             "default": false,
@@ -468,7 +538,9 @@
         "user_active",
         "invalid_argument",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "stale_snapshot",
+        "window_changed"
       ]
     },
     {
@@ -532,7 +604,7 @@
         "no_hwnd",
         "paused",
         "uia_probe_failed",
-        "stale_ref",
+        "stale_snapshot",
         "policy_denied",
         "invalid_argument",
         "worker_wedged",
@@ -711,7 +783,7 @@
         "paused",
         "policy_denied",
         "action_failed",
-        "stale_ref",
+        "stale_screenshot",
         "worker_wedged",
         "engine_busy"
       ]
@@ -785,6 +857,425 @@
         "worker_wedged",
         "engine_busy"
       ]
+    },
+    {
+      "name": "wpm_key",
+      "action": "key",
+      "engine": "Invoke-WpmAction -Action key",
+      "level": 1,
+      "worstLevel": 1,
+      "description": "Send ONE virtual key to the named window, optionally with modifiers held, as press (down+up), or as down / up across calls. This is L1 system input: it needs takeover:true, the takeoverAllowed AND keyInjectAllowed settings, the target in the foreground, and (in a subagent session) it is refused outright. Modifiers are held around the key, so Ctrl+S is {key:'s', modifiers:['Ctrl']}. The result reports the VK name sent and effect=reported-by-send -- a synthetic keystroke is a dispatch, not an application-level confirmation; read the application's own value back to prove the effect.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle. It must be the foreground window (or be raised) or the call is refused with keyinject_unavailable."
+          },
+          "key": {
+            "type": "string",
+            "description": "Virtual-key name: Enter, Tab, Escape, Space, Up/Down/Left/Right, Home/End, PageUp/PageDown, Insert, Delete, Backspace, F1-F24, a-z, 0-9, or a VK number like '0x0041'."
+          },
+          "modifiers": {
+            "type": "array",
+            "description": "Modifier names held around the key: Ctrl, Alt, Shift, Win. Example ['Ctrl'] for Ctrl+S."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "press",
+              "down",
+              "up"
+            ],
+            "default": "press",
+            "description": "press = down+up in one call (default). down / up hold a key across calls, for chords that span another action."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Required true for this action: the HUD is shown and the focus is held until the key is sent."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "Takeover only: how long the action may hold the cursor/focus."
+          }
+        },
+        "required": [
+          "hwnd",
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "keyinject_unavailable",
+        "takeover_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy",
+        "window_unavailable"
+      ]
+    },
+    {
+      "name": "wpm_scroll",
+      "action": "scroll",
+      "engine": "Invoke-WpmAction -Action scroll",
+      "level": 4,
+      "worstLevel": 2,
+      "description": "Scroll the content under a point: WM_MOUSEWHEEL posted to the child window at x,y first (L4, zero foreground change), falling back to the UIA Scroll pattern (L2, one self-reversing foreground flash) when the target has no message door. deltaY is in wheel notches x120: positive scrolls up/away from the user, negative down, and deltaX handles horizontal wheels. The result reports door and level so the caller can tell which path served it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X of the content to scroll under; must resolve to a child of the target."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y of the content to scroll under."
+          },
+          "deltaY": {
+            "type": "integer",
+            "integer": true,
+            "minimum": -12000,
+            "maximum": 12000,
+            "description": "Vertical wheel delta in notches x120: -120 = one notch down, +120 = one notch up (0 with deltaX for a horizontal-only scroll)."
+          },
+          "deltaX": {
+            "type": "integer",
+            "integer": true,
+            "minimum": -12000,
+            "maximum": 12000,
+            "default": 0,
+            "description": "Horizontal wheel delta in notches x120."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long to let the app commit before the effect is judged."
+          }
+        },
+        "required": [
+          "hwnd",
+          "x",
+          "y",
+          "deltaY"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "window_unavailable",
+        "policy_denied",
+        "invalid_argument",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy"
+      ]
+    },
+    {
+      "name": "wpm_hover",
+      "action": "hover",
+      "engine": "Invoke-WpmAction -Action hover",
+      "level": 4,
+      "worstLevel": 4,
+      "description": "Move the mouse POINTER OVER a point without pressing anything (WM_MOUSEMOVE to the child window at x,y), then report the element the target's UI Automation tree says is under it. This is how a tooltip or a hover menu is opened without a click and without moving the owner's cursor: the pointer is never physically moved, only the window is told where it is. A target that exposes neither a message door nor an element at the point is refused with hover_unavailable rather than answered with a guess.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X to hover over; must resolve to a child of the target."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y to hover over."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long the app gets to open the tooltip/hover surface before the element under the point is read."
+          }
+        },
+        "required": [
+          "hwnd",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "hover_unavailable",
+        "window_unavailable",
+        "policy_denied",
+        "invalid_argument",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy"
+      ]
+    },
+    {
+      "name": "wpm_drag",
+      "action": "drag",
+      "engine": "Invoke-WpmAction -Action drag",
+      "level": 4,
+      "worstLevel": 1,
+      "description": "Press at x,y, move by deltaX/deltaY and release: drag a selection, a scrollbar thumb or a window by its title bar. A classic child window is first offered the whole gesture as window messages (L4, zero foreground change); otherwise this is L1 system input -- the real cursor is moved to the start, the button held, the cursor stepped in bounded segments (each one abort-checked), and released, with the cursor always restored. The result reports door, level and how many segments ran, so a half-finished drag is visible rather than inferred.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X of the press point; must resolve to a child of the target."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y of the press point."
+          },
+          "deltaX": {
+            "type": "integer",
+            "integer": true,
+            "minimum": -8000,
+            "maximum": 8000,
+            "default": 0,
+            "description": "Horizontal distance to move after the press, in screen pixels."
+          },
+          "deltaY": {
+            "type": "integer",
+            "integer": true,
+            "minimum": -8000,
+            "maximum": 8000,
+            "default": 0,
+            "description": "Vertical distance to move after the press, in screen pixels."
+          },
+          "mouseButton": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "default": "left",
+            "description": "Which button to hold for the drag."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Required for the L1 path: the HUD is shown, the focus is held, and the cursor is restored afterwards. The L4 message-door path does not need it."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "L1 only: how long the drag may hold the cursor/focus."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long to let the app commit before the effect is judged."
+          }
+        },
+        "required": [
+          "hwnd",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "takeover_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy",
+        "window_changed",
+        "window_obscured"
+      ]
+    },
+    {
+      "name": "wpm_mouse",
+      "action": "mouse",
+      "engine": "Invoke-WpmAction -Action mouse",
+      "level": 1,
+      "worstLevel": 1,
+      "description": "Press or release a mouse button at a point with real synthetic mouse input, without a click cycle -- 'down' then later 'up' across calls, for a hold that spans another action. This is the loudest action in the product: it needs takeover:true, policy 'full', the mouseInjectAllowed AND takeoverAllowed settings, and the one-time system-input approval; inside a subagent session it is refused outright. The cursor is moved to the point by SetCursorPos only (this path never synthesises a move), and it is always restored.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle. It must be the foreground window or be raised, or the call is refused."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X to press/release at; must resolve to a child of the target."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y."
+          },
+          "mouseButton": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "default": "left",
+            "description": "Which button."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "down",
+              "up"
+            ],
+            "default": "down",
+            "description": "down presses and holds the button; up releases it. Pair them in two calls (or use action=drag for one gesture)."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Required true: the HUD is shown, the focus is held, and the cursor is restored afterwards."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "Takeover only: how long the action may hold the cursor/focus."
+          }
+        },
+        "required": [
+          "hwnd",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "takeover_unavailable",
+        "mouse_inject_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy"
+      ]
+    },
+    {
+      "name": "wpm_sequence",
+      "action": "sequence",
+      "engine": "Invoke-WpmAction -Action sequence",
+      "level": 1,
+      "worstLevel": 1,
+      "description": "Run an ordered list of steps inside ONE worker request instead of N tool round-trips. Each step is an object with the action name and that action's own arguments, executed in order by the engine; the first refusal stops the batch and the result reports completed[] plus refusedAt{index,code}. It is NOT a transaction: steps that already ran are not undone, which is why the per-step results are returned. The batch's level is the LOUDEST level among its steps (an undeclared step counts as L1), and the whole batch is refused before the first step when that level is above the policy ceiling.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "description": "Ordered steps. Each entry is an object: {action:'click', hwnd:'...', x:1, y:2} or {action:'key', key:'Tab', takeover:true}. Nested sequences are refused."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "Default commit wait for steps that do not name their own settleMs."
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "paused",
+        "invalid_argument",
+        "policy_denied",
+        "no_hwnd",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy"
+      ]
     }
   ],
   "refusalCases": [
@@ -811,8 +1302,8 @@
         "space": "image",
         "shotId": "wpm-shot-0000-nonexistent"
       },
-      "expect": "stale_ref",
-      "note": "space:'image' names a shotId the engine never issued. The engine refuses instead of reinterpreting the image pixels as screen pixels -- substituting the raw numbers would click somewhere plausibly wrong, which is the failure class this code exists for. Measured: the call never reaches the door probe."
+      "expect": "stale_screenshot",
+      "note": "space:\"image\" names a shotId the engine never issued. Refused with stale_screenshot (the 0.25.0 half of the retired stale_ref) instead of reinterpreting image pixels as screen pixels -- substituting the raw numbers would click somewhere plausibly wrong, which is the failure class this code exists for. Measured: the call never reaches the door probe."
     },
     {
       "id": "preview-outside-target",
@@ -904,7 +1395,7 @@
         "requiredLevel": 2
       },
       "expect": "elevated_target",
-      "note": "Decision-table instance. The flag is now wired (win.ps1 IsElevatedTarget, token integrity comparison) and measured live on Task Manager by test/integrity-probe.ps1; the engine-level case additionally runs in test/llm-action-battery.mjs whenever a high-integrity window exists at run time."
+      "note": "Decision-table instance. The flag is now wired (win.ps1 IsElevatedTarget, token integrity comparison) and measured live on Task Manager by test/integrity-probe.ps1; the engine-level case additionally runs in test/llm-action-battery.mjs whenever a high-integrity window exists at run time. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.)"
     },
     {
       "id": "terminal-no-door",
@@ -916,7 +1407,7 @@
         "requiredLevel": 2
       },
       "expect": "terminal_no_door",
-      "note": "Decision-table instance, and now a conclusion verified by measurement rather than by caution: the takeover + keyInput path was measured NOT to drive this host's terminal (scripts/probe-console-inject.ps1: 242 Unicode events with the terminal in the foreground and Enter sent, nothing executed; scripts/probe-console-scan.ps1: same with layout scan codes). The code stays because its next step is still actionable -- use a target with a door."
+      "note": "Decision-table instance, and now a conclusion verified by measurement rather than by caution: the takeover + keyInput path was measured NOT to drive this host's terminal (scripts/probe-console-inject.ps1: 242 Unicode events with the terminal in the foreground and Enter sent, nothing executed; scripts/probe-console-scan.ps1: same with layout scan codes). The code stays because its next step is still actionable -- use a target with a door. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.)"
     },
     {
       "id": "click-uia-tree-empty",
@@ -929,7 +1420,7 @@
         "requiredLevel": 2
       },
       "expect": "uia_tree_empty",
-      "note": "Decision-table instance of the 2026-11-21 census: a Chromium window with renderer accessibility off walks to a tree with ZERO content elements (uTools measured one Chrome Legacy Window shell Pane, 0 interactive elements, identical across three in-place reads). Distinct from unreachable because the fix differs: nothing a re-query can find -- the app must relaunch with a11y on (--force-renderer-accessibility) or a different target must be picked. Real instance: scripts/uia-tree-content.ps1 plus a live engine call against uTools."
+      "note": "Decision-table instance of the 2026-11-21 census: a Chromium window with renderer accessibility off walks to a tree with ZERO content elements (uTools measured one Chrome Legacy Window shell Pane, 0 interactive elements, identical across three in-place reads). Distinct from unreachable because the fix differs: nothing a re-query can find -- the app must relaunch with a11y on (--force-renderer-accessibility) or a different target must be picked. Real instance: scripts/uia-tree-content.ps1 plus a live engine call against uTools. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.)"
     },
     {
       "id": "click-uia-probe-failed",
@@ -941,7 +1432,7 @@
         "requiredLevel": 2
       },
       "expect": "uia_probe_failed",
-      "note": "Decision-table instance. The UIA probe threw between the IsWindow check and the tree walk (element destroyed under the probe), so door measurement is impossible and no conclusion about the target is licensed. The engine appends the exception text to the reason as [uia: ...]. Before this code existed a thrown probe and a genuinely pattern-less target shared 'unreachable', and uiaErr arrived here as dead data."
+      "note": "Decision-table instance. The UIA probe threw between the IsWindow check and the tree walk (element destroyed under the probe), so door measurement is impossible and no conclusion about the target is licensed. The engine appends the exception text to the reason as [uia: ...]. Before this code existed a thrown probe and a genuinely pattern-less target shared 'unreachable', and uiaErr arrived here as dead data. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.)"
     },
     {
       "id": "needs-facts",
@@ -959,11 +1450,11 @@
         "hwnd": "$liveHwnd",
         "takeoverRequested": true,
         "hudReady": false,
-        "requiredLevel": 1,
+        "requiredLevel": 2,
         "policy": "full"
       },
       "expect": "takeover_unavailable",
-      "note": "Takeover was asked for but the HUD is not up. The HUD is a hard precondition, so the request is refused instead of being served silently by the quiet tier -- the point of the code is that the caller learns the request did not happen."
+      "note": "Takeover was asked for but the HUD is not up. The HUD is a hard precondition, so the request is refused instead of being served silently by the quiet tier -- the point of the code is that the caller learns the request did not happen. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.) (0.25.0: facts.policy is set to full because this case requests L1 and would otherwise be refused by the ceiling first -- the ceiling-wins arm is test/plugin-test.mjs policy-ceiling-takeover.)"
     },
     {
       "id": "keyinject-unavailable",
@@ -975,11 +1466,11 @@
         "hudReady": true,
         "keyInjectRequested": true,
         "keyInjectAllowed": false,
-        "requiredLevel": 1,
+        "requiredLevel": 2,
         "policy": "full"
       },
       "expect": "keyinject_unavailable",
-      "note": "Injection requested with the keyInjectAllowed gate off. Measured fact behind the refusal: SendInput writes to the FOREGROUND window (scripts/probe-sendinput-unicode.ps1 arm B: text landed in the foreground window and not in the window the caller had in mind), so an unauthorised injection is refused rather than attempted."
+      "note": "Injection requested with the keyInjectAllowed gate off. Measured fact behind the refusal: SendInput writes to the FOREGROUND window (scripts/probe-sendinput-unicode.ps1 arm B: text landed in the foreground window and not in the window the caller had in mind), so an unauthorised injection is refused rather than attempted. (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.) (0.25.0: facts.policy is set to full because this case requests L1 and would otherwise be refused by the ceiling first -- the ceiling-wins arm is test/plugin-test.mjs policy-ceiling-takeover.)"
     },
     {
       "id": "keyinject-not-foreground",
@@ -992,11 +1483,11 @@
         "keyInjectRequested": true,
         "keyInjectAllowed": true,
         "foregroundIsTarget": false,
-        "requiredLevel": 1,
+        "requiredLevel": 2,
         "policy": "full"
       },
       "expect": "keyinject_unavailable",
-      "note": "Injection requested, gate open, but the target is not the foreground window and could not be raised. The engine refuses: blind injection would type into whatever the owner was using (same measured fact as keyinject-unavailable)."
+      "note": "Injection requested, gate open, but the target is not the foreground window and could not be raised. The engine refuses: blind injection would type into whatever the owner was using (same measured fact as keyinject-unavailable). (0.25.0: the case now supplies requiredLevel=2, the WORST level the contract declares for this action -- the host always sends it, so a case without it would be testing an undeclared action instead of the branch it names.) (0.25.0: facts.policy is set to full because this case requests L1 and would otherwise be refused by the ceiling first -- the ceiling-wins arm is test/plugin-test.mjs policy-ceiling-takeover.)"
     },
     {
       "id": "takeover-aborted",
@@ -1051,12 +1542,12 @@
       "facts": {
         "action": "launch",
         "policy": "balanced",
+        "requiredLevel": 1,
         "appLaunchAllowed": true,
         "appLaunchAllow": [
           "write-only-probe"
         ],
-        "launchTarget": "write-only-probe",
-        "requiredLevel": 1
+        "launchTarget": "write-only-probe"
       },
       "expect": "policy_denied",
       "note": "The ordering case that proves the two axes are actually two: BOTH launch switches are satisfied here and the call is STILL refused, because `balanced` stops at the flash rung and launch needs takeover. If the launch gate ran first this case would be a silent false positive."
@@ -1068,9 +1559,9 @@
       "facts": {
         "hwnd": "$liveHwnd",
         "policy": "full",
+        "requiredLevel": 1,
         "lastInputAgeMs": 100,
-        "policyIdleMs": 3000,
-        "requiredLevel": 1
+        "policyIdleMs": 3000
       },
       "expect": "user_active",
       "note": "The owner typed something 100 ms ago and this call wants the real cursor. Refused, and NO dialog is opened: the upstream design pops a 10-second countdown even while you are typing, which is a second disturbance presented as consent. Next step is to wait, or to pass forceUserActive:true (recorded in the audit as forced)."
@@ -1195,6 +1686,232 @@
       "tool": "wpm_click",
       "expect": "engine_busy",
       "note": "host-emitted: fires from the lib/engine.js request FIFO when a request waits past queueTimeoutMs behind an in-flight action -- a state no engine.ps1 invocation can construct (the request never reaches the engine). Real coverage is test/worker-smoke.mjs section 10 (slow worker + short queue deadline: the queued caller refused with the code, the in-flight call completed, no kill, no restart) plus the tool-layer mapping arm in test/plugin-test.mjs and the structural arm in test/refusals-test.ps1 that pins the code OUTSIDE the decision table. wpm_status cannot surface it: it answers from the client snapshot."
+    },
+    {
+      "id": "key-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_key",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "key": "Enter"
+      },
+      "expect": "no_hwnd",
+      "note": "A key on a handle that does not identify a live window is refused before any injection primitive is reached.2) -- the contract, the host gate and the level table are in place, but Invoke-WpmAction has no scroll/key/drag/mouse arm yet, so this case cannot be executed without pretending it was. It flips back to mode:\"engine\" in the same commit that lands the branch."
+    },
+    {
+      "id": "scroll-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_scroll",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100,
+        "deltaY": -120
+      },
+      "expect": "no_hwnd",
+      "note": "No wheel message is posted to a dead handle: the hwnd check runs before the door probe.2) -- the contract, the host gate and the level table are in place, but Invoke-WpmAction has no scroll/key/drag/mouse arm yet, so this case cannot be executed without pretending it was. It flips back to mode:\"engine\" in the same commit that lands the branch."
+    },
+    {
+      "id": "hover-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_hover",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100
+      },
+      "expect": "no_hwnd",
+      "note": "Hover needs a live window to receive the mouse-move; a dead handle is refused before any measurement."
+    },
+    {
+      "id": "drag-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_drag",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100,
+        "deltaX": 20,
+        "deltaY": 20
+      },
+      "expect": "no_hwnd",
+      "note": "A drag on a dead handle is refused before either the message-door attempt or the L1 cursor path.2) -- the contract, the host gate and the level table are in place, but Invoke-WpmAction has no scroll/key/drag/mouse arm yet, so this case cannot be executed without pretending it was. It flips back to mode:\"engine\" in the same commit that lands the branch."
+    },
+    {
+      "id": "mouse-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_mouse",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100
+      },
+      "expect": "no_hwnd",
+      "note": "Mouse injection is the loudest primitive; a dead target is refused before the HUD, the cursor move or the button event.2) -- the contract, the host gate and the level table are in place, but Invoke-WpmAction has no scroll/key/drag/mouse arm yet, so this case cannot be executed without pretending it was. It flips back to mode:\"engine\" in the same commit that lands the branch."
+    },
+    {
+      "id": "sequence-dead-hwnd",
+      "mode": "engine",
+      "tool": "wpm_sequence",
+      "args": {
+        "steps": [
+          {
+            "action": "click",
+            "hwnd": "$deadHwnd",
+            "x": 100,
+            "y": 100
+          }
+        ]
+      },
+      "expect": "no_hwnd",
+      "note": "A batch whose first step names a dead handle stops at that step and reports refusedAt{index:0}; later steps do not run."
+    },
+    {
+      "id": "click-stale-snapshot",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "stale_snapshot",
+      "note": "host/engine-emitted: a label whose snapId was superseded, or an unknown snapId. Covered by test/plugin-test.mjs and the snapshot generation arm of test/decide-test.ps1; the engine-level case needs a live snapshot generation, which refusals-test.ps1 cannot build without a second worker."
+    },
+    {
+      "id": "click-stale-screenshot",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "stale_screenshot",
+      "note": "host/engine-emitted: space:'image' without a shotId, or a shotId the retention policy deleted. The old merged stale_ref is gone; this is its screenshot half."
+    },
+    {
+      "id": "window-changed",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "window_changed",
+      "note": "engine-emitted: the target's fingerprint (hwnd/rect/title/foreground set) moved between the frame and the action. Covered by test/decide-test.ps1 and test/plugin-test.mjs."
+    },
+    {
+      "id": "window-obscured",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "window_obscured",
+      "note": "engine-emitted, L1 only: WindowFromPoint at the click point names a foreign top-level window. Covered by the overlap fixture in test/takeover-test.ps1."
+    },
+    {
+      "id": "hover-unavailable",
+      "mode": "none",
+      "tool": "wpm_hover",
+      "expect": "hover_unavailable",
+      "note": "engine-emitted: no message door and no UIA element at the point. Covered by test/scroll-test.ps1."
+    },
+    {
+      "id": "window-unavailable",
+      "mode": "none",
+      "tool": "wpm_scroll",
+      "expect": "window_unavailable",
+      "note": "engine-emitted: the window vanished between decision and execution. Covered by test/plugin-test.mjs's dead-handle arm and the engine's IsWindow re-check."
+    },
+    {
+      "id": "mouse-inject-unavailable",
+      "mode": "none",
+      "tool": "wpm_mouse",
+      "expect": "mouse_inject_unavailable",
+      "note": "host-emitted from lib/index.js: mouseInjectAllowed is off (or policy is not full, or takeover:true was not sent). Covered by test/plugin-test.mjs."
+    },
+    {
+      "id": "scroll-policy-ceiling",
+      "mode": "engine",
+      "tool": "wpm_scroll",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 10,
+        "y": 10,
+        "deltaY": -120
+      },
+      "expect": "no_hwnd",
+      "note": "The cheapest executable proof for the scroll branch: a handle that is not a live window is refused before the door probe, the HUD or any primitive is reached, so the branch exists and is entered. The CEILING is not asserted here -- measured: the engine checks liveness first and applies the ceiling inside the door table afterwards, so this call answers no_hwnd. The ordering question is covered by the matching *-policy-ceiling-decision case against the decision table."
+    },
+    {
+      "id": "drag-policy-ceiling",
+      "mode": "engine",
+      "tool": "wpm_drag",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 10,
+        "y": 10,
+        "deltaX": 40,
+        "deltaY": 0
+      },
+      "expect": "no_hwnd",
+      "note": "The cheapest executable proof for the drag branch: a handle that is not a live window is refused before the door probe, the HUD or any primitive is reached, so the branch exists and is entered. The CEILING is not asserted here -- measured: the engine checks liveness first and applies the ceiling inside the door table afterwards, so this call answers no_hwnd. The ordering question is covered by the matching *-policy-ceiling-decision case against the decision table."
+    },
+    {
+      "id": "mouse-policy-ceiling",
+      "mode": "engine",
+      "tool": "wpm_mouse",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 10,
+        "y": 10
+      },
+      "expect": "no_hwnd",
+      "note": "The cheapest executable proof for the mouse branch: a handle that is not a live window is refused before the door probe, the HUD or any primitive is reached, so the branch exists and is entered. The CEILING is not asserted here -- measured: the engine checks liveness first and applies the ceiling inside the door table afterwards, so this call answers no_hwnd. The ordering question is covered by the matching *-policy-ceiling-decision case against the decision table."
+    },
+    {
+      "id": "key-policy-ceiling",
+      "mode": "engine",
+      "tool": "wpm_key",
+      "args": {
+        "hwnd": "$deadHwnd",
+        "key": "enter"
+      },
+      "expect": "no_hwnd",
+      "note": "The cheapest executable proof for the key branch: a handle that is not a live window is refused before the door probe, the HUD or any primitive is reached, so the branch exists and is entered. The CEILING is not asserted here -- measured: the engine checks liveness first and applies the ceiling inside the door table afterwards, so this call answers no_hwnd. The ordering question is covered by the matching *-policy-ceiling-decision case against the decision table."
+    },
+    {
+      "id": "key-policy-ceiling-decision",
+      "mode": "decision",
+      "tool": "wpm_key",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "readonly",
+        "requiredLevel": 1
+      },
+      "expect": "policy_denied",
+      "note": "Decision-table instance for the keyboard primitive: key is L1 unconditionally, so the readonly ceiling refuses it before the handle, the HUD or any injection primitive is consulted. Runs today, independently of the Phase B engine branch."
+    },
+    {
+      "id": "scroll-policy-ceiling-decision",
+      "mode": "decision",
+      "tool": "wpm_scroll",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "readonly",
+        "requiredLevel": 2
+      },
+      "expect": "policy_denied",
+      "note": "Decision-table instance for scroll: its worstLevel is 2 (the UIA Scroll fallback is one self-reversing flash), so readonly refuses it while quiet and above permit it. Runs today, independently of the Phase B engine branch."
+    },
+    {
+      "id": "drag-policy-ceiling-decision",
+      "mode": "decision",
+      "tool": "wpm_drag",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "balanced",
+        "requiredLevel": 1
+      },
+      "expect": "policy_denied",
+      "note": "Decision-table instance for drag: worstLevel is 1 (when no message door can serve the drag the real cursor is used), so the default balanced ceiling refuses it. Runs today, independently of the Phase B engine branch."
+    },
+    {
+      "id": "mouse-policy-ceiling-decision",
+      "mode": "decision",
+      "tool": "wpm_mouse",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "balanced",
+        "requiredLevel": 1
+      },
+      "expect": "policy_denied",
+      "note": "Decision-table instance for mouse injection: L1 unconditionally, so balanced refuses it before the host three-condition gate is even reached. The host gate itself is asserted in test/plugin-test.mjs."
     }
   ]
 }

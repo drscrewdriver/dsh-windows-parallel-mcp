@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "Drive a Windows window over MCP stdio: quiet by default, one policy ceiling, coded refusals.",
-  "version": "0.25.0-rc.0",
+  "version": "0.25.0-rc.1",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.25.0-rc.0",
+      "version": "0.25.0-rc.1",
       "transport": {
         "type": "stdio"
       },
@@ -38,6 +38,26 @@
         {
           "name": "WPM_APP_LAUNCH_ALLOW",
           "description": "Comma-separated exact-name whitelist for launch (case-folded, no wildcard, no prefix match). Empty by default. A whitelist vouches for a program, not for the arguments it is given; both the target and the arguments are written to the audit log."
+        },
+        {
+          "name": "WPM_MOUSE_INJECT_ALLOWED",
+          "description": "Capability switch for action=mouse (mouse button down/up by synthetic input). Default false. It also needs WPM_POLICY=full and an explicit takeover:true, so this switch alone does not enable it: a missing condition is refused with mouse_inject_unavailable rather than downgraded into a window-message click."
+        },
+        {
+          "name": "WPM_REQUIRE_SYSTEM_INPUT_APPROVAL",
+          "description": "Require a one-time human approval the first time this agent asks for L1 system input. Default true: with no approval service reachable, L1 is refused with approval_unavailable instead of running unapproved. Setting it false is the documented unattended mode, and the audit line then records approved=false."
+        },
+        {
+          "name": "WPM_APP_CONSENT_MODE",
+          "description": "Per-application consent: off (default) | allowlist. In allowlist mode a writing action may only target an exe on WPM_APP_CONSENT_ALLOW or the window currently in the foreground; anything else is refused with app_consent_denied before the worker acts. Reads are never filtered."
+        },
+        {
+          "name": "WPM_APP_CONSENT_ALLOW",
+          "description": "Comma-separated exact exe names or full paths for the per-application allowlist (case-insensitive, no wildcard). Empty by default. With allowlist mode on and an empty list, only the foreground window may be written to."
+        },
+        {
+          "name": "WPM_MCP_SYSTEM_INPUT",
+          "description": "What this stdio projection does with L1 system input: deny (default) | allow. It has no agent and no approval seam, so deny refuses L1 with approval_unavailable; allow lets it run and records every such call as unapproved. The two channels are not allowed to disagree silently about consent."
         },
         {
           "name": "WPM_POLICY_IDLE_MS",

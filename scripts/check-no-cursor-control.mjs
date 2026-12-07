@@ -21,14 +21,37 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+// 0.25.0 SPLIT SendInput BY FILE, and that is the whole point of the split. The mouse-injection ban was
+// never about the CALL, it was about what a file could construct: one injector that can build both a key
+// and a click is a clicker. So the permission is per (primitive, file):
+//   * input-inject.ps1  may call SendInput and construct ONLY INPUT_KEYBOARD -- 'the keyboard injector
+//     cannot click' stays a structural fact;
+//   * mouse-inject.ps1  may call SendInput and name ONLY the six button constants -- it has no MOVE, no
+//     WHEEL and no ABSOLUTE flag, so it cannot move the pointer, and movement remains SetCursorPos in
+//     takeover.ps1 where the restore lives.
+// Any other file naming SendInput is still a red build, and MOUSEEVENTF_* stays banned everywhere except
+// the one mouse file (see ALLOWED_CONSTANTS below).
 const ALLOWED = {
   SetCursorPos: 'src/engine/takeover.ps1',
-  SendInput: 'src/engine/input-inject.ps1',
+  SendInput: ['src/engine/input-inject.ps1', 'src/engine/mouse-inject.ps1'],
 };
+
+// The button constants are permitted in exactly one file. Everything else in the MOUSEEVENTF_ family
+// (MOVE, ABSOLUTE, WHEEL, XDOWN/XUP, HWHEEL) stays banned repo-wide, so a `mouse` action can press and
+// release a button and nothing else.
+const BUTTON_CONSTANTS = [
+  'MOUSEEVENTF_LEFTDOWN', 'MOUSEEVENTF_LEFTUP',
+  'MOUSEEVENTF_RIGHTDOWN', 'MOUSEEVENTF_RIGHTUP',
+  'MOUSEEVENTF_MIDDLEDOWN', 'MOUSEEVENTF_MIDDLEUP',
+];
+const BUTTON_CONSTANT_FILE = 'src/engine/mouse-inject.ps1';
 
 // Anything here can move the real cursor, synthesize input, or install a global hook. Banned everywhere.
 const FORBIDDEN = [
-  { re: /\bMOUSEEVENTF_[A-Z_]*/, name: 'MOUSEEVENTF_* (constructs a mouse event)' },
+  // 0.25.0: the family is still banned, but the six button constants are carved out of it in ONE file
+  // (handled below). A negative lookahead keeps this arm strong: any OTHER MOUSEEVENTF_ name -- MOVE,
+  // ABSOLUTE, WHEEL, HWHEEL, XDOWN, XUP, and anything Windows adds later -- is a hit in every file.
+  { re: /\bMOUSEEVENTF_(?!LEFTDOWN|LEFTUP|RIGHTDOWN|RIGHTUP|MIDDLEDOWN|MIDDLEUP)[A-Z_]*/, name: 'MOUSEEVENTF_* (constructs a mouse event)' },
   { re: /\bmouse_event\b/, name: 'mouse_event (legacy synthetic click)' },
   { re: /\bkeybd_event\b/, name: 'keybd_event (legacy synthetic key)' },
   { re: /\bEVENT_(MOUSE|KEYBOARD)/, name: 'WinEventHook injection constants' },
@@ -69,20 +92,38 @@ for (const f of files) {
     // parentheses, so the call is the thing to confine.
     const m = new RegExp('\\b' + symbol + '\\s*\\(').exec(code);
     if (!m) continue;
-    if (f === file) allowedHits.push(`${f}: ${symbol} (whitelisted)`);
-    else hits.push(`${f}: ${symbol} is only allowed in ${file}`);
+    const homes = Array.isArray(file) ? file : [file];
+    if (homes.includes(f)) allowedHits.push(`${f}: ${symbol} (whitelisted)`);
+    else hits.push(`${f}: ${symbol} is only allowed in ${homes.join(' or ')}`);
+  }
+  // The button constants: allowed in the one mouse file, banned in every other engine file. Named
+  // separately from FORBIDDEN so the message says which rule was broken.
+  for (const c of BUTTON_CONSTANTS) {
+    if (!new RegExp('\\b' + c + '\\b').test(code)) continue;
+    if (f === BUTTON_CONSTANT_FILE) allowedHits.push(`${f}: ${c} (button-only)`);
+    else hits.push(`${f}: ${c} is only allowed in ${BUTTON_CONSTANT_FILE} (the button-only injector)`);
   }
 }
 
 // A whitelisted primitive that no file uses means the whitelist is a fiction -- or the file was renamed.
 for (const [symbol, file] of Object.entries(ALLOWED)) {
-  if (!files.includes(file.split('\\').join('/'))) {
-    hits.push(`${symbol} is whitelisted for ${file}, which does not exist`);
-    continue;
+  for (const home of (Array.isArray(file) ? file : [file])) {
+    const rel = home.split('\\').join('/');
+    if (!files.includes(rel)) {
+      hits.push(`${symbol} is whitelisted for ${home}, which does not exist`);
+      continue;
+    }
+    if (!allowedHits.some((h) => h.startsWith(`${rel}: ${symbol} `))) {
+      hits.push(`${home} is whitelisted for ${symbol} but never uses it`);
+    }
   }
-  if (!allowedHits.some((h) => h.startsWith(`${file.split('\\').join('/')}: ${symbol} `))) {
-    hits.push(`${file} is whitelisted for ${symbol} but never uses it`);
-  }
+}
+// The mouse file must be the ONLY place the button constants live, and it must actually use them --
+// otherwise the carve-out is either dead or has leaked.
+if (!files.includes(BUTTON_CONSTANT_FILE)) {
+  hits.push(`the button-constant whitelist names ${BUTTON_CONSTANT_FILE}, which does not exist`);
+} else if (!allowedHits.some((h) => h.startsWith(`${BUTTON_CONSTANT_FILE}: MOUSEEVENTF_`))) {
+  hits.push(`${BUTTON_CONSTANT_FILE} is whitelisted for the button constants but never names one`);
 }
 
 if (hits.length) {

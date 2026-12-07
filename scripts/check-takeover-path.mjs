@@ -32,6 +32,7 @@ function loadEngine() {
 
 const TAKE = 'src/engine/takeover.ps1';
 const INJECT = 'src/engine/input-inject.ps1';
+const MOUSE_INJECT = 'src/engine/mouse-inject.ps1';
 const ENGINE_PS = 'src/engine/engine.ps1';
 const HUD = 'src/engine/hud.ps1';
 
@@ -52,8 +53,14 @@ function inspect(map) {
     if (/\bSetCursorPos\s*\(/.test(code) && file !== TAKE) {
       add('G1', `${file} calls SetCursorPos; it is only allowed in ${TAKE}`);
     }
-    if (/\bSendInput\s*\(/.test(code) && file !== INJECT) {
-      add('G1', `${file} calls SendInput; it is only allowed in ${INJECT}`);
+    // 0.25.0: SendInput is allowed in the keyboard injector AND in the button-only mouse injector. The
+    // confinement argument is unchanged -- it is now per (primitive, constructible-event), and the
+    // tighter sibling gate scripts/check-no-cursor-control.mjs proves what each file may BUILD (only
+    // INPUT_KEYBOARD there; only the six button constants here). This arm keeps the blast radius at two
+    // named files rather than "anywhere".
+    const injectHomes = [INJECT, MOUSE_INJECT];
+    if (/\bSendInput\s*\(/.test(code) && !injectHomes.includes(file)) {
+      add('G1', `${file} calls SendInput; it is only allowed in ${injectHomes.join(' or ')}`);
     }
   }
   if (!map.has(TAKE)) add('G1', `${TAKE} is missing -- the cursor primitive has no home`);

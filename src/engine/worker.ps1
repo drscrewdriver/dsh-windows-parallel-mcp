@@ -60,29 +60,19 @@ function Get-Arg($Bag, [string]$Name, $Default = $null) {
 # but the engine is not". It is a diagnostic only: no protocol line is written before a request.
 [Console]::Error.WriteLine('wpm-worker ready engine=' + $EngineRoot)
 
-while ($true) {
-  $line = [Console]::In.ReadLine()
-  if ($null -eq $line) { break }            # parent closed stdin: orderly shutdown
-  if ($line.Trim() -eq '') { continue }
-
-  $req = $null
-  try { $req = $line | ConvertFrom-Json } catch {
-    Write-Response '' @{ id = ''; ok = $false; error = 'request is not valid JSON: ' + $_.Exception.Message; code = '' }
-    continue
-  }
-
-  $id = [string](Get-Arg $req 'id' '')
-  $action = [string](Get-Arg $req 'action' '')
-
-  try {
-    switch ($action) {
+function Invoke-WpmWorkerAction($req, [string]$action) {
+  # ONE DISPATCH TABLE FOR EVERY ACTION, extracted from the request loop so a sequence batch can run
+  # the SAME cases instead of a second, drifting copy. The loop owns the protocol (id, JSON framing,
+  # and the catch that turns a throw into an error response); this function owns the action and
+  # returns the payload, or $null when nothing was produced.
+  switch ($action) {
       'windows' {
         $list = @(Get-WpmWindowList)
-        Write-Response $id @{ id = $id; ok = $true; result = @{ windows = $list; count = $list.Count } }
+        return @{ ok = $true; result = @{ windows = $list; count = $list.Count } }
       }
       'status' {
         $st = Get-WpmStatus
-        Write-Response $id @{ id = $id; ok = $true; result = $st }
+        return @{ ok = $true; result = $st }
       }
       'overlay' {
         # Product surface (task_54): the marker + Ctrl+Alt+Q. `on` starts/stops the overlay thread;
@@ -104,7 +94,7 @@ while ($true) {
         $mx = [int](Get-Arg $req 'x' -1)
         $my = [int](Get-Arg $req 'y' -1)
         if ($on -and $mx -ge 0 -and $my -ge 0) { [void](Set-WpmOverlayMarker -X $mx -Y $my) }
-        Write-Response $id @{ id = $id; ok = $true; result = @{ start = $r; state = $st } }
+        return @{ ok = $true; result = @{ start = $r; state = $st } }
       }
       'marker' {
         . (Join-Path $EngineRoot 'overlay.ps1')
@@ -112,7 +102,7 @@ while ($true) {
         $my = [int](Get-Arg $req 'y' -1)
         $hide = [bool](Get-Arg $req 'hide' $false)
         $r = Set-WpmOverlayMarker -X $mx -Y $my -Hide:$hide
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'pause' {
         # Owner control. Kept in the worker rather than in Node so the pause flag lives in exactly
@@ -120,7 +110,7 @@ while ($true) {
         # forgot it.
         $on = [bool](Get-Arg $req 'on' $true)
         Set-WpmPaused $on 'owner'
-        Write-Response $id @{ id = $id; ok = $true; result = @{ paused = $on } }
+        return @{ ok = $true; result = @{ paused = $on } }
       }
       'click' {
         # R3: takeover/keyInput travel as explicit request fields. The HOST half is what enforces the
@@ -143,7 +133,7 @@ while ($true) {
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'type' {
         # caretPosition is forwarded as given: the engine's ValidateSet is the single place that decides
@@ -166,7 +156,135 @@ while ($true) {
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
+      }
+      'scroll' {
+        # 0.25.0: L4 when a message door serves the wheel, L2 when it has to be the UIA Scroll pattern.
+        # The engine chooses; this case only forwards the geometry and the level the host computed.
+        $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action scroll `
+          -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1)) `
+          -DeltaX ([int](Get-Arg $req 'deltaX' 0)) -DeltaY ([int](Get-Arg $req 'deltaY' 0)) `
+          -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
+          -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
+          -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false))
+        return @{ ok = $true; result = $r }
+      }
+      'key' {
+        # 0.25.0: L1 only. The host gate (keyInjectAllowed + takeover + the one-time approval) already
+        # ran; the engine re-checks the foreground, because SendInput writes to whatever is in front.
+        $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action key `
+          -KeyName ([string](Get-Arg $req 'key' '')) `
+          -Modifiers ([string[]]@(Get-Arg $req 'modifiers' @())) `
+          -Direction ([string](Get-Arg $req 'direction' 'press')) `
+          -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
+          -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
+          -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
+          -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
+          -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
+          -KeyInject:([bool]$true) `
+          -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
+        return @{ ok = $true; result = $r }
+      }
+      'drag' {
+        # 0.25.0: the message door first (L4). The engine falls back to a refusal naming takeover rather
+        # than half-dragging, so this case forwards the takeover fields too -- when a doorless target is
+        # asked to drag with takeover:true the L1 path is the one that runs.
+        $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action drag `
+          -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1)) `
+          -DeltaX ([int](Get-Arg $req 'deltaX' 0)) -DeltaY ([int](Get-Arg $req 'deltaY' 0)) `
+          -MouseButton ([string](Get-Arg $req 'mouseButton' 'left')) `
+          -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
+          -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
+          -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
+          -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
+          -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
+          -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
+        return @{ ok = $true; result = $r }
+      }
+      'mouse' {
+        # 0.25.0: L1 only, and the ONLY action that reaches src/engine/mouse-inject.ps1. Three host
+        # gates already ran before this request existed (mouseInjectAllowed, policy 'full', takeover).
+        $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action mouse `
+          -MouseButton ([string](Get-Arg $req 'mouseButton' 'left')) `
+          -Direction ([string](Get-Arg $req 'direction' 'down')) `
+          -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
+          -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
+          -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
+          -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
+          -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
+          -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
+          -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
+        return @{ ok = $true; result = $r }
+      }
+      'sequence' {
+        # 0.25.0: a batch runs INSIDE the worker. Two reasons, both measured-cost arguments: N steps
+        # would otherwise be N process round trips through the request FIFO, and stopping on the first
+        # refusal is only possible where the loop runs. The host has already judged the batch by its
+        # loudest step and refused it WHOLE if the ceiling excluded that step, so reaching here means
+        # every step was authorised.
+        #
+        # NOT A TRANSACTION, and the result says so: `completed` lists what ran, `refusedAt` names the
+        # step that stopped it, and nothing is rolled back. A caller that needs atomicity must not use
+        # a batch -- undoing a UI action is not something this product can promise.
+        $steps = @(Get-Arg $req 'steps' @())
+        if ($steps.Count -eq 0) {
+          # The host refuses an empty batch before it ever builds a request (lib/index.js normalizeSteps),
+          # but a DIRECT worker caller can still send one -- and answering '0/0 steps ran, ok:true' would
+          # report a success for a batch that could not have done anything. Measured on 2025-12-07 by
+          # test/primitives-test.mjs, which is the arm that now holds this.
+          return @{ ok = $false; code = 'invalid_argument'; error = 'sequence needs a non-empty steps array; nothing ran' }
+        }
+        $completed = @()
+        $refusedAt = $null
+        $idx = 0
+        foreach ($step in $steps) {
+          $sat = [string](Get-Arg $step 'action' '')
+          $sub = Invoke-WpmWorkerAction $step $sat
+          $subResult = if ($null -ne $sub -and $sub.ContainsKey('result')) { $sub.result } else { @{} }
+          $subCode = if ($subResult -is [hashtable] -and $subResult.ContainsKey('refusal')) { [string]$subResult.refusal } else { '' }
+          $stepOk = ($null -ne $sub) -and ([bool]$sub.ok) -and ($subCode -eq '')
+          $completed += @{ index = $idx; action = $sat; ok = [bool]$stepOk; code = $subCode; result = $subResult }
+          if (-not $stepOk) {
+            $refusedAt = @{ index = $idx; action = $sat; code = $subCode }
+            break
+          }
+          $idx++
+        }
+        $batchOk = ($null -eq $refusedAt)
+        return @{ ok = $true; result = @{ ok = [bool]$batchOk; completed = @($completed);
+          refusedAt = $refusedAt; ranCount = @($completed).Count; requested = @($steps).Count;
+          detail = $(if ($batchOk) { "sequence: $($completed.Count)/$(@($steps).Count) step(s) ran" } else { "sequence stopped at step $($refusedAt.index) ($($refusedAt.action)) with code '$($refusedAt.code)'; $($completed.Count) step(s) ran and none were undone" }) } }
+      }
+      'target' {
+        # 0.25.0: the per-application consent probe. The HOST cannot map a hwnd to an executable -- that
+        # is a process-table read, which only this half can do -- so allowlist mode asks here once per
+        # target before the write. Read-only and side-effect free: it opens no window, presses nothing.
+        # An unreadable owner answers ok=false with the reason, which the host turns into
+        # app_consent_denied -- 'could not check' must never read as 'allowed'.
+        $h = [IntPtr][int64]([string](Get-Arg $req 'hwnd' ''))
+        Write-Response $id @{ id = $id; ok = $true; result = (Get-WpmWindowOwner -Hwnd $h) }
+      }
+      'hover' {
+        # 0.25.0: L4 by construction -- no cursor, no button, no focus. The engine chooses between the
+        # message door and the UIA element at the point, and refuses with hover_unavailable when neither
+        # can answer, because an empty success would be indistinguishable from 'nothing is there'.
+        $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action hover `
+          -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1)) `
+          -SettleMs ([int](Get-Arg $req 'settleMs' 350)) `
+          -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
+          -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
+          -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false))
+        return @{ ok = $true; result = $r }
       }
       'focus' {
         $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action focus `
@@ -181,7 +299,7 @@ while ($true) {
           -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       # ---- 0.22.0 the privileged helper, read-only surface ---------------------------------------
       # STATUS ONLY. There is deliberately no `start` verb here: launching the helper blocks on a human
@@ -192,7 +310,7 @@ while ($true) {
       # whether a helper is answering the pipe this worker generated the name for.
       'elevation' {
         $st = Get-WpmElevStatus
-        Write-Response $id @{ id = $id; ok = $true; result = $st }
+        return @{ ok = $true; result = $st }
       }
       'snapshot' {
         # Read path (0.5.0). The cap comes from the host settings (snapshotMaxElements), which sends it
@@ -203,21 +321,21 @@ while ($true) {
           -InteractableOnly ([bool](Get-Arg $req 'interactableOnly' $true)) `
           -SinceSnapId ([string](Get-Arg $req 'sinceSnapId' '')) `
           -Intent ([string](Get-Arg $req 'intent' ''))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'screenshot' {
         $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action screenshot `
           -FullScreen ([bool](Get-Arg $req 'fullScreen' $false)) `
           -MaxWidth ([int](Get-Arg $req 'maxWidth' 0)) `
           -ShotsKeep ([int](Get-Arg $req 'shotsKeep' 10))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'preview' {
         # Silent by construction: the marker is a click-through request and nothing is serialised into
         # any input queue. No proof window is produced -- there is no action to prove.
         $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action preview `
           -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       # ---- 0.7.0 desktop actions ---------------------------------------------------------------
       # These three are dispatched to Invoke-WpmDesktopAction rather than Invoke-WpmAction: they choose
@@ -240,7 +358,7 @@ while ($true) {
           -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
           -AppLaunchAllowed:([bool](Get-Arg $req 'launchAllowed' $false)) `
           -AppLaunchAllow ([string[]]@($allow))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'clipboard' {
         $r = Invoke-WpmDesktopAction -Action clipboard `
@@ -249,7 +367,7 @@ while ($true) {
           -Text ([string](Get-Arg $req 'text' '')) `
           -ShotId ([string](Get-Arg $req 'shotId' '')) `
           -MaxChars ([int](Get-Arg $req 'maxChars' 65536))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'window' {
         # 0.23.0: the third desktop action that can face an elevated target. `launch` and `clipboard` stay
@@ -261,7 +379,7 @@ while ($true) {
           -X ([int](Get-Arg $req 'x' 0)) -Y ([int](Get-Arg $req 'y' 0)) `
           -Width ([int](Get-Arg $req 'width' 0)) -Height ([int](Get-Arg $req 'height' 0)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
-        Write-Response $id @{ id = $id; ok = $true; result = $r }
+        return @{ ok = $true; result = $r }
       }
       'hud' {
         # Product surface for tests and for the owner: start/stop the HUD on its own, so its window
@@ -275,7 +393,7 @@ while ($true) {
           $r = Stop-WpmHud
           $st = $r.state
         }
-        Write-Response $id @{ id = $id; ok = $true; result = @{ hud = $st } }
+        return @{ ok = $true; result = @{ hud = $st } }
       }
       'takeover' {
         # Alias of 'hud' on purpose: the HUD IS the takeover precondition, so "takeover on" and "hud on"
@@ -289,7 +407,7 @@ while ($true) {
           $r = Stop-WpmHud
           $st = $r.state
         }
-        Write-Response $id @{ id = $id; ok = $true; result = @{ hud = $st; stance = 'takeover requires the host setting takeoverAllowed; the HUD is the hard precondition' } }
+        return @{ ok = $true; result = @{ hud = $st; stance = 'takeover requires the host setting takeoverAllowed; the HUD is the hard precondition' } }
       }
       'abort' {
         # IMMEDIATE ANSWER, and it must not wait for anything. This is the host's signal -> worker path;
@@ -305,7 +423,7 @@ while ($true) {
           Set-Content -LiteralPath $latch -Value 'abort' -Encoding ASCII -ErrorAction Stop
           $written = $true
         } catch { }
-        Write-Response $id @{ id = $id; ok = $true; result = @{ aborted = $true; latch = $latch; latchWritten = $written; flagSet = [bool][WpmCtl]::TakeoverAbort } }
+        return @{ ok = $true; result = @{ aborted = $true; latch = $latch; latchWritten = $written; flagSet = [bool][WpmCtl]::TakeoverAbort } }
       }
       'ping' {
         # `text` is echoed back verbatim. That is not decoration: the protocol's encoding is a real
@@ -313,11 +431,36 @@ while ($true) {
         # non-ASCII string survives Node -> stdin -> PowerShell -> stdout -> Node unchanged. The tool
         # surface deliberately does not expose this action.
         $echo = [string](Get-Arg $req 'text' '')
-        Write-Response $id @{ id = $id; ok = $true; result = @{ pong = $true; pid = $PID; text = $echo; len = $echo.Length } }
+        return @{ ok = $true; result = @{ pong = $true; pid = $PID; text = $echo; len = $echo.Length } }
       }
       default {
-        Write-Response $id @{ id = $id; ok = $false; error = "unknown action '$action'"; code = '' }
+        return @{ ok = $false; error = "unknown action '$action'"; code = '' }
       }
+  }
+  return $null
+}
+
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }            # parent closed stdin: orderly shutdown
+  if ($line.Trim() -eq '') { continue }
+
+  $req = $null
+  try { $req = $line | ConvertFrom-Json } catch {
+    Write-Response '' @{ id = ''; ok = $false; error = 'request is not valid JSON: ' + $_.Exception.Message; code = '' }
+    continue
+  }
+
+  $id = [string](Get-Arg $req 'id' '')
+  $action = [string](Get-Arg $req 'action' '')
+
+  try {
+    $payload = Invoke-WpmWorkerAction $req $action
+    if ($null -ne $payload) {
+      # The `id` belongs to the protocol, not to the action, so the dispatch function does not carry it.
+      # Put it back HERE rather than inside every case: one place to get the correlation right.
+      $payload['id'] = $id
+      Write-Response $id $payload
     }
   } catch {
     # The action threw. The engine's own refusals are returned as ok=$true results carrying

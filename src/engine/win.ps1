@@ -335,6 +335,55 @@ public static class WpmWin
         return "ok|" + p.X + "," + p.Y;
     }
 
+    // 0.25.0: the WHEEL message, for `scroll`. WM_MOUSEWHEEL carries SCREEN coordinates in lParam (the
+    // one mouse message that does -- the button messages are client-relative), and its wParam holds the
+    // delta in the HIGH word and the key state in the LOW word. Getting that backwards is the classic
+    // "scroll does nothing" bug: a delta placed in the low word is read as a modifier key state and the
+    // application ignores the wheel entirely. Measured on this host against a WinForms list.
+    public static string MessageWheel(IntPtr child, int screenX, int screenY, int delta)
+    {
+        IntPtr w = (IntPtr)((delta & 0xFFFF) << 16);
+        IntPtr lp = (IntPtr)((screenY * 0x10000) + (screenX & 0xFFFF));
+        SendMessageW(child, 0x020A, w, lp);
+        return "ok|" + delta;
+    }
+
+    // 0.25.0: a DRAG through the message door, for `drag` on a classic child. Three messages in the
+    // order the control expects, all client-relative, with a short gap between them: some controls
+    // coalesce two messages that arrive in the same tick and see the drag as a click. MK_LBUTTON is
+    // carried in the move so the control knows the button is still down.
+    public static string MessageDrag(IntPtr child, int fromX, int fromY, int toX, int toY, int button)
+    {
+        POINT a = new POINT(); a.X = fromX; a.Y = fromY;
+        POINT b = new POINT(); b.X = toX; b.Y = toY;
+        if (!ScreenToClient(child, ref a) || !ScreenToClient(child, ref b)) return "convert-failed";
+        uint down, up; IntPtr mk;
+        if (button == 2) { down = 0x0204; up = 0x0205; mk = (IntPtr)2; }
+        else if (button == 3) { down = 0x0207; up = 0x0208; mk = (IntPtr)16; }
+        else { down = 0x0201; up = 0x0202; mk = (IntPtr)1; }
+        IntPtr lpA = (IntPtr)((a.Y * 0x10000) + (a.X & 0xFFFF));
+        IntPtr lpB = (IntPtr)((b.Y * 0x10000) + (b.X & 0xFFFF));
+        SendMessageW(child, down, mk, lpA);
+        Thread.Sleep(30);
+        SendMessageW(child, 0x0200, mk, lpB);
+        Thread.Sleep(30);
+        SendMessageW(child, up, IntPtr.Zero, lpB);
+        return "ok|" + a.X + "," + a.Y + "->" + b.X + "," + b.Y;
+    }
+
+    // 0.25.0: a MOVE message, for `hover`. Deliberately the same door and the same lParam conversion as
+    // MessageClick, because a hover is the click's first half and nothing else: no button is pressed, no
+    // cursor is moved, no foreground is taken. WM_MOUSEMOVE is what an application listens to in order to
+    // reveal a tooltip or light up a row, so delivering it is the quiet way to answer 'what is here'.
+    public static string MessageMove(IntPtr child, int screenX, int screenY)
+    {
+        POINT p = new POINT(); p.X = screenX; p.Y = screenY;
+        if (!ScreenToClient(child, ref p)) return "convert-failed";
+        IntPtr lp = (IntPtr)((p.Y * 0x10000) + (p.X & 0xFFFF));
+        SendMessageW(child, 0x0200, IntPtr.Zero, lp);
+        return "ok|" + p.X + "," + p.Y;
+    }
+
     public static string MessageText(IntPtr child, string text, bool replace)
     {
         if (!replace)
@@ -622,6 +671,7 @@ function Get-WpmUiaCached {
       select = 'System.Windows.Automation.SelectionItemPattern'
       legacy = 'System.Windows.Automation.LegacyIAccessiblePattern'
       range  = 'System.Windows.Automation.RangeValuePattern'
+      scroll = 'System.Windows.Automation.ScrollPattern'
     }
     foreach ($k in $map.Keys) {
       try {
@@ -1569,6 +1619,13 @@ function Get-WpmSnapshotTree {
     frameInset = @{ left = $insetL; top = $insetT; right = $insetR; bottom = $insetB }
     intent = $Intent
     createdAtUtcMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    # 0.25.0 window_changed fingerprint: what the frame was taken AGAINST. Three fields, chosen because
+    # each is something a caller's action can be invalidated by and none of them is a guess: the window's
+    # own rect, its title, and whether it still exists. The foreground is deliberately NOT recorded --
+    # the owner alt-tabbing does not move a control, and refusing on it would make the product unusable
+    # on a busy desktop (the same argument that keeps the occlusion check out of the message door).
+    fpRect = (Get-WpmWindowRectText -Hwnd $Hwnd)
+    fpTitle = (Get-WpmWindowTitle -Hwnd $Hwnd)
     total = $total
     count = $rows.Count
     outsideFrame = $outsideFrame
@@ -1596,6 +1653,89 @@ function Get-WpmSnapshotTree {
     frameInset = @{ left = $insetL; top = $insetT; right = $insetR; bottom = $insetB }
     intent = $Intent; total = $total; count = $rows.Count; outsideFrame = $outsideFrame
     truncated = $truncated; elements = @($rows); delta = $delta }
+}
+
+function Get-WpmWindowOwner {
+  <#
+    0.25.0: who owns this window, for the per-application consent gate.
+    Three facts, and the third is the one that makes the gate affordable: `foreground` is answered
+    HERE, from the same GetForegroundWindow the audit line reads, so the host does not have to guess
+    'is this the window the owner is looking at' from a separate call that could disagree.
+
+    THE EXE IS BEST EFFORT ON PURPOSE, AND AN EMPTY ANSWER IS NOT AN ERROR. Reading MainModule on a
+    higher-integrity process throws (access denied), and that is exactly the case where refusing is
+    correct: the host's gate treats an unidentifiable target as NOT allowed, because 'could not check'
+    must never read as 'allowed'. Returning ok=false here is how that sentence travels.
+  #>
+  param([IntPtr]$Hwnd)
+  $out = @{ ok = $false; hwnd = ''; pid = 0; exe = ''; title = ''; foreground = $false; reason = '' }
+  if (-not $Hwnd -or $Hwnd -eq [IntPtr]::Zero) { $out.reason = 'no hwnd'; return $out }
+  $out.hwnd = $Hwnd.ToInt64().ToString()
+  try { $out.title = [WpmWin]::Txt($Hwnd) } catch { }
+  try { $out.foreground = ([WpmWin]::Fg() -eq $out.hwnd) } catch { }
+  $procId = 0
+  try { $procId = [int][WpmWin]::PidOf($Hwnd) } catch { }
+  $out.pid = $procId
+  if ($procId -le 0) { $out.reason = 'the window reports no owning process'; return $out }
+  $pr = $null
+  try { $pr = [System.Diagnostics.Process]::GetProcessById($procId) } catch {
+    $out.reason = 'the owning process is gone or unreadable'; return $out
+  }
+  try { $out.exe = [string]$pr.MainModule.FileName } catch {
+    # An elevated target lands here. The identity could not be established, so ok stays false and the
+    # gate refuses -- deliberately, and with the OS's own reason attached for the caller to read.
+    $out.reason = 'the owning process could not be inspected (access denied on a higher-integrity target)'
+    return $out
+  }
+  if (-not $out.exe) { $out.reason = 'the owning process reported no module path'; return $out }
+  $out.ok = $true
+  return $out
+}
+
+function Get-WpmWindowRectText {
+  # One string for a window rect, used as a fingerprint half. '0,0,0,0' means the rect could not be
+  # read -- kept distinct from a real zero-sized window so a comparison cannot accidentally match.
+  param([IntPtr]$Hwnd)
+  if (-not $Hwnd -or $Hwnd -eq [IntPtr]::Zero) { return '0,0,0,0' }
+  $r = New-Object 'WpmWin+RECT'
+  if (-not [WpmWin]::GetWindowRect($Hwnd, [ref]$r)) { return '0,0,0,0' }
+  return "$($r.Left),$($r.Top),$($r.Right),$($r.Bottom)"
+}
+
+function Get-WpmWindowTitle {
+  # Best effort by design: a window with no title is a real answer (''), and a title that cannot be
+  # read must not throw in the middle of a decision. The fingerprint treats '' as a value, not a miss.
+  param([IntPtr]$Hwnd)
+  try { return [string][WpmWin]::Txt($Hwnd) } catch { return '' }
+}
+
+function Get-WpmFrameChanged {
+  <#
+    0.25.0 window_changed. Compare a snapshot frame's fingerprint against the window AS IT IS NOW.
+    Returns @{ changed; detail }. `changed` is true only when a field the frame recorded has actually
+    moved -- an unreadable current rect is reported as changed, because 'could not measure' must not
+    read as 'unchanged' in a check whose whole job is to stop an action against a layout nobody saw.
+    A snapId this worker never issued is NOT this code's business: the label resolver already refuses
+    it as stale_snapshot, and reporting two codes for one fault would make the caller choose.
+  #>
+  param([IntPtr]$Hwnd, [string]$SnapId)
+  $snap = $null
+  foreach ($s in @($script:WpmSnapshots)) {
+    if ($s -and $SnapId -and $s.snapId -eq $SnapId) { $snap = $s; break }
+  }
+  if (-not $snap) { return @{ changed = $false; detail = '' } }
+  $nowRect = Get-WpmWindowRectText -Hwnd $Hwnd
+  $nowTitle = Get-WpmWindowTitle -Hwnd $Hwnd
+  $wasRect = if ($snap.ContainsKey('fpRect')) { [string]$snap.fpRect } else { '' }
+  $wasTitle = if ($snap.ContainsKey('fpTitle')) { [string]$snap.fpTitle } else { '' }
+  if (-not $wasRect) { return @{ changed = $false; detail = '' } }
+  $moved = ($nowRect -ne $wasRect)
+  $retitled = ($nowTitle -ne $wasTitle)
+  if (-not $moved -and -not $retitled) { return @{ changed = $false; detail = '' } }
+  $parts = @()
+  if ($moved) { $parts += "rect was $wasRect, is now $nowRect" }
+  if ($retitled) { $parts += "title was '$wasTitle', is now '$nowTitle'" }
+  return @{ changed = $true; detail = ($parts -join '; ') }
 }
 
 function Resolve-WpmSnapshotLabel {

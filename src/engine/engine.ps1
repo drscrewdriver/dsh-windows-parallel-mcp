@@ -131,6 +131,33 @@ function Resolve-WpmChildAtPoint([IntPtr]$Hwnd, [int]$X, [int]$Y) {
   return [IntPtr]::Zero
 }
 
+function Test-WpmPointObscured([IntPtr]$Hwnd, [int]$X, [int]$Y) {
+  # 0.25.0 window_obscured. Is the screen point covered by something that is NOT this window?
+  #
+  # The test is the same one the door probe already makes, asked for a different purpose: a point is
+  # OURS when WindowFromPoint resolves to the target itself or to one of its descendants, and FOREIGN
+  # otherwise. Two properties are deliberate:
+  #   * the target's own children count as ours. A click on a button inside the window hits the BUTTON,
+  #     not the top-level frame, and calling that 'obscured' would refuse every real click in the product.
+  #   * an unreadable hit test (Zero) is reported as NOT obscured. That is the opposite of the fail-closed
+  #     rule used elsewhere, and the reason is that this check is an EXTRA refusal on top of a path that
+  #     already refuses: refusing on an unmeasurable point would turn a desktop where WindowFromPoint is
+  #     unavailable into a desktop where L1 never works at all. The message door and the label path are
+  #     unaffected either way, which is where the safety actually lives.
+  #
+  # Returns @{ obscured; coverHwnd; coverClass }.
+  $out = @{ obscured = $false; coverHwnd = ''; coverClass = '' }
+  $p = New-Object 'WpmWin+POINT'
+  $p.X = $X; $p.Y = $Y
+  $hit = [WpmWin]::WindowFromPoint($p)
+  if ($hit -eq [IntPtr]::Zero) { return $out }
+  if ([WpmWin]::Root($hit) -eq $Hwnd) { return $out }
+  $out.obscured = $true
+  $out.coverHwnd = $hit.ToInt64().ToString()
+  $out.coverClass = [WpmWin]::Cls($hit)
+  return $out
+}
+
 function Get-WpmProofWindow {
   <#
     Sample cursor / foreground / focused-control / last-PHYSICAL-input-age for a fixed window.
@@ -171,7 +198,7 @@ function Invoke-WpmAction {
     # string" instead of the capture the caller asked for. Every windowed action still checks liveness
     # itself and returns no_hwnd, so nothing was made lenient except the binding.
     [string]$Hwnd = '',
-    [Parameter(Mandatory)][ValidateSet('click', 'type', 'focus', 'status', 'snapshot', 'screenshot', 'preview')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('click', 'type', 'focus', 'status', 'snapshot', 'screenshot', 'preview', 'hover', 'scroll', 'key', 'drag', 'mouse')][string]$Action,
     [int]$X = -1,
     [int]$Y = -1,
     [string]$Text = '',
@@ -226,7 +253,18 @@ function Invoke-WpmAction {
     # takeover and keyInput travel: a permission that lives in the settings layer is stripped there, so a
     # request that arrives with helperAllowed:true was already authorised by the owner. The engine cannot
     # read settings (decide.ps1 does no IO for the same reason) and must not be able to turn itself on.
-    [bool]$HelperAllowed = $false
+    [bool]$HelperAllowed = $false,
+    # ---- 0.25.0 the level-admitted primitives -------------------------------------------------
+    # `scroll` can be served at L4 (a wheel message); `drag` prefers the same door and falls back to the
+    # real cursor; `key` and `mouse` are L1 only and are refused rather than served by a message they were
+    # not asked for. The parameters are deliberately flat: each action uses two of them, and a nested
+    # object would be a second contract to keep in step with tools.json.
+    [string]$KeyName = '',
+    [string[]]$Modifiers = @(),
+    [ValidateSet('press', 'down', 'up')][string]$Direction = 'press',
+    [ValidateSet('left', 'right', 'middle')][string]$MouseButton = 'left',
+    [int]$DeltaX = 0,
+    [int]$DeltaY = 0
   )
   $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $h = [IntPtr][int64]$Hwnd
@@ -323,10 +361,12 @@ function Invoke-WpmAction {
       $snapFrame = if ($snap.ContainsKey('frame')) { [string]$snap.frame } else { '' }
       $snapCheck = if ($snap.ContainsKey('frameCheck')) { [string]$snap.frameCheck } else { '' }
       if (-not $snap.ok) {
-        # THREE FAILURE WORLDS, three codes: a superseded id is stale_ref (re-read the frame); a frame
+        # THREE FAILURE WORLDS, three codes: a superseded id is stale_snapshot (re-read the frame); a frame
         # self-check failure is a refusal to point at all (unreachable -- the coordinates cannot be
         # trusted); anything else means the walk itself failed to measure (uia_probe_failed).
-        if ($snap.stale) { $result.refusal = 'stale_ref' }
+        # 0.25.0 SPLIT THE MERGED stale_ref: the snapshot generation and the screenshot retention list are
+        # two different objects with two different next steps, and one code made the model guess which.
+        if ($snap.stale) { $result.refusal = 'stale_snapshot' }
         elseif ($snapCheck -eq 'fail') { $result.refusal = 'unreachable' }
         else { $result.refusal = 'uia_probe_failed' }
         $result.reason = [string]$snap.reason
@@ -428,7 +468,26 @@ function Invoke-WpmAction {
   }
 
   if (-not [WpmWin]::IsWindow($h)) {
-    $result.refusal = 'no_hwnd'; $result.reason = 'the hwnd does not identify a live window'
+    # 0.25.0: a handle that was NEVER live and a handle this worker measured a moment ago and that has
+    # since been destroyed are two different facts with two different next steps. `no_hwnd` means 'you
+    # passed something that is not a window' (re-read wpm_windows); `window_unavailable` means 'the
+    # window you were told about is gone' (re-enumerate -- retrying the same handle cannot work).
+    #
+    # The distinction is only claimed when the engine can PROVE it: a snapshot this worker issued must
+    # exist for this exact hwnd. A caller who merely sends a made-up snapId alongside a dead handle is
+    # still a plain no_hwnd -- the engine does not invent a history it never observed, because a code
+    # that says 'the window went away' when nothing was ever there would teach the caller to wait for a
+    # window that is not coming back.
+    $wasKnown = $false
+    foreach ($s in @($script:WpmSnapshots)) {
+      if ($s -and $s.hwnd -eq $h.ToInt64().ToString()) { $wasKnown = $true; break }
+    }
+    if ($wasKnown -and ($SnapId -or $ShotId)) {
+      $result.refusal = 'window_unavailable'
+      $result.reason = "the target window is no longer alive, and this worker measured it earlier in this session (snapId='$SnapId' shotId='$ShotId'); the window that frame described is gone. Next step: re-run wpm_windows and take a fresh snapshot -- the same hwnd cannot be revived"
+    } else {
+      $result.refusal = 'no_hwnd'; $result.reason = 'the hwnd does not identify a live window'
+    }
     return $result
   }
 
@@ -448,7 +507,11 @@ function Invoke-WpmAction {
   if ($Action -eq 'click' -and $Space -eq 'image') {
     $conv = Convert-WpmImagePoint -ShotId $ShotId -X $X -Y $Y
     if (-not $conv.ok) {
-      $result.refusal = if ($conv.stale) { 'stale_ref' } else { 'unreachable' }
+      # 0.25.0: the SCREENSHOT half of the old merged stale_ref. A shotId this worker no longer holds
+      # (retention dropped it, or it was never issued) cannot be reinterpreted as screen pixels --
+      # substituting the raw numbers would click somewhere plausibly wrong, which is the exact failure
+      # this code exists to stop.
+      if ($conv.stale) { $result.refusal = 'stale_screenshot' } else { $result.refusal = 'unreachable' }
       $result.reason = [string]$conv.reason
       $result.coordSpace = 'image'
       $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
@@ -468,18 +531,49 @@ function Invoke-WpmAction {
   $probe = Get-WpmFacts -Hwnd $h -Action $Action -ElementName $ElementName -X $X -Y $Y
   $facts = $probe.facts
   $facts.paused = [bool][WpmCtl]::Paused
+  # ---- 0.25.0 key / mouse are INJECTION, not doors ------------------------------------------------
+  # Neither can be expressed as a window message: a message door can type text or move a pointer, but
+  # a synthetic KEY HOLD and a MOUSE BUTTON press only exist as OS input events. So the door table is
+  # told the truth (no door, no pattern) and these two actions fall through to its injection branch —
+  # where they are then dispatched by action. Without this they would be answered by a message click
+  # they did not ask for, which is the silent substitution the product refuses everywhere else.
+  # keyInjectRequested/Allowed are SET here rather than read from the request because for these two
+  # actions the injection IS the action; the request-level flag exists for `type`.
+  if ($Action -eq 'key' -or $Action -eq 'mouse') {
+    $facts.messageDoor = $false
+    $facts.hasPattern = $false
+    $facts.keyInjectRequested = $true
+    $facts.keyInjectAllowed = $true
+  }
   # ---- 0.5.0: a LABEL addresses the element itself -------------------------------------------
   # The label is resolved back to the UIA element by RuntimeId (measured stable across queries, 71/71),
   # so the action keeps the silent pattern path and never degrades into a coordinate click. Two things
   # are then enforced, and they are deliberately redundant:
-  #   * the label must still resolve, otherwise this is a reference to a frame that is gone (stale_ref);
+  #   * the label must still resolve, otherwise this is a reference to a frame that is gone (stale_snapshot);
   #   * for a click, the caller's point must fall inside the labelled element -- "the point is the
   #     contract" is not weakened by adding a second way to name the target.
   if ($Label -gt 0) {
     $res = Resolve-WpmSnapshotLabel -Hwnd $h -Label $Label -SnapId $SnapId
     if (-not $res.ok) {
-      $result.refusal = 'stale_ref'; $result.reason = [string]$res.reason
+      $result.refusal = 'stale_snapshot'; $result.reason = [string]$res.reason
       $result.label = $Label
+      $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+      return $result
+    }
+    # ---- 0.25.0 window_changed: the frame the caller read is not the window acting now -------------
+    # The snapshot frame carries the rect and title it was taken against. An action that names that frame
+    # and then acts on a window whose rect or title has MOVED is acting on a layout the caller never saw:
+    # the point that held the button is now empty space or, worse, another control. Refused rather than
+    # adjusted, because adjusting would be the engine guessing which control moved where.
+    #
+    # The comparison is deliberately narrow: hwnd (checked above by the resolver), rect and title. A
+    # foreground change is NOT part of it -- the owner alt-tabbing between the snapshot and the click does
+    # not move a single control, and refusing on that would make the product unusable on a busy desktop.
+    $frameCheck = Get-WpmFrameChanged -Hwnd $h -SnapId ([string]$res.snapId)
+    if ($frameCheck.changed) {
+      $result.refusal = 'window_changed'
+      $result.reason = "the target moved between the snapshot and this action ($($frameCheck.detail)). Next step: take a fresh snapshot and use its labels -- the old ones describe a layout that no longer exists"
+      $result.windowChanged = $frameCheck.detail
       $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
       return $result
     }
@@ -549,7 +643,7 @@ function Invoke-WpmAction {
   $preFacts = $facts.Clone()
   $preFacts.takeoverRequested = $false
   $preFacts.keyInjectRequested = $false
-  # THE ESCALATION GOES BACK OUT TOO. `requiredLevel` was raised to 1 a few lines above because
+  # THE ESCALATION GOES BACK OUT TOO. `requiredTier` was raised to 'takeover' a few lines above because
   # this call asks for the takeover tier; the pre-pass exists precisely to ask "what does the ACTION
   # itself need", so leaving the escalated rung in place made a `keyInput:'inject'`-only call answer
   # `user_active` (an idle refusal) instead of the `keyinject_unavailable` the arm asserts. A clone that
@@ -624,6 +718,37 @@ function Invoke-WpmAction {
   }
 
   $result.channel = $decision.channel; $result.tier = $decision.tier
+  # 0.25.0: what the decision actually bought. `level` is the disturbance the CHOSEN door costs (L4
+  # message door, L2 UIA flash, L1 takeover/injection) and `door` is that door by name. Derived from the
+  # same table that authorised the call (decide.ps1 Get-WpmDecisionLevel), so a result cannot claim a
+  # quieter level than the one the ceiling was checked against. Assigned HERE, before any check reads it:
+  # the occlusion gate below branches on it, and a read of an unset property is a hard error under
+  # Set-StrictMode (measured -- it made every refusal case report '<threw: property level cannot be found>').
+  $result.level = Get-WpmDecisionLevel $decision
+  $result.door = [string]$decision.channel
+  # ---- 0.25.0 window_obscured: ONLY on the levels that route through a SCREEN POINT -----------------
+  # The message door and the UIA element route never ask the OS to hit-test a pixel, so a window lying on
+  # top of the target does not change what they do; refusing them for it would be a false positive on the
+  # cheapest and most common path (and it would fire on every overlapped-but-clickable window, which is
+  # most of them). L1 is different: the real cursor goes to that point, so whatever is on top of it gets
+  # the click. This is checked HERE, after the door is chosen and before any primitive runs, so the
+  # refusal costs nothing.
+  #
+  # The judgement is the same one the door probe already makes (Root(WindowFromPoint(point)) -eq target,
+  # or the point falls inside one of the target's own children), so it cannot disagree with the hit test
+  # that decides whether a message click is even possible.
+  if ($result.level -eq 1 -and $X -ge 0 -and $Y -ge 0) {
+    $occ = Test-WpmPointObscured -Hwnd $h -X $X -Y $Y
+    if ($occ.obscured) {
+      if ($hudStarted) { [void](Stop-WpmHud) }
+      $result.refusal = 'window_obscured'
+      $result.reason = "the L1 point ($X,$Y) is covered by '$($occ.coverClass)' (hwnd=$($occ.coverHwnd)), not by the target -- a real cursor click there would land on that window instead. Nothing was clicked. Next step: bring the target to the front (or use a labelled element, which routes through UIA and needs no screen point); do NOT retry the same point unchanged"
+      $result.coverHwnd = $occ.coverHwnd
+      $result.coverClass = $occ.coverClass
+      $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+      return $result
+    }
+  }
   $result.family = $probe.family; $result.cls = $probe.cls
   if ($decision.channel -eq 'refuse') {
     if ($hudStarted) { [void](Stop-WpmHud) }
@@ -787,8 +912,78 @@ function Invoke-WpmAction {
         $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
         return $result
       }
+    } elseif ($Action -eq 'hover') {
+      # ---- 0.25.0 hover: L4 by construction ------------------------------------------------------
+      # A hover is a POINTER REPORT, not an input: the product moves no cursor and presses nothing.
+      # Two doors, cheapest first:
+      #   message  WM_MOUSEMOVE to the child under the point (the same door a click uses, which is why
+      #            the probe already decided whether one exists);
+      #   uia      the element at the point, reported through its UIA properties.
+      # Neither is a fallback for the other's FAILURE -- they answer the same question at different
+      # depths -- and when neither can be reached the answer is hover_unavailable rather than an empty
+      # success: 'nothing is there' and 'I could not look' must not read the same way.
+      $child = Resolve-WpmChildAtPoint $h $X $Y
+      if ($child -ne [IntPtr]::Zero) {
+        $hv = [WpmWin]::MessageMove([IntPtr]$child, $X, $Y)
+        if ($hv -like 'ok*') {
+          $result.effect = 'reported-by-send'
+          $result.detail = "hover door=message child=$($child.ToInt64()) $hv"
+        }
+      }
+      if ($result.detail -eq '') {
+        # No message door under the point. The element probe is the honest second answer: it reports what
+        # the accessibility tree says is there, and says so when the tree says nothing.
+        $elName = [string]$probe.uiaReason
+        if (-not $probe.facts.hasPattern -and -not $probe.facts.messageDoor) {
+          $result.refusal = 'hover_unavailable'
+          $result.reason = "no child window of the target sits under ($X,$Y) and no UIA element could be resolved there, so there is nothing to report a hover on. Nothing was moved and nothing was pressed. Next step: hover a point that is inside the target's own content, or take a snapshot and read the element from its labels instead of hovering at a point"
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        $result.effect = 'unverified'
+        $result.detail = "hover door=uia element-at-point reason=$elName"
+      }
+      $result.hoverPoint = "$X,$Y"
+      $result.ok = ($result.refusal -eq '')
+      $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+      return $result
     } elseif ($decision.channel -eq 'message') {
-      if ($Action -eq 'type') {
+      if ($Action -eq 'scroll') {
+        # ---- 0.25.0 `scroll` at L4: WM_MOUSEWHEEL to the child under the point --------------------
+        # The cheapest input this product can send: no cursor move, no focus, no synthetic key. The
+        # delta is in wheel notches x120 (the host clamps it), and the message's wParam layout is the
+        # one thing that must be right (see WpmWin::MessageWheel).
+        $child = Resolve-WpmChildAtPoint $h $X $Y
+        if ($child -eq [IntPtr]::Zero) {
+          # No child under that point: fall through to the UIA Scroll pattern below rather than
+          # refuse, because a modern control can be scrollable without exposing a classic child.
+          $result.refusal = 'unreachable'
+          $result.reason = "no child window of the target sits under ($X,$Y), so there is no message door for the wheel. Nothing was scrolled. Next step: scroll at a point inside the target's content, or use a scrollable element's UIA pattern via a snapshot label"
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        $wh = [WpmWin]::MessageWheel([IntPtr]$child, $X, $Y, [int]$DeltaY)
+        $result.detail = "scroll door=message child=$($child.ToInt64()) $wh deltaX=$DeltaX"
+        $result.effect = 'reported-by-send'
+        $result.scrollDelta = $DeltaY
+      } elseif ($Action -eq 'drag') {
+        # ---- 0.25.0 `drag` at L4: DOWN / MOVE / UP as messages to the child under the start point ----
+        # A classic control accepts this and never sees the real cursor. When no child sits under the
+        # START point the door cannot serve the drag at all, and the honest answer is a refusal that
+        # names the alternative (an explicit takeover drag) rather than a silent half-drag.
+        $child = Resolve-WpmChildAtPoint $h $X $Y
+        if ($child -eq [IntPtr]::Zero) {
+          $result.refusal = 'unreachable'
+          $result.reason = "no child window of the target sits under the drag start ($X,$Y), so the message door cannot carry the drag. Nothing was dragged. Next step: start the drag on the target's own content, or use takeover:true to drag with the real cursor (L1)"
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        $b = if ($MouseButton -eq 'right') { 2 } elseif ($MouseButton -eq 'middle') { 3 } else { 1 }
+        $dg = [WpmWin]::MessageDrag([IntPtr]$child, $X, $Y, ($X + $DeltaX), ($Y + $DeltaY), $b)
+        $result.detail = "drag door=message child=$($child.ToInt64()) $dg"
+        $result.effect = 'reported-by-send'
+        $result.dragSegments = 1
+      } elseif ($Action -eq 'type') {
         # The door kind is decided ONCE, in the probe (win.ps1), and consumed here by kind.
         # This path used to re-match class names with its own copy of the pattern -- and that copy
         # carried the same 'Edit' vs 'WindowsForms10.EDIT.*' bug, so a fix in one place would have
@@ -850,6 +1045,49 @@ function Invoke-WpmAction {
       if (-not $fgNow.ok) {
         $result.refusal = 'keyinject_unavailable'
         $result.reason = $script:WpmRefusals.keyinject_unavailable + ' [foreground at send time: ' + $fgNow.foreground + ']'
+      } elseif ($Action -eq 'key') {
+        # ---- 0.25.0 `key`: a virtual key, optionally held, optionally with modifiers ----------------
+        # The VK map is layout-independent on purpose (input-inject.ps1 explains why VkKeyScan is not
+        # used); an unknown name is refused rather than pressed, because a wrong VK is a real keystroke.
+        # THE MODULE IS LOADED ONLY FOR A TAKEOVER CALL, and that guard is load-bearing twice over: it
+        # is the G2 structural promise (the SendInput primitive never enters a session that did not ask
+        # for it) and it is what keeps `key` from becoming a quieter path than `type`.
+        if (-not $facts.takeoverRequested) {
+          $result.refusal = 'keyinject_unavailable'
+          $result.reason = $script:WpmRefusals.keyinject_unavailable + ' [synthetic key events need takeover:true; there is no message-door substitute for a held key]'
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        . (Join-Path $PSScriptRoot 'input-inject.ps1')
+        $kp = Send-WpmVkPress -Name $KeyName -Modifiers $Modifiers -Direction $Direction
+        $result.keyName = $KeyName
+        $result.keyDirection = $Direction
+        $result.vk = [int]$kp.vk
+        $result.keysInjected = [int]$kp.sent
+        $result.effect = if ($kp.ok) { 'reported-by-send' } else { 'unverified' }
+        $result.detail = "key=$KeyName vk=$($kp.vk) dir=$Direction mods=$(@($Modifiers).Count) events=$($kp.sent)"
+        if (-not $kp.ok) { $result.refusal = 'invalid_argument'; $result.reason = [string]$kp.reason }
+      } elseif ($Action -eq 'mouse') {
+        # ---- 0.25.0 `mouse`: one button half at the cursor's CURRENT point -------------------------
+        # The three host gates (mouseInjectAllowed, policy 'full', takeover:true) were already applied
+        # before the worker saw this call; what the engine adds is the foreground assertion, because
+        # SendInput delivers to the foreground and a press into the wrong window is the one outcome this
+        # primitive must never produce. No message-tier substitute exists on purpose.
+        # Loaded only inside a takeover call for the same two reasons as input-inject.ps1 above: the
+        # primitive stays out of sessions that never asked for it, and `mouse` cannot become a quiet path.
+        if (-not $facts.takeoverRequested) {
+          $result.refusal = 'mouse_inject_unavailable'
+          $result.reason = 'mouse down/up is synthetic input and needs takeover:true; it is refused rather than served by a window-message click, because a silent substitution would answer a different question than the one asked. Nothing was synthesised'
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        . (Join-Path $PSScriptRoot 'mouse-inject.ps1')
+        $mb = Send-WpmMouseButton -Hwnd $h -Button $MouseButton -Direction $Direction
+        $result.mouseButton = $MouseButton
+        $result.mouseDirection = $Direction
+        $result.detail = "mouse button=$MouseButton dir=$Direction events=$($mb.sent)"
+        $result.effect = if ($mb.ok) { 'reported-by-send' } else { 'unverified' }
+        if (-not $mb.ok) { $result.refusal = 'mouse_inject_unavailable'; $result.reason = [string]$mb.reason }
       } else {
         # The pause switch rides the same abort probe: a long injection must stop when the owner says so.
         $inj = Send-WpmKeyText -Text $Text -ShouldAbort { (Test-WpmTakeoverAbort) -or [WpmCtl]::Paused }
@@ -892,6 +1130,44 @@ function Invoke-WpmAction {
         return $result
       }
       $pats = Get-WpmUiaCached
+      if ($Action -eq 'scroll') {
+        # ---- 0.25.0 `scroll` at L2: the UIA Scroll pattern ---------------------------------------
+        # This is the LOUD half of scroll (worstLevel 2): the pattern exists, but reaching it costs one
+        # bounded foreground flash that is reversed afterwards. It is the fallback for controls that are
+        # scrollable without exposing a classic child window, which is most modern UI. If the element at
+        # the point exposes no Scroll pattern the answer is `unreachable` with the two doors named --
+        # never a pretend success.
+        if (-not $pats.ContainsKey('scroll')) {
+          $result.refusal = 'unreachable'
+          $result.reason = 'the ScrollPattern type is not available on this runtime, so the UIA half of scroll cannot run. Next step: scroll at a point over a classic child (the message door), or read the content another way'
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        $sp = $null
+        try { $sp = $el.GetCurrentPattern($pats.scroll) } catch { $sp = $null }
+        if (-not $sp) {
+          $result.refusal = 'unreachable'
+          $result.reason = "the element at ($X,$Y) exposes no Scroll pattern, so there is nothing here to scroll. Nothing was scrolled. Next step: scroll a point over the target's scrollable area, or use a snapshot label that names it"
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        # One notch is 120; ScrollPattern takes NoAmount + a direction, so the sign decides and the
+        # magnitude is honoured by repeating once per notch (capped, because a script that asks for 100
+        # notches should not freeze the worker inside a pattern call).
+        $notches = [Math]::Min(20, [Math]::Max(1, [int][Math]::Abs([Math]::Ceiling($DeltaY / 120.0))))
+        $dir = if ($DeltaY -lt 0) { [System.Windows.Automation.ScrollAmount]::LargeDecrement } else { [System.Windows.Automation.ScrollAmount]::LargeIncrement }
+        try {
+          for ($i = 0; $i -lt $notches; $i++) { $sp.Scroll([System.Windows.Automation.ScrollAmount]::NoAmount, $dir) }
+          $result.effect = 'reported-by-pattern'
+          $result.detail = "scroll door=uia pattern=scroll notches=$notches deltaY=$DeltaY"
+          $result.scrollDelta = $DeltaY
+        } catch {
+          $result.refusal = 'action_failed'
+          $result.reason = 'the Scroll pattern threw: ' + $_.Exception.Message
+        }
+        $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+        return $result
+      }
       $kind = $facts.patternKind
       if ($kind -eq 'invoke') {
         $pat = $el.GetCurrentPattern($pats.invoke)
@@ -1265,7 +1541,7 @@ function Invoke-WpmDesktopAction {
     } elseif ($Op -eq 'write') {
       $c = Set-WpmClipboard -Format $Format -Text $Text -ShotId $ShotId
       if (-not $c.ok) {
-        $result.refusal = $(if ($c.ContainsKey('stale') -and $c.stale) { 'stale_ref' } else { 'action_failed' })
+        if ($c.ContainsKey('stale') -and $c.stale) { $result.refusal = 'stale_screenshot' } else { $result.refusal = 'action_failed' }
         $result.reason = [string]$c.reason
         $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
         return $result

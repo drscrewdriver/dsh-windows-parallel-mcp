@@ -256,8 +256,8 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
     mod.apply(imgCtx, {});
     const imgTool = imgCtx.registered[0];
     const noShot = await imgTool.execute({ action: 'click', hwnd: '1', x: 10, y: 20, space: 'image' });
-    ok('space:"image" without a shotId is refused with stale_ref, not reinterpreted',
-      noShot.ok === false && noShot.refusal === 'stale_ref', JSON.stringify(noShot).slice(0, 200));
+    ok('space:"image" without a shotId is refused with stale_screenshot, not reinterpreted',
+      noShot.ok === false && noShot.refusal === 'stale_screenshot', JSON.stringify(noShot).slice(0, 200));
     ok('  ... and it costs no worker request at all', seen.length === 0, JSON.stringify(seen));
 
     // A label with no snapshot behind it can only be judged by the engine, so THAT one does travel.
@@ -274,8 +274,8 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
     if (liveHwnd) {
       const beforeLive = seen.length;
       const labelOnly = await imgTool.execute({ action: 'click', hwnd: liveHwnd, x: 10, y: 20, label: 3, snapId: 'snap-nope' });
-      ok('a label with no live frame behind it is refused with stale_ref',
-        labelOnly.refusal === 'stale_ref', JSON.stringify(labelOnly).slice(0, 220));
+      ok('a label with no live frame behind it is refused with stale_snapshot',
+        labelOnly.refusal === 'stale_snapshot', JSON.stringify(labelOnly).slice(0, 220));
       ok('  ... and it too reached the engine exactly once',
         seen.length === beforeLive + 1, `requests ${beforeLive}->${seen.length}`);
     }

@@ -6,7 +6,12 @@ export type WpmAction =
   | 'snapshot' | 'screenshot' | 'preview'
   // 0.7.0: three desktop actions. They are gated by SETTINGS, not by the target's doors -- which is why
   // they take no channel, cost no tier of their own, and produce no proof window.
-  | 'launch' | 'clipboard' | 'window';
+  | 'launch' | 'clipboard' | 'window'
+  // 0.25.0: the six level-admitted primitives. Each one exists at ONE level of the disturbance ladder
+  // and is refused rather than downgraded when that level is not permitted: `scroll`/`hover` are L4
+  // (message door, no cursor), `key`/`drag`/`mouse` are L1 (synthetic input), and `sequence` is a batch
+  // judged by its loudest step.
+  | 'scroll' | 'hover' | 'key' | 'drag' | 'mouse' | 'sequence';
 
 /** clipboard's `op`. */
 export type WpmClipboardOp = 'read' | 'write';
@@ -34,7 +39,20 @@ export type RefusalCode =
   | 'no_hwnd' | 'paused' | 'elevated_target' | 'unreachable'
   | 'uia_tree_empty' | 'uia_probe_failed' | 'terminal_no_door' | 'needs_facts'
   | 'takeover_unavailable' | 'keyinject_unavailable' | 'action_failed'
-  | 'restore_failed' | 'takeover_aborted' | 'stale_ref'
+  | 'restore_failed' | 'takeover_aborted'
+  // 0.25.0: the merged `stale_ref` split into its two halves -- a snapshot generation and a screenshot
+  // the retention policy dropped are different objects with different next steps, and one code made the
+  // caller guess which. `stale_ref` itself is RETIRED: it is still declared in tools.json so an older
+  // prompt can find where it went, but nothing emits it.
+  | 'stale_snapshot' | 'stale_screenshot'
+  // 0.25.0 runtime codes: a target that moved under the caller, a point covered by another window
+  // (L1 only -- the message and UIA routes never hit-test a pixel), a hover with nothing under it, and a
+  // window that was measured and then destroyed.
+  | 'window_changed' | 'window_obscured' | 'hover_unavailable' | 'window_unavailable'
+  // 0.25.0 HOST codes: the subagent fence, the one-time system-input approval (granted/denied/unavailable),
+  // the mouse-injection switch and the per-application allowlist. All five are decided before any worker
+  // request, so a caller that sees one has had nothing done to the desktop.
+  | 'mouse_inject_unavailable'
   // 0.7.0. What separates these three from the fourteen above is the NEXT STEP: each names a SETTING,
   // so retrying the same call is the wrong response and changing the setting is the right one.
   | 'app_launch_denied' | 'policy_denied' | 'user_active'
@@ -132,6 +150,23 @@ export interface WpmArgs {
   height?: number;
   /** The caller's explicit override of the idle check; recorded in the audit log as `forced`. */
   forceUserActive?: boolean;
+  // ---- 0.25.0: the level-admitted primitives ----
+  /** key only: a VK name (enter, tab, escape, arrows, f1-f12, letters, digits) or a single character. */
+  key?: string;
+  /** key only: modifier names applied around the key (ctrl, alt, shift, win). */
+  modifiers?: string[];
+  /** key/mouse only: 'press' (default) sends down+up; 'down'/'up' hold one half for drag sequences. */
+  direction?: 'press' | 'down' | 'up';
+  /** drag/mouse only: which button the press uses. Defaults to 'left'. */
+  mouseButton?: 'left' | 'right' | 'middle';
+  /** scroll: horizontal wheel delta in notches x120. drag: the drag distance along x. */
+  deltaX?: number;
+  /** scroll: vertical wheel delta in notches x120 (-120 = one notch down). drag: distance along y. */
+  deltaY?: number;
+  /** sequence only: the batch. Each step is an action object; nesting is refused, and it is capped at 50. */
+  steps?: Record<string, any>[];
+  /** L1 only: an explicit confirmation bit recorded in the audit line (not a permission). */
+  confirm?: boolean;
 }
 
 export interface WpmResult {
