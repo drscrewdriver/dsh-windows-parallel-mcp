@@ -130,7 +130,7 @@ while ($true) {
           -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1)) `
           -SettleMs ([int](Get-Arg $req 'settleMs' 350)) `
           -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
-          -RequiredTier ([string](Get-Arg $req 'requiredTier' 'quiet')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
           -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
           -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
           -Space ([string](Get-Arg $req 'space' 'screen')) `
@@ -156,7 +156,7 @@ while ($true) {
           -SnapId ([string](Get-Arg $req 'snapId' '')) `
           -CaretPosition ([string](Get-Arg $req 'caretPosition' 'idle')) `
           -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
-          -RequiredTier ([string](Get-Arg $req 'requiredTier' 'quiet')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
           -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
           -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
           -Replace:([bool](Get-Arg $req 'replace' $false)) -SettleMs ([int](Get-Arg $req 'settleMs' 350)) `
@@ -175,7 +175,7 @@ while ($true) {
           -SnapId ([string](Get-Arg $req 'snapId' '')) `
           -SettleMs ([int](Get-Arg $req 'settleMs' 350)) `
           -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
-          -RequiredTier ([string](Get-Arg $req 'requiredTier' 'quiet')) `
+          -RequiredLevel ([int](Get-Arg $req 'requiredLevel' 0)) `
           -PolicyIdleMs ([int](Get-Arg $req 'policyIdleMs' 3000)) `
           -ForceUserActive:([bool](Get-Arg $req 'forceUserActive' $false)) `
           -Takeover:([bool](Get-Arg $req 'takeover' $false)) `

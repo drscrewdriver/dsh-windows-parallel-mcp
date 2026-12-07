@@ -23,8 +23,16 @@
       "wpm_window": "window"
     },
     "extraWorkerActions": [
-      { "action": "ping", "exposed": false, "why": "protocol/encoding self-test; not part of the tool surface" },
-      { "action": "pause", "exposed": false, "why": "owner control, behind the settings pill rather than the model's reach" }
+      {
+        "action": "ping",
+        "exposed": false,
+        "why": "protocol/encoding self-test; not part of the tool surface"
+      },
+      {
+        "action": "pause",
+        "exposed": false,
+        "why": "owner control, behind the settings pill rather than the model's reach"
+      }
     ]
   },
   "mcpProjection": {
@@ -62,33 +70,120 @@
     "hud": "the takeover tier cannot run without the HUD: it is a hard precondition (refuse takeover_unavailable), not a decoration. Three phases (arming/active/done), no-activate, click-through outside its button, and three independent interruption paths"
   },
   "refusals": [
-    { "code": "no_hwnd", "layer": "decision", "summary": "no usable target window handle" },
-    { "code": "paused", "layer": "decision", "summary": "the owner paused input; server-side refusal" },
-    { "code": "elevated_target", "layer": "decision", "summary": "target runs at a higher integrity level" },
-    { "code": "unreachable", "layer": "decision", "summary": "no message door and no usable UIA pattern; the tree is alive but offers nothing at the named point or element" },
-    { "code": "uia_tree_empty", "layer": "decision", "summary": "the accessibility tree holds no content element at all; in every measured instance the cause is the application having UI Automation disabled, which only a launch-time switch changes" },
-    { "code": "uia_probe_failed", "layer": "decision", "summary": "the accessibility probe threw before it could measure this target; the exception text rides the reason" },
-    { "code": "terminal_no_door", "layer": "decision", "summary": "terminal text surface has child windows but none of them is writable, and keyboard injection into this host's terminal was measured not to work (findings G3: Unicode and scan-code arms both accepted by SendInput, neither executed). Pick a target with a real door" },
-    { "code": "needs_facts", "layer": "decision", "summary": "the caller supplied no measured facts for this target" },
-    { "code": "takeover_unavailable", "layer": "decision", "summary": "takeover was requested but cannot run safely: the takeoverAllowed gate is off or the HUD is not up. The request is refused rather than silently downgraded" },
-    { "code": "keyinject_unavailable", "layer": "decision", "summary": "keyboard injection was requested outside the takeover tier, with the keyInjectAllowed gate off, or with the target not in the foreground (SendInput writes to the foreground, so a blind injection would type into another application)" },
-    { "code": "action_failed", "layer": "runtime", "summary": "the chosen channel threw while acting", "uncoveredReason": "needs a target whose channel reliably throws; not constructed this round (docs/refusals.md, gap 2)" },
-    { "code": "stale_ref", "layer": "runtime", "summary": "the call names a previous generation of engine output that no longer exists: a shotId that was cleaned up, a label whose snapId was superseded, or space:'image' without any shotId. Read paths are cheap; re-take the snapshot/screenshot and act on the new ids instead of substituting coordinates" },
-    { "code": "restore_failed", "layer": "runtime", "summary": "the OS refused to return the foreground after a flash", "uncoveredReason": "needs a real elevated window; task_52 (docs/refusals.md, gap 2)" },
-    { "code": "takeover_aborted", "layer": "runtime", "summary": "the owner or the host interrupted a takeover (HUD button, abort chord, host cancellation). Not a fault: the result still carries cursorRestored and injectedChars so the reader knows exactly how far it got", "uncoveredReason": "fires from a real interruption inside a live takeover action; test/takeover-test.ps1 covers the three interruption paths at the engine level (volatile flag, latch file, and the send-time abort probe), and the schema case is declared uncovered because the refusal vocabulary gate needs an executable decision-mode instance and this is a runtime outcome" },
-    { "code": "app_launch_denied", "layer": "decision", "summary": "action=launch was refused before any worker request because appLaunchAllowed is off or the target is not on the appLaunchAllow whitelist. The next step is the owner's decision, not a retry: add the EXACT name to the whitelist (no wildcard exists, and an empty list means nothing may launch even with the gate on). Both switches must be set -- a takeover permission is not a launch permission" },
-    { "code": "policy_denied", "layer": "decision", "summary": "the action's declared tier is above what the `policy` setting allows, so it was refused before the worker was reached. The next step is named: raise `policy`, do not retry the same call. A refusal here is the setting doing its job, not a failure of the target" },
-    { "code": "user_active", "layer": "decision", "summary": "the last PHYSICAL input is younger than policyIdleMs and the action needs the takeover tier, so the owner is at the keyboard and was NOT interrupted. Unlike the upstream design this product does not pop a countdown dialog at someone who is typing: a dialog is a second disturbance dressed as consent. The next step is to wait for idle, or to pass forceUserActive:true explicitly (which is recorded in the audit log as forced)" },
-    { "code": "invalid_argument", "layer": "runtime", "summary": "0.9.0: a numeric argument arrived outside the bounds this file declares (or a fraction where an integer is required), so the call is refused naming the sent value instead of being silently clamped or rounded. Pre-0.9.0 this was the G1/G2 shape: maxElements:0 became 1, maxWidth:-5 became 'no limit', label:2.7 became 3. The next step is re-sending inside the stated range, not retrying the same call", "uncoveredReason": "covered by three engine cases above (snapshot-max-elements-out-of-range, screenshot-max-width-negative, launch-wait-ms-over-max); declared here for tools whose out-of-bounds field the harness cannot smuggle past their own required args" },
-    { "code": "worker_wedged", "layer": "runtime", "summary": "0.11.0: the worker died as many times as the restart budget (maxRestarts, default 3) allows, so the HOST refuses to spawn another one until a human reads the log; no action was attempted. Emitted only from lib/engine.js -- the engine cannot report its own absence. Pre-0.11.0 this was the G3 shape: the counter existed but nobody read it, so a wedging worker respawned forever and every call silently paid the full timeout again. The next step is reading the worker stderr tail, not retrying", "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it" },
-    { "code": "engine_busy", "layer": "runtime", "summary": "0.12.0: the serial worker was busy with an in-flight action, this request waited past queueTimeoutMs (default 5000ms) inside the client request FIFO, and it was NEVER SENT. Nothing executed and the worker was not killed. Pre-0.12.0 this was the G4 shape: every request timer started at its own write into the worker stdin, so a 19s legitimate action let each queued caller run its deadline out and fire child.kill(), taking the in-flight call down with it. Queueing is the FIFO doing its job; refusing past the queue deadline is what keeps a waiting request from murdering a healthy worker. Unlike worker_wedged the engine is fine -- the next step is retrying, or reading action=status (workerBusy/queueDepth/lastActionAgeMs) to see what holds the serial loop. Emitted only from lib/engine.js; abort requests bypass the queue by design and cannot surface it", "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it" }
+    {
+      "code": "no_hwnd",
+      "layer": "decision",
+      "summary": "no usable target window handle"
+    },
+    {
+      "code": "paused",
+      "layer": "decision",
+      "summary": "the owner paused input; server-side refusal"
+    },
+    {
+      "code": "elevated_target",
+      "layer": "decision",
+      "summary": "target runs at a higher integrity level"
+    },
+    {
+      "code": "unreachable",
+      "layer": "decision",
+      "summary": "no message door and no usable UIA pattern; the tree is alive but offers nothing at the named point or element"
+    },
+    {
+      "code": "uia_tree_empty",
+      "layer": "decision",
+      "summary": "the accessibility tree holds no content element at all; in every measured instance the cause is the application having UI Automation disabled, which only a launch-time switch changes"
+    },
+    {
+      "code": "uia_probe_failed",
+      "layer": "decision",
+      "summary": "the accessibility probe threw before it could measure this target; the exception text rides the reason"
+    },
+    {
+      "code": "terminal_no_door",
+      "layer": "decision",
+      "summary": "terminal text surface has child windows but none of them is writable, and keyboard injection into this host's terminal was measured not to work (findings G3: Unicode and scan-code arms both accepted by SendInput, neither executed). Pick a target with a real door"
+    },
+    {
+      "code": "needs_facts",
+      "layer": "decision",
+      "summary": "the caller supplied no measured facts for this target"
+    },
+    {
+      "code": "takeover_unavailable",
+      "layer": "decision",
+      "summary": "takeover was requested but cannot run safely: the takeoverAllowed gate is off or the HUD is not up. The request is refused rather than silently downgraded"
+    },
+    {
+      "code": "keyinject_unavailable",
+      "layer": "decision",
+      "summary": "keyboard injection was requested outside the takeover tier, with the keyInjectAllowed gate off, or with the target not in the foreground (SendInput writes to the foreground, so a blind injection would type into another application)"
+    },
+    {
+      "code": "action_failed",
+      "layer": "runtime",
+      "summary": "the chosen channel threw while acting",
+      "uncoveredReason": "needs a target whose channel reliably throws; not constructed this round (docs/refusals.md, gap 2)"
+    },
+    {
+      "code": "stale_ref",
+      "layer": "runtime",
+      "summary": "the call names a previous generation of engine output that no longer exists: a shotId that was cleaned up, a label whose snapId was superseded, or space:'image' without any shotId. Read paths are cheap; re-take the snapshot/screenshot and act on the new ids instead of substituting coordinates"
+    },
+    {
+      "code": "restore_failed",
+      "layer": "runtime",
+      "summary": "the OS refused to return the foreground after a flash",
+      "uncoveredReason": "needs a real elevated window; task_52 (docs/refusals.md, gap 2)"
+    },
+    {
+      "code": "takeover_aborted",
+      "layer": "runtime",
+      "summary": "the owner or the host interrupted a takeover (HUD button, abort chord, host cancellation). Not a fault: the result still carries cursorRestored and injectedChars so the reader knows exactly how far it got",
+      "uncoveredReason": "fires from a real interruption inside a live takeover action; test/takeover-test.ps1 covers the three interruption paths at the engine level (volatile flag, latch file, and the send-time abort probe), and the schema case is declared uncovered because the refusal vocabulary gate needs an executable decision-mode instance and this is a runtime outcome"
+    },
+    {
+      "code": "app_launch_denied",
+      "layer": "decision",
+      "summary": "action=launch was refused before any worker request because appLaunchAllowed is off or the target is not on the appLaunchAllow whitelist. The next step is the owner's decision, not a retry: add the EXACT name to the whitelist (no wildcard exists, and an empty list means nothing may launch even with the gate on). Both switches must be set -- a takeover permission is not a launch permission"
+    },
+    {
+      "code": "policy_denied",
+      "layer": "decision",
+      "summary": "the action's declared tier is above what the `policy` setting allows, so it was refused before the worker was reached. The next step is named: raise `policy`, do not retry the same call. A refusal here is the setting doing its job, not a failure of the target"
+    },
+    {
+      "code": "user_active",
+      "layer": "decision",
+      "summary": "the last PHYSICAL input is younger than policyIdleMs and the action needs the takeover tier, so the owner is at the keyboard and was NOT interrupted. Unlike the upstream design this product does not pop a countdown dialog at someone who is typing: a dialog is a second disturbance dressed as consent. The next step is to wait for idle, or to pass forceUserActive:true explicitly (which is recorded in the audit log as forced)"
+    },
+    {
+      "code": "invalid_argument",
+      "layer": "runtime",
+      "summary": "0.9.0: a numeric argument arrived outside the bounds this file declares (or a fraction where an integer is required), so the call is refused naming the sent value instead of being silently clamped or rounded. Pre-0.9.0 this was the G1/G2 shape: maxElements:0 became 1, maxWidth:-5 became 'no limit', label:2.7 became 3. The next step is re-sending inside the stated range, not retrying the same call",
+      "uncoveredReason": "covered by three engine cases above (snapshot-max-elements-out-of-range, screenshot-max-width-negative, launch-wait-ms-over-max); declared here for tools whose out-of-bounds field the harness cannot smuggle past their own required args"
+    },
+    {
+      "code": "worker_wedged",
+      "layer": "runtime",
+      "summary": "0.11.0: the worker died as many times as the restart budget (maxRestarts, default 3) allows, so the HOST refuses to spawn another one until a human reads the log; no action was attempted. Emitted only from lib/engine.js -- the engine cannot report its own absence. Pre-0.11.0 this was the G3 shape: the counter existed but nobody read it, so a wedging worker respawned forever and every call silently paid the full timeout again. The next step is reading the worker stderr tail, not retrying",
+      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it"
+    },
+    {
+      "code": "engine_busy",
+      "layer": "runtime",
+      "summary": "0.12.0: the serial worker was busy with an in-flight action, this request waited past queueTimeoutMs (default 5000ms) inside the client request FIFO, and it was NEVER SENT. Nothing executed and the worker was not killed. Pre-0.12.0 this was the G4 shape: every request timer started at its own write into the worker stdin, so a 19s legitimate action let each queued caller run its deadline out and fire child.kill(), taking the in-flight call down with it. Queueing is the FIFO doing its job; refusing past the queue deadline is what keeps a waiting request from murdering a healthy worker. Unlike worker_wedged the engine is fine -- the next step is retrying, or reading action=status (workerBusy/queueDepth/lastActionAgeMs) to see what holds the serial loop. Emitted only from lib/engine.js; abort requests bypass the queue by design and cannot surface it",
+      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it"
+    }
   ],
   "tools": [
     {
       "name": "wpm_windows",
       "action": "windows",
       "engine": "Get-WpmWindowList",
-      "requiresTier": "readonly",
+      "level": 4,
+      "worstLevel": 4,
       "description": "List live top-level windows the engine could drive: hwnd, title, window class, owning pid and screen rect. Read-only. Visible, titled, non-minimized windows only, because a list padded with invisible helper windows makes target selection guesswork.",
       "inputSchema": {
         "type": "object",
@@ -103,81 +198,285 @@
       "name": "wpm_click",
       "action": "click",
       "engine": "Invoke-WpmAction -Action click",
-      "requiresTier": "quiet",
+      "level": 4,
+      "worstLevel": 2,
       "description": "Click at a screen coordinate inside the named window, or at the element named by a snapshot `label`. Chooses the cheapest available door: a classic child window receives the click as a window message (quiet tier, measured 0/6 foreground changes), otherwise a UIA pattern is used and the foreground is reversed once afterwards (bounded-flash tier, measured net return 15..95 ms). The cursor does not move in either tier. With `space:\"image\"` the coordinates are IMAGE pixels from a `screenshot` and the engine converts them back to screen pixels -- the caller never multiplies a scale factor.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle, as returned by wpm_windows." },
-          "x": { "type": "integer", "integer": true, "description": "Screen X coordinate (or image X with space:'image'). Must resolve to a child window of the target, otherwise the action is refused instead of being sent somewhere else." },
-          "y": { "type": "integer", "integer": true, "description": "Screen Y coordinate (or image Y with space:'image')." },
-          "space": { "type": "string", "enum": ["screen", "image"], "default": "screen", "description": "Coordinate space of x/y. 'screen' (default) is physical screen pixels. 'image' means image pixels from the screenshot named by shotId; the engine converts them and still applies the point-ownership assertion, so a conversion bug cannot send the click to another window." },
-          "shotId": { "type": "string", "description": "The shotId returned by wpm_screenshot. Required when space:'image' (a pre-worker refusal otherwise); an id that was already cleaned up is refused with stale_ref rather than reinterpreted." },
-          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot. Act on that element through its UIA pattern instead of guessing from the point. x/y are still required and must fall inside the labelled element's rect, so 'the point is the contract' stays true." },
-          "snapId": { "type": "string", "description": "The snapId the label came from. A label whose snapId has been superseded is refused with stale_ref -- element numbers are only meaningful for the frame they were printed in." },
-          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
-          "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the real cursor moves to the action point and is always restored, the focus is held until the action ends, and a three-phase HUD is mandatory. Requires the takeoverAllowed setting or the call is refused with takeover_unavailable." },
-          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle, as returned by wpm_windows."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X coordinate (or image X with space:'image'). Must resolve to a child window of the target, otherwise the action is refused instead of being sent somewhere else."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y coordinate (or image Y with space:'image')."
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "screen",
+              "image"
+            ],
+            "default": "screen",
+            "description": "Coordinate space of x/y. 'screen' (default) is physical screen pixels. 'image' means image pixels from the screenshot named by shotId; the engine converts them and still applies the point-ownership assertion, so a conversion bug cannot send the click to another window."
+          },
+          "shotId": {
+            "type": "string",
+            "description": "The shotId returned by wpm_screenshot. Required when space:'image' (a pre-worker refusal otherwise); an id that was already cleaned up is refused with stale_ref rather than reinterpreted."
+          },
+          "label": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "Element number from wpm_snapshot. Act on that element through its UIA pattern instead of guessing from the point. x/y are still required and must fall inside the labelled element's rect, so 'the point is the contract' stays true."
+          },
+          "snapId": {
+            "type": "string",
+            "description": "The snapId the label came from. A label whose snapId has been superseded is refused with stale_ref -- element numbers are only meaningful for the frame they were printed in."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long to let the app commit its state before the effect is judged."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the takeover tier: the real cursor moves to the action point and is always restored, the focus is held until the action ends, and a three-phase HUD is mandatory. Requires the takeoverAllowed setting or the call is refused with takeover_unavailable."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "Takeover only: how long the action may hold the cursor/focus."
+          }
         },
-        "required": ["hwnd", "x", "y"],
+        "required": [
+          "hwnd",
+          "x",
+          "y"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "stale_ref", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "uia_tree_empty",
+        "uia_probe_failed",
+        "terminal_no_door",
+        "stale_ref",
+        "action_failed",
+        "restore_failed",
+        "takeover_unavailable",
+        "keyinject_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_type",
       "action": "type",
       "engine": "Invoke-WpmAction -Action type",
-      "requiresTier": "quiet",
+      "level": 4,
+      "worstLevel": 2,
       "description": "Write text into the named window: either the first editable classic child (quiet tier) or a UIA element named by the caller (bounded-flash tier). No keystrokes are synthesized; the text is delivered through the window message or the pattern itself. WHAT HAPPENS AFTER THE WRITE IS READ BACK: the engine reads the control's value again (WM_GETTEXT on the message door, ValuePattern/LegacyIAccessible Current.Value on UIA) and only reports effect=readback-verified when the value it read equals the value predicted from what the control itself reported. A field that does not expose its text yields readback=unavailable and no upgrade; a value that came back different yields readbackMismatch=true while the effect stays what the write earned -- the application may legitimately reformat input, so a mismatch is data, not a refusal.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle." },
-          "text": { "type": "string", "description": "Text to write. Empty string is refused: it cannot be distinguished from a channel that silently did nothing." },
-          "elementName": { "type": "string", "description": "Optional UIA Name or AutomationId of the control to write into. Naming an element forces the UIA tier, because a message tier cannot address 'the control called X'." },
-          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot: write into that element through its UIA pattern. A faster, unambiguous alternative to elementName on a tree you have already read." },
-          "snapId": { "type": "string", "description": "The snapId the label came from; a superseded snapId is refused with stale_ref." },
-          "replace": { "type": "boolean", "default": false, "description": "Replace the existing value instead of appending to it." },
-          "caretPosition": { "type": "string", "enum": ["idle", "start", "end"], "default": "idle", "description": "Message door only: where the caret should be before the characters are sent. 'idle' touches nothing (the caret is wherever the control left it, which for a never-focused field is position 0 -- measured). 'start' is EM_SETSEL(0,0); 'end' is EM_SETSEL(len,len) with len read from the control, because EM_SETSEL(-1,-1) is documented as document-end and measured as no-op on WinForms EDIT. On a value containing newlines the numeric end can land inside the buffer, so the result reports the requested and the applied pair and the readback judges. The UIA value channel replaces the whole value and has no caret to move: it answers caretIgnored=value-pattern instead of pretending." },
-          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
-          "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the HUD is shown, the focus is held until the action ends, and (with keyInput) text may be typed into the foreground target." },
-          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." },
-          "keyInput": { "type": "string", "enum": ["none", "inject"], "default": "none", "description": "Takeover only: 'inject' types the text with synthetic keyboard input into the foreground target, for windows with no message door and no UIA pattern (terminals). Requires keyInjectAllowed and the target in the foreground; otherwise the call is refused with keyinject_unavailable. The cursor is never moved by this path." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to write. Empty string is refused: it cannot be distinguished from a channel that silently did nothing."
+          },
+          "elementName": {
+            "type": "string",
+            "description": "Optional UIA Name or AutomationId of the control to write into. Naming an element forces the UIA tier, because a message tier cannot address 'the control called X'."
+          },
+          "label": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "Element number from wpm_snapshot: write into that element through its UIA pattern. A faster, unambiguous alternative to elementName on a tree you have already read."
+          },
+          "snapId": {
+            "type": "string",
+            "description": "The snapId the label came from; a superseded snapId is refused with stale_ref."
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Replace the existing value instead of appending to it."
+          },
+          "caretPosition": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "start",
+              "end"
+            ],
+            "default": "idle",
+            "description": "Message door only: where the caret should be before the characters are sent. 'idle' touches nothing (the caret is wherever the control left it, which for a never-focused field is position 0 -- measured). 'start' is EM_SETSEL(0,0); 'end' is EM_SETSEL(len,len) with len read from the control, because EM_SETSEL(-1,-1) is documented as document-end and measured as no-op on WinForms EDIT. On a value containing newlines the numeric end can land inside the buffer, so the result reports the requested and the applied pair and the readback judges. The UIA value channel replaces the whole value and has no caret to move: it answers caretIgnored=value-pattern instead of pretending."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long to let the app commit its state before the effect is judged."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the takeover tier: the HUD is shown, the focus is held until the action ends, and (with keyInput) text may be typed into the foreground target."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "Takeover only: how long the action may hold the cursor/focus."
+          },
+          "keyInput": {
+            "type": "string",
+            "enum": [
+              "none",
+              "inject"
+            ],
+            "default": "none",
+            "description": "Takeover only: 'inject' types the text with synthetic keyboard input into the foreground target, for windows with no message door and no UIA pattern (terminals). Requires keyInjectAllowed and the target in the foreground; otherwise the call is refused with keyinject_unavailable. The cursor is never moved by this path."
+          }
         },
-        "required": ["hwnd", "text"],
+        "required": [
+          "hwnd",
+          "text"
+        ],
         "additionalProperties": false
       },
       "notes_0_6_0": "0.6.0 adds readback + caretPosition and changes nothing in this refusals list: disabled targets, focus movement and a mismatching readback are reported in detail/effect, not as new codes -- they are states of the target, not errors in the call.",
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "keyinject_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "uia_tree_empty",
+        "uia_probe_failed",
+        "terminal_no_door",
+        "action_failed",
+        "restore_failed",
+        "takeover_unavailable",
+        "keyinject_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_focus",
       "action": "focus",
       "engine": "Invoke-WpmAction -Action focus",
-      "requiresTier": "quiet",
+      "level": 4,
+      "worstLevel": 2,
       "description": "Move keyboard focus to a named control inside the target, then reverse the foreground change once. This action always needs a UIA element: the message tier cannot set keyboard focus, so a window with no pattern is refused rather than clicked at a guessed coordinate.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle." },
-          "elementName": { "type": "string", "description": "UIA Name or AutomationId of the control that should hold focus." },
-          "label": { "type": "integer", "integer": true, "minimum": 1, "description": "Element number from wpm_snapshot: focus that element. A faster, unambiguous alternative to elementName on a tree you have already read." },
-          "snapId": { "type": "string", "description": "The snapId the label came from; a superseded snapId is refused with stale_ref." },
-          "settleMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 2000, "default": 350, "description": "How long to let the app commit its state before the effect is judged." },
-          "takeover": { "type": "boolean", "default": false, "description": "Take the takeover tier: the HUD is shown and the focus is held until the action ends, then restored. Requires the takeoverAllowed setting." },
-          "takeoverMaxMs": { "type": "integer", "integer": true, "minimum": 500, "maximum": 60000, "default": 10000, "description": "Takeover only: how long the action may hold the cursor/focus." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle."
+          },
+          "elementName": {
+            "type": "string",
+            "description": "UIA Name or AutomationId of the control that should hold focus."
+          },
+          "label": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "Element number from wpm_snapshot: focus that element. A faster, unambiguous alternative to elementName on a tree you have already read."
+          },
+          "snapId": {
+            "type": "string",
+            "description": "The snapId the label came from; a superseded snapId is refused with stale_ref."
+          },
+          "settleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 350,
+            "description": "How long to let the app commit its state before the effect is judged."
+          },
+          "takeover": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take the takeover tier: the HUD is shown and the focus is held until the action ends, then restored. Requires the takeoverAllowed setting."
+          },
+          "takeoverMaxMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000,
+            "description": "Takeover only: how long the action may hold the cursor/focus."
+          }
         },
-        "required": ["hwnd", "elementName"],
+        "required": [
+          "hwnd",
+          "elementName"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "elevated_target", "unreachable", "uia_tree_empty", "uia_probe_failed", "terminal_no_door", "action_failed", "restore_failed", "takeover_unavailable", "takeover_aborted", "policy_denied", "user_active", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "elevated_target",
+        "unreachable",
+        "uia_tree_empty",
+        "uia_probe_failed",
+        "terminal_no_door",
+        "action_failed",
+        "restore_failed",
+        "takeover_unavailable",
+        "takeover_aborted",
+        "policy_denied",
+        "user_active",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_status",
       "action": "status",
       "engine": "Get-WpmStatus",
-      "requiresTier": "readonly",
+      "level": 4,
+      "worstLevel": 4,
       "description": "Report the engine's state and the desktop's focus table: paused flag, foreground window and pid, the control that holds keyboard focus, the age of the last human input, and the engine's stated stance. From 0.12.0 it also reports the CLIENT-side facts the worker cannot speak for: the restart budget (`restarts=N/max`, 0.11.0) and the request queue (`workerBusy`, `queueDepth`, `lastActionAgeMs`) -- a busy serial worker cannot answer questions about its own busyness, so these are read from the host half's FIFO. Read-only; useful before acting and after a refusal, and it is the call to make `engine_busy` explainable.",
       "inputSchema": {
         "type": "object",
@@ -192,116 +491,300 @@
       "name": "wpm_snapshot",
       "action": "snapshot",
       "engine": "Invoke-WpmAction -Action snapshot",
-      "requiresTier": "readonly",
+      "level": 4,
+      "worstLevel": 4,
       "description": "Read the target's accessibility tree as a NUMBERED element table: one line per element with a continuous `label`, its control type, name, automation id, screen rect (physical pixels) and the UIA patterns it exposes. This is the frame the model reasons on and the label it answers with -- pass `label`+`snapId` to click/type/focus instead of guessing coordinates. The labels are resolved back to the ELEMENT (by UIA RuntimeId, measured stable across queries), so an action taken by label still uses the silent UIA pattern path and never degrades into a coordinate click. Read-only: no input, no focus change, no proof window. '0 element(s)' is a real answer (measured on windows that disable UI Automation) and is reported as such, not as a failure.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows." },
-          "maxElements": { "type": "integer", "integer": true, "minimum": 1, "maximum": 5000, "default": 300, "description": "Hard cap on returned elements; the text then says 'truncated at N of M' and `truncated` is true. Measured trees: 71 visible elements for an 816-node Electron window, so the default is deliberately loose." },
-          "interactableOnly": { "type": "boolean", "default": true, "description": "Return only elements that expose a usable UIA pattern (the zero-cost first pass at a giant tree). Set false to see the whole visible tree, chrome included." },
-          "sinceSnapId": { "type": "string", "description": "Report an incremental diff against this earlier snapId instead of re-describing every element: added / removed / changed, keyed by UIA RuntimeId. An unchanged tree produces an empty delta, which is the point -- repeating an unchanged table is the main token cost of a multi-step flow." },
-          "intent": { "type": "string", "description": "What this frame is FOR (e.g. 'close the settings dialog'). It travels with the frame so a clean deciding subagent gets the goal and the numbered table together and answers with one label." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle from wpm_windows."
+          },
+          "maxElements": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "maximum": 5000,
+            "default": 300,
+            "description": "Hard cap on returned elements; the text then says 'truncated at N of M' and `truncated` is true. Measured trees: 71 visible elements for an 816-node Electron window, so the default is deliberately loose."
+          },
+          "interactableOnly": {
+            "type": "boolean",
+            "default": true,
+            "description": "Return only elements that expose a usable UIA pattern (the zero-cost first pass at a giant tree). Set false to see the whole visible tree, chrome included."
+          },
+          "sinceSnapId": {
+            "type": "string",
+            "description": "Report an incremental diff against this earlier snapId instead of re-describing every element: added / removed / changed, keyed by UIA RuntimeId. An unchanged tree produces an empty delta, which is the point -- repeating an unchanged table is the main token cost of a multi-step flow."
+          },
+          "intent": {
+            "type": "string",
+            "description": "What this frame is FOR (e.g. 'close the settings dialog'). It travels with the frame so a clean deciding subagent gets the goal and the numbered table together and answers with one label."
+          }
         },
-        "required": ["hwnd"],
+        "required": [
+          "hwnd"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "uia_probe_failed", "stale_ref", "policy_denied", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "uia_probe_failed",
+        "stale_ref",
+        "policy_denied",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_screenshot",
       "action": "screenshot",
       "engine": "Invoke-WpmAction -Action screenshot",
-      "requiresTier": "readonly",
+      "level": 4,
+      "worstLevel": 4,
       "description": "Capture the target's screen rectangle to a PNG on disk and return the COORDINATE MAPPING as data: screenRect, imageSize, scale, identity, frame and dpiAware. The image is not returned inline (a plugin cannot mint an inline image block without the host's attachment service); write it to disk and read it with the host's image reader. The point of this action is not the picture -- it is that the caller never has to multiply a scale factor itself: hand the image coordinates straight back to click with space:'image' and the engine does the conversion, then still asserts that the point belongs to the target.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows. Required unless fullScreen is true." },
-          "fullScreen": { "type": "boolean", "default": false, "description": "Capture the whole virtual screen instead of one window. Off by default on purpose: silently capturing the owner's entire desktop is exactly the kind of quiet overreach this product refuses elsewhere." },
-          "maxWidth": { "type": "integer", "integer": true, "minimum": 0, "maximum": 7680, "default": 0, "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle from wpm_windows. Required unless fullScreen is true."
+          },
+          "fullScreen": {
+            "type": "boolean",
+            "default": false,
+            "description": "Capture the whole virtual screen instead of one window. Off by default on purpose: silently capturing the owner's entire desktop is exactly the kind of quiet overreach this product refuses elsewhere."
+          },
+          "maxWidth": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 7680,
+            "default": 0,
+            "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest."
+          }
         },
         "required": [],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "policy_denied", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_preview",
       "action": "preview",
       "engine": "Invoke-WpmAction -Action preview",
-      "requiresTier": "readonly",
+      "level": 4,
+      "worstLevel": 4,
       "description": "Show the owner where a click WOULD land, without clicking: draw the AI marker at the point (when the overlay is up) and report, as text, which element sits under it (name, control type, automation id, rect). This turns an irreversible click into a reviewable one, and it makes confirmation independent of vision -- the answer is what the OS says is at that point, not a guess from a picture. Silent by construction: it writes no input queue entry, takes no focus, and produces no proof window. Use it before a destructive click, or as the confirmation step after reading a snapshot.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "Target top-level window handle from wpm_windows." },
-          "x": { "type": "integer", "integer": true, "description": "Screen X coordinate to preview. Must belong to the target window, otherwise the call is refused instead of reporting an element from another application." },
-          "y": { "type": "integer", "integer": true, "description": "Screen Y coordinate to preview." }
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle from wpm_windows."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen X coordinate to preview. Must belong to the target window, otherwise the call is refused instead of reporting an element from another application."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "Screen Y coordinate to preview."
+          }
         },
-        "required": ["hwnd", "x", "y"],
+        "required": [
+          "hwnd",
+          "x",
+          "y"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["no_hwnd", "paused", "unreachable", "policy_denied", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "unreachable",
+        "policy_denied",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_launch",
       "action": "launch",
       "engine": "Invoke-WpmDesktopAction -Action launch",
-      "requiresTier": "takeover",
+      "level": 1,
+      "worstLevel": 1,
       "description": "Start a program. This is the one action whose consequences outlive the call, so it needs TWO switches and neither implies the other: appLaunchAllowed (the gate) and appLaunchAllow (an exact-name whitelist, empty by default = nothing may launch). A takeover permission is not a launch permission and vice versa. The started process is reported by pid; its window may not exist yet, because Process.Start returns while the app is still loading (measured: MainWindowHandle=0 for 1348 ms on a cold notepad), so waitMs polls for it and a window that has not appeared is reported as ok:true with hwnd=\"\" and detail=window-not-yet rather than as a failed launch. Arguments are passed through as given and written to the audit log, because a whitelist vouches for a program, not for what it is told to do.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "target": { "type": "string", "description": "Program name or absolute exe path. It must appear in appLaunchAllow EXACTLY (case-insensitive, no wildcards, no prefixes): 'notepad' does not authorise 'notepad-helper.exe'." },
-          "args": { "type": "string", "description": "One command line for the program. Recorded in the audit log verbatim; the whitelist does not parse it." },
-          "waitMs": { "type": "integer", "integer": true, "minimum": 0, "maximum": 30000, "default": 3000, "description": "How long to wait for the process to publish a top-level window. 0 returns immediately with the pid and no hwnd." }
+          "target": {
+            "type": "string",
+            "description": "Program name or absolute exe path. It must appear in appLaunchAllow EXACTLY (case-insensitive, no wildcards, no prefixes): 'notepad' does not authorise 'notepad-helper.exe'."
+          },
+          "args": {
+            "type": "string",
+            "description": "One command line for the program. Recorded in the audit log verbatim; the whitelist does not parse it."
+          },
+          "waitMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 30000,
+            "default": 3000,
+            "description": "How long to wait for the process to publish a top-level window. 0 returns immediately with the pid and no hwnd."
+          }
         },
-        "required": ["target"],
+        "required": [
+          "target"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["paused", "app_launch_denied", "policy_denied", "action_failed", "invalid_argument", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "paused",
+        "app_launch_denied",
+        "policy_denied",
+        "action_failed",
+        "invalid_argument",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_clipboard",
       "action": "clipboard",
       "engine": "Invoke-WpmDesktopAction -Action clipboard",
-      "requiresTier": "readonly",
-      "requiresTierFor": { "read": "readonly", "write": "flash" },
+      "level": 4,
+      "worstLevel": 2,
+      "levelFor": {
+        "read": 4,
+        "write": 2
+      },
       "description": "Read or write the system clipboard. A read is a READ (no input, no focus) but it is the most private one in this product: the clipboard may hold a password or a token the owner copied seconds ago. So a text read reports its LENGTH in the result and the audit log never sees the content, values are capped at 64 KB with truncation stated rather than silently cut, and a format that is neither text nor image is refused with the format names it DID find. A write goes through the same STA path that measured 138 ms cold, and an image write accepts a shotId so a screenshot can be pushed into the clipboard without the caller handling pixels. Writing is the louder half and is graded at the flash tier.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "op": { "type": "string", "enum": ["read", "write"], "description": "read: report what the clipboard holds (length, never payload). write: replace it." },
-          "format": { "type": "string", "enum": ["text", "image"], "default": "text", "description": "Which clipboard format. image read writes a PNG under %LOCALAPPDATA%\\wpm\\clipboard; image write needs shotId." },
-          "text": { "type": "string", "description": "write + format=text: the value. An empty write is refused: it cannot be told apart from a clipboard the owner already cleared." },
-          "shotId": { "type": "string", "description": "write + format=image: the screenshot to put on the clipboard. A shotId the retention policy already dropped is refused with stale_ref." }
+          "op": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "description": "read: report what the clipboard holds (length, never payload). write: replace it."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image"
+            ],
+            "default": "text",
+            "description": "Which clipboard format. image read writes a PNG under %LOCALAPPDATA%\\wpm\\clipboard; image write needs shotId."
+          },
+          "text": {
+            "type": "string",
+            "description": "write + format=text: the value. An empty write is refused: it cannot be told apart from a clipboard the owner already cleared."
+          },
+          "shotId": {
+            "type": "string",
+            "description": "write + format=image: the screenshot to put on the clipboard. A shotId the retention policy already dropped is refused with stale_ref."
+          }
         },
-        "required": ["op"],
+        "required": [
+          "op"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["paused", "policy_denied", "action_failed", "stale_ref", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "paused",
+        "policy_denied",
+        "action_failed",
+        "stale_ref",
+        "worker_wedged",
+        "engine_busy"
+      ]
     },
     {
       "name": "wpm_window",
       "action": "window",
       "engine": "Invoke-WpmDesktopAction -Action window",
-      "requiresTier": "flash",
+      "level": 3,
+      "worstLevel": 3,
+      "levelFor": {
+        "minimize": 3,
+        "restore": 3,
+        "move": 3,
+        "resize": 3,
+        "topmost": 3
+      },
       "description": "Minimize, restore, move, resize or topmost ONE window named by hwnd. Every op is verified by reading the window's OWN state back -- IsIconic, the rect, the WS_EX_TOPMOST bit -- not by the syscall's return value, because a call that answered yes while the window said no is the failure this product has been trained on. move/resize never activate (SWP_NOACTIVATE) and topmost never takes the foreground. There is no 'all windows' op and no wildcards: an action that could address every window on the desktop would not need a target parameter. `topmost` is the promotion of a primitive that shipped as test-support-only (scripts/raise-topmost.ps1); 0.7.0 re-evaluated it and put it behind the flash tier rather than leaving it unreachable, and the finding records the reasoning that changed. From 0.23.0 an elevated target is refused with elevated_target unless the owner turned on elevationHelper and a helper is answering the pipe: this is the surface where UIPI says nothing at all -- ShowWindow and SetWindowPos return true across the integrity boundary and the window does not move -- so the target's level is measured before the op is attempted rather than inferred from a read-back that disagrees.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "hwnd": { "type": "string", "description": "The window to act on. Required: without it there is no answer but no_hwnd, because 'the front window' is not a window this plugin may choose." },
-          "op": { "type": "string", "enum": ["minimize", "restore", "move", "resize", "topmost"], "description": "Which change to make. The result reports the state that was read back afterwards, with verified=true only when it matches." },
-          "x": { "type": "integer", "integer": true, "description": "move: the target left edge in physical screen pixels." },
-          "y": { "type": "integer", "integer": true, "description": "move: the target top edge." },
-          "width": { "type": "integer", "integer": true, "minimum": 1, "description": "resize: the target width. A window may clamp it; the result says what it became." },
-          "height": { "type": "integer", "integer": true, "minimum": 1, "description": "resize: the target height." }
+          "hwnd": {
+            "type": "string",
+            "description": "The window to act on. Required: without it there is no answer but no_hwnd, because 'the front window' is not a window this plugin may choose."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "minimize",
+              "restore",
+              "move",
+              "resize",
+              "topmost"
+            ],
+            "description": "Which change to make. The result reports the state that was read back afterwards, with verified=true only when it matches."
+          },
+          "x": {
+            "type": "integer",
+            "integer": true,
+            "description": "move: the target left edge in physical screen pixels."
+          },
+          "y": {
+            "type": "integer",
+            "integer": true,
+            "description": "move: the target top edge."
+          },
+          "width": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "resize: the target width. A window may clamp it; the result says what it became."
+          },
+          "height": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "resize: the target height."
+          }
         },
-        "required": ["hwnd", "op"],
+        "required": [
+          "hwnd",
+          "op"
+        ],
         "additionalProperties": false
       },
-      "refusals": ["paused", "no_hwnd", "policy_denied", "action_failed", "worker_wedged", "engine_busy"]
+      "refusals": [
+        "paused",
+        "no_hwnd",
+        "policy_denied",
+        "action_failed",
+        "worker_wedged",
+        "engine_busy"
+      ]
     }
   ],
   "refusalCases": [
@@ -309,7 +792,11 @@
       "id": "click-dead-hwnd",
       "mode": "engine",
       "tool": "wpm_click",
-      "args": { "hwnd": "$deadHwnd", "x": 100, "y": 100 },
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100
+      },
       "expect": "no_hwnd",
       "note": "A handle that does not identify a live window. Measured, no window is touched."
     },
@@ -317,7 +804,13 @@
       "id": "click-stale-shot",
       "mode": "engine",
       "tool": "wpm_click",
-      "args": { "hwnd": "$liveHwnd", "x": 100, "y": 100, "space": "image", "shotId": "wpm-shot-0000-nonexistent" },
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100,
+        "space": "image",
+        "shotId": "wpm-shot-0000-nonexistent"
+      },
       "expect": "stale_ref",
       "note": "space:'image' names a shotId the engine never issued. The engine refuses instead of reinterpreting the image pixels as screen pixels -- substituting the raw numbers would click somewhere plausibly wrong, which is the failure class this code exists for. Measured: the call never reaches the door probe."
     },
@@ -325,7 +818,11 @@
       "id": "preview-outside-target",
       "mode": "engine",
       "tool": "wpm_preview",
-      "args": { "hwnd": "$winformsHwnd", "x": 2, "y": 2 },
+      "args": {
+        "hwnd": "$winformsHwnd",
+        "x": 2,
+        "y": 2
+      },
       "expect": "unreachable",
       "note": "The refusal-test target is placed at 60,60, so (2,2) is outside it. A preview point that belongs to another window must be refused, not answered with that window's element: reporting 'you would click the desktop' and drawing the marker there would make the preview the one place this product guesses about a point it was not given. This is also the executable instance of `unreachable` (the two named-element-miss cases cannot run on this host: the WinForms positive control currently surfaces its controls as bare Panes through the legacy MSAA bridge, see findings.md)."
     },
@@ -333,7 +830,9 @@
       "id": "snapshot-dead-hwnd",
       "mode": "engine",
       "tool": "wpm_snapshot",
-      "args": { "hwnd": "$deadHwnd" },
+      "args": {
+        "hwnd": "$deadHwnd"
+      },
       "expect": "no_hwnd",
       "note": "A snapshot needs a live window: there is no tree to number. Same handle as the click case, and zero elements/patterns are touched."
     },
@@ -341,7 +840,9 @@
       "id": "screenshot-dead-hwnd",
       "mode": "engine",
       "tool": "wpm_screenshot",
-      "args": { "hwnd": "$deadHwnd" },
+      "args": {
+        "hwnd": "$deadHwnd"
+      },
       "expect": "no_hwnd",
       "note": "Same reason as snapshot. fullScreen:true is the only path that does not need a window, and this case does not pass it."
     },
@@ -349,7 +850,11 @@
       "id": "preview-dead-hwnd",
       "mode": "engine",
       "tool": "wpm_preview",
-      "args": { "hwnd": "$deadHwnd", "x": 100, "y": 100 },
+      "args": {
+        "hwnd": "$deadHwnd",
+        "x": 100,
+        "y": 100
+      },
       "expect": "no_hwnd",
       "note": "A preview point that belongs to no named window has nothing to report and nothing to draw, so it refuses rather than looking up whatever application happens to own that pixel."
     },
@@ -357,7 +862,11 @@
       "id": "click-while-paused",
       "mode": "engine",
       "tool": "wpm_click",
-      "args": { "hwnd": "$liveHwnd", "x": 100, "y": 100 },
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100
+      },
       "setup": "pause",
       "expect": "paused",
       "note": "Pause is a server-side refusal checked before any capability, so a paused engine cannot be talked into acting by a target that looks reachable. Note it is wpm_status that stays callable while paused (a query), not the action tools."
@@ -366,7 +875,11 @@
       "id": "type-winforms-named-missing",
       "mode": "engine",
       "tool": "wpm_type",
-      "args": { "hwnd": "$winformsHwnd", "text": "x", "elementName": "$missingName" },
+      "args": {
+        "hwnd": "$winformsHwnd",
+        "text": "x",
+        "elementName": "$missingName"
+      },
       "expect": "unreachable",
       "note": "WinForms has a message door but no UIA pattern. Naming an element suppresses the door (a message cannot address 'the control called X'), so the target is honestly unreachable rather than quietly clicked at a guessed child."
     },
@@ -374,7 +887,10 @@
       "id": "focus-winforms",
       "mode": "engine",
       "tool": "wpm_focus",
-      "args": { "hwnd": "$winformsHwnd", "elementName": "$missingName" },
+      "args": {
+        "hwnd": "$winformsHwnd",
+        "elementName": "$missingName"
+      },
       "expect": "unreachable",
       "note": "Focus requires UIA by definition; a WinForms target with no pattern must be refused, never approximated."
     },
@@ -382,7 +898,11 @@
       "id": "elevated-target",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "elevatedTarget": true },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "elevatedTarget": true,
+        "requiredLevel": 2
+      },
       "expect": "elevated_target",
       "note": "Decision-table instance. The flag is now wired (win.ps1 IsElevatedTarget, token integrity comparison) and measured live on Task Manager by test/integrity-probe.ps1; the engine-level case additionally runs in test/llm-action-battery.mjs whenever a high-integrity window exists at run time."
     },
@@ -390,7 +910,11 @@
       "id": "terminal-no-door",
       "mode": "decision",
       "tool": "wpm_type",
-      "facts": { "hwnd": "$liveHwnd", "family": "terminal" },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "family": "terminal",
+        "requiredLevel": 2
+      },
       "expect": "terminal_no_door",
       "note": "Decision-table instance, and now a conclusion verified by measurement rather than by caution: the takeover + keyInput path was measured NOT to drive this host's terminal (scripts/probe-console-inject.ps1: 242 Unicode events with the terminal in the foreground and Enter sent, nothing executed; scripts/probe-console-scan.ps1: same with layout scan codes). The code stays because its next step is still actionable -- use a target with a door."
     },
@@ -398,7 +922,12 @@
       "id": "click-uia-tree-empty",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "family": "chromium", "uiaTreeEmpty": true },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "family": "chromium",
+        "uiaTreeEmpty": true,
+        "requiredLevel": 2
+      },
       "expect": "uia_tree_empty",
       "note": "Decision-table instance of the 2026-11-21 census: a Chromium window with renderer accessibility off walks to a tree with ZERO content elements (uTools measured one Chrome Legacy Window shell Pane, 0 interactive elements, identical across three in-place reads). Distinct from unreachable because the fix differs: nothing a re-query can find -- the app must relaunch with a11y on (--force-renderer-accessibility) or a different target must be picked. Real instance: scripts/uia-tree-content.ps1 plus a live engine call against uTools."
     },
@@ -406,7 +935,11 @@
       "id": "click-uia-probe-failed",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "uiaProbeFailed": true },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "uiaProbeFailed": true,
+        "requiredLevel": 2
+      },
       "expect": "uia_probe_failed",
       "note": "Decision-table instance. The UIA probe threw between the IsWindow check and the tree walk (element destroyed under the probe), so door measurement is impossible and no conclusion about the target is licensed. The engine appends the exception text to the reason as [uia: ...]. Before this code existed a thrown probe and a genuinely pattern-less target shared 'unreachable', and uiaErr arrived here as dead data."
     },
@@ -422,7 +955,13 @@
       "id": "takeover-unavailable",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "takeoverRequested": true, "hudReady": false },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "takeoverRequested": true,
+        "hudReady": false,
+        "requiredLevel": 1,
+        "policy": "full"
+      },
       "expect": "takeover_unavailable",
       "note": "Takeover was asked for but the HUD is not up. The HUD is a hard precondition, so the request is refused instead of being served silently by the quiet tier -- the point of the code is that the caller learns the request did not happen."
     },
@@ -430,7 +969,15 @@
       "id": "keyinject-unavailable",
       "mode": "decision",
       "tool": "wpm_type",
-      "facts": { "hwnd": "$liveHwnd", "takeoverRequested": true, "hudReady": true, "keyInjectRequested": true, "keyInjectAllowed": false },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "takeoverRequested": true,
+        "hudReady": true,
+        "keyInjectRequested": true,
+        "keyInjectAllowed": false,
+        "requiredLevel": 1,
+        "policy": "full"
+      },
       "expect": "keyinject_unavailable",
       "note": "Injection requested with the keyInjectAllowed gate off. Measured fact behind the refusal: SendInput writes to the FOREGROUND window (scripts/probe-sendinput-unicode.ps1 arm B: text landed in the foreground window and not in the window the caller had in mind), so an unauthorised injection is refused rather than attempted."
     },
@@ -438,7 +985,16 @@
       "id": "keyinject-not-foreground",
       "mode": "decision",
       "tool": "wpm_type",
-      "facts": { "hwnd": "$liveHwnd", "takeoverRequested": true, "hudReady": true, "keyInjectRequested": true, "keyInjectAllowed": true, "foregroundIsTarget": false },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "takeoverRequested": true,
+        "hudReady": true,
+        "keyInjectRequested": true,
+        "keyInjectAllowed": true,
+        "foregroundIsTarget": false,
+        "requiredLevel": 1,
+        "policy": "full"
+      },
       "expect": "keyinject_unavailable",
       "note": "Injection requested, gate open, but the target is not the foreground window and could not be raised. The engine refuses: blind injection would type into whatever the owner was using (same measured fact as keyinject-unavailable)."
     },
@@ -446,7 +1002,11 @@
       "id": "takeover-aborted",
       "mode": "none",
       "tool": "wpm_click",
-      "args": { "hwnd": "$liveHwnd", "x": 100, "y": 100 },
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100
+      },
       "expect": "takeover_aborted",
       "note": "NOT covered by an executable schema case: it is a RUNTIME outcome of an interruption (HUD button / abort chord / host cancellation), and constructing one needs a live takeover in progress. test/takeover-test.ps1 covers the three interruption paths at the engine level; the reason is declared in tools.json refusals."
     },
@@ -454,7 +1014,10 @@
       "id": "action-failed",
       "mode": "none",
       "tool": "wpm_type",
-      "args": { "hwnd": "$liveHwnd", "text": "x" },
+      "args": {
+        "hwnd": "$liveHwnd",
+        "text": "x"
+      },
       "expect": "action_failed",
       "note": "NOT COVERED: needs a target whose channel reliably throws. Not constructed this round; reported as uncovered rather than claimed."
     },
@@ -462,7 +1025,10 @@
       "id": "restore-failed",
       "mode": "none",
       "tool": "wpm_focus",
-      "args": { "hwnd": "$liveHwnd", "elementName": "x" },
+      "args": {
+        "hwnd": "$liveHwnd",
+        "elementName": "x"
+      },
       "expect": "restore_failed",
       "note": "NOT COVERED: needs a real elevated window. task_52."
     },
@@ -470,7 +1036,11 @@
       "id": "policy-ceiling-readonly",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "policy": "readonly", "requiredTier": "quiet" },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "readonly",
+        "requiredLevel": 2
+      },
       "expect": "policy_denied",
       "note": "Decision-table instance: the ceiling is checked BEFORE any capability, so a target with a perfect message door is still refused when the owner said 'reads only'. The refusal is about the setting, and the reason names which setting."
     },
@@ -478,7 +1048,16 @@
       "id": "policy-ceiling-takeover",
       "mode": "decision",
       "tool": "wpm_launch",
-      "facts": { "action": "launch", "policy": "balanced", "requiredTier": "takeover", "appLaunchAllowed": true, "appLaunchAllow": ["write-only-probe"], "launchTarget": "write-only-probe" },
+      "facts": {
+        "action": "launch",
+        "policy": "balanced",
+        "appLaunchAllowed": true,
+        "appLaunchAllow": [
+          "write-only-probe"
+        ],
+        "launchTarget": "write-only-probe",
+        "requiredLevel": 1
+      },
       "expect": "policy_denied",
       "note": "The ordering case that proves the two axes are actually two: BOTH launch switches are satisfied here and the call is STILL refused, because `balanced` stops at the flash rung and launch needs takeover. If the launch gate ran first this case would be a silent false positive."
     },
@@ -486,7 +1065,13 @@
       "id": "user-active-takeover",
       "mode": "decision",
       "tool": "wpm_click",
-      "facts": { "hwnd": "$liveHwnd", "policy": "full", "requiredTier": "takeover", "lastInputAgeMs": 100, "policyIdleMs": 3000 },
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "policy": "full",
+        "lastInputAgeMs": 100,
+        "policyIdleMs": 3000,
+        "requiredLevel": 1
+      },
       "expect": "user_active",
       "note": "The owner typed something 100 ms ago and this call wants the real cursor. Refused, and NO dialog is opened: the upstream design pops a 10-second countdown even while you are typing, which is a second disturbance presented as consent. Next step is to wait, or to pass forceUserActive:true (recorded in the audit as forced)."
     },
@@ -494,8 +1079,16 @@
       "id": "launch-gate-off",
       "mode": "engine",
       "tool": "wpm_launch",
-      "args": { "target": "write-only-probe" },
-      "gate": { "policy": "full", "launchAllowed": false, "allowList": ["write-only-probe"] },
+      "args": {
+        "target": "write-only-probe"
+      },
+      "gate": {
+        "policy": "full",
+        "launchAllowed": false,
+        "allowList": [
+          "write-only-probe"
+        ]
+      },
       "expect": "app_launch_denied",
       "note": "Engine-level: the gate is off, so nothing is started. The ceiling is raised to 'full' HERE because policy is consulted first by design (see policy-ceiling-takeover for the other order); with 'balanced' this case would correctly report policy_denied and would not be testing the launch switch at all. Measured by the absence of a pid in the result and by test/plugin-test.mjs's worker-request counter at the host level -- a launch refusal that still started the process would be the worst bug in this product."
     },
@@ -503,8 +1096,17 @@
       "id": "launch-not-whitelisted",
       "mode": "engine",
       "tool": "wpm_launch",
-      "args": { "target": "calc" },
-      "gate": { "policy": "full", "launchAllowed": true, "allowList": ["write-only-probe", "notepad"] },
+      "args": {
+        "target": "calc"
+      },
+      "gate": {
+        "policy": "full",
+        "launchAllowed": true,
+        "allowList": [
+          "write-only-probe",
+          "notepad"
+        ]
+      },
       "expect": "app_launch_denied",
       "note": "The gate is ON and the name is not on the list -- the two-switch design in one case. EXACT match, so 'calc' is refused while 'notepad' would pass; 'notepad-helper' would also be refused, which is the prefix rule this contract explicitly does not implement."
     },
@@ -512,7 +1114,10 @@
       "id": "window-dead-hwnd",
       "mode": "engine",
       "tool": "wpm_window",
-      "args": { "hwnd": "$deadHwnd", "op": "minimize" },
+      "args": {
+        "hwnd": "$deadHwnd",
+        "op": "minimize"
+      },
       "expect": "no_hwnd",
       "note": "A window op on a handle that no longer identifies a live window. Refused before ShowWindow, not after: 'the call returned false' would describe a different failure than 'there is no such window'."
     },
@@ -520,7 +1125,9 @@
       "id": "clipboard-unknown-op",
       "mode": "engine",
       "tool": "wpm_clipboard",
-      "args": { "op": "peek" },
+      "args": {
+        "op": "peek"
+      },
       "expect": "action_failed",
       "note": "An op that is neither read nor write. Reported as action_failed with the requirement in the reason rather than as a new code: this is a malformed call, not a state of the desktop, and the closed vocabulary already says which of the two it was."
     },
@@ -528,7 +1135,10 @@
       "id": "clipboard-write-empty",
       "mode": "engine",
       "tool": "wpm_clipboard",
-      "args": { "op": "write", "format": "text" },
+      "args": {
+        "op": "write",
+        "format": "text"
+      },
       "expect": "action_failed",
       "note": "An empty text write is refused with the same reasoning `type` uses for an empty write: it cannot be distinguished from a clipboard the owner already cleared, and an 'ok' here would be a claim about nothing."
     },
@@ -536,7 +1146,10 @@
       "id": "snapshot-max-elements-out-of-range",
       "mode": "engine",
       "tool": "wpm_snapshot",
-      "args": { "hwnd": "$deadHwnd", "maxElements": 0 },
+      "args": {
+        "hwnd": "$deadHwnd",
+        "maxElements": 0
+      },
       "expect": "invalid_argument",
       "note": "0.9.0: maxElements:0 declared minimum 1 arrives out of bounds. Pre-0.9.0 the harness default made it 1 silently (the upstream limit=0 shape); now the bounds check runs before the target check, so the refusal names the sent value and no tree is walked."
     },
@@ -544,7 +1157,10 @@
       "id": "screenshot-max-width-negative",
       "mode": "engine",
       "tool": "wpm_screenshot",
-      "args": { "hwnd": "$deadHwnd", "maxWidth": -5 },
+      "args": {
+        "hwnd": "$deadHwnd",
+        "maxWidth": -5
+      },
       "expect": "invalid_argument",
       "note": "A negative maxWidth was pressed into 0, which the engine reads as 'no scaling' -- the caller asked for a 0-pixel cap and got a full capture. Declared bounds are [0, 7680]; outside them the call is refused as sent."
     },
@@ -552,8 +1168,17 @@
       "id": "launch-wait-ms-over-max",
       "mode": "engine",
       "tool": "wpm_launch",
-      "args": { "target": "write-only-probe", "waitMs": 999999 },
-      "gate": { "policy": "full", "launchAllowed": true, "allowList": ["write-only-probe"] },
+      "args": {
+        "target": "write-only-probe",
+        "waitMs": 999999
+      },
+      "gate": {
+        "policy": "full",
+        "launchAllowed": true,
+        "allowList": [
+          "write-only-probe"
+        ]
+      },
       "expect": "invalid_argument",
       "note": "waitMs above 30000 is refused before the gate runs, so nothing starts: a 16-minute silent wait was the old behavior (clamp to 30000), and both alternatives -- honoring 999999 or hiding the clamp -- misreport what the plugin will do."
     },

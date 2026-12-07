@@ -62,21 +62,55 @@ $script:WpmRefusals = @{
 # THE LADDER, mirrored from lib/policy.js. Two copies of an ordering is normally the bug pattern this
 # repo refuses, and it is allowed here for exactly one reason: the engine and the host each need the
 # comparison in their own process, and scripts/check-policy-table.mjs asserts the two copies agree
-# (rung set, order, and every action's declared tier in tools.json). A drift between them is red at build
-# time instead of being a permission the owner believes they revoked.
-$script:WpmTierOrder = @('readonly', 'quiet', 'flash', 'takeover')
-$script:WpmPolicyCeiling = @{
-  readonly = 'readonly'; quiet = 'quiet'; balanced = 'flash'; full = 'takeover'
+# (the four policy values and the loudest level each permits, plus every action's declared level and
+# worstLevel in tools.json). A drift between them is red at build time instead of being a permission
+# the owner believes they revoked.
+#
+# THE AXIS CHANGED IN 0.25.0. Until 0.24.0 this was a four-name TIER ladder (readonly < quiet < flash <
+# takeover) and the host sent the NAME of the rung an action needed. 0.25.0 replaces it with the official
+# numbered disturbance levels (1 loudest .. 4 silent) and the host sends the NUMBER. The numbers run the
+# opposite way to the old names on purpose: bigger = quieter, so the ceiling is a MINIMUM level the action
+# must reach, not a maximum rung it must stay under. One setting (policy) still names the loudest level
+# permitted, which is exactly what this table answers.
+$script:WpmPolicyMinLevel = @{
+  readonly = 4; quiet = 3; balanced = 2; full = 1
 }
 
-function Test-WpmTierAllowed {
-  # Pure, and it fails CLOSED in both directions: an unknown policy or an unknown rung answers false.
+$script:WpmLevelLabel = @{
+  1 = 'L1 system input'; 2 = 'L2 foreground focus'; 3 = 'L3 background restore'; 4 = 'L4 silent'
+}
+
+function Test-WpmLevelAllowed {
+  # Pure, and it fails CLOSED in both directions: an unknown policy or a level outside 1..4 answers false.
   # "Unparseable setting" and "everything allowed" must never read the same way.
-  param([string]$Policy, [string]$Required)
-  if (-not $script:WpmPolicyCeiling.ContainsKey($Policy)) { return $false }
-  $need = [Array]::IndexOf($script:WpmTierOrder, $Required)
-  if ($need -lt 0) { return $false }
-  return $need -le [Array]::IndexOf($script:WpmTierOrder, $script:WpmPolicyCeiling[$Policy])
+  param([string]$Policy, $Level)
+  if (-not $script:WpmPolicyMinLevel.ContainsKey($Policy)) { return $false }
+  $n = 0
+  if (-not [int]::TryParse([string]$Level, [ref]$n)) { return $false }
+  if ($n -lt 1 -or $n -gt 4) { return $false }
+  return $n -ge $script:WpmPolicyMinLevel[$Policy]
+}
+
+function Get-WpmDecisionLevel {
+  # The level an approved decision ACTUALLY costs, from the door it chose. Kept here rather than in
+  # engine.ps1 because it is the same table the check above reads, and two readings of one vocabulary in
+  # two files is the drift this repo has paid for four times.
+  #   message door            -> L4 (no cursor, no focus, no injection)
+  #   UIA pattern             -> L2, or L1 when the caller asked for takeover (the cursor is held)
+  #   input injection         -> L1 (SendInput into the foreground)
+  #   elevated helper         -> L4 (the helper sends the same window messages)
+  #   launch                  -> L1 (a program starts and takes the foreground)
+  # A refusal costs nothing: 0, which is not a level and is never reported as one.
+  param([hashtable]$Decision)
+  if (-not $Decision) { return 0 }
+  $ch = [string]$Decision.channel
+  $tier = [string]$Decision.tier
+  if ($ch -eq 'message') { return 4 }
+  if ($ch -eq 'elevated') { return 4 }
+  if ($ch -eq 'uia') { if ($tier -eq 'takeover') { return 1 } else { return 2 } }
+  if ($ch -eq 'input') { return 1 }
+  if ($ch -eq 'launch') { return 1 }
+  return 0
 }
 
 function New-WpmFacts {
@@ -102,7 +136,7 @@ function New-WpmFacts {
     # ---- 0.7.0 authorization facts, supplied by the caller because decide.ps1 does no IO: it cannot
     # read settings, and a table that read its own permissions could not be unit-tested.
     [string]$Policy = 'balanced',         # the ceiling the owner set (readonly|quiet|balanced|full)
-    [string]$RequiredTier = 'quiet',      # what THIS action needs at minimum (tools.json#requiresTier)
+    [int]$RequiredLevel = 0,              # the WORST level this call can reach (tools.json#worstLevel); 0 = undeclared, refused
     [long]$LastInputAgeMs = -1,           # -1 = UNKNOWN; unknown refuses, it does not mean "idle"
     [int]$PolicyIdleMs = 3000,
     [bool]$ForceUserActive = $false,      # the caller's explicit override, recorded in the audit
@@ -126,7 +160,7 @@ function New-WpmFacts {
     uiaTreeEmpty = $UiaTreeEmpty; uiaProbeFailed = $UiaProbeFailed
     takeoverRequested = $TakeoverRequested; keyInjectRequested = $KeyInjectRequested
     keyInjectAllowed = $KeyInjectAllowed; hudReady = $HudReady; foregroundIsTarget = $ForegroundIsTarget
-    policy = $Policy; requiredTier = $RequiredTier
+    policy = $Policy; requiredLevel = $RequiredLevel
     lastInputAgeMs = $LastInputAgeMs; policyIdleMs = $PolicyIdleMs; forceUserActive = $ForceUserActive
     appLaunchAllowed = $AppLaunchAllowed; appLaunchAllow = $AppLaunchAllow; launchTarget = $LaunchTarget
     elevatedHelperAllowed = $ElevatedHelperAllowed; elevatedHelperOnline = $ElevatedHelperOnline
@@ -168,7 +202,7 @@ function Get-WpmChannelDecision {
   # ---- 0.20.0 elevated_target is a WRITE constraint, not a READ one ------------------------------
   # UIPI stops a Medium-IL process from sending input to a High-IL window, but it does NOT stop UI
   # Automation reads or BitBlt screen capture -- those work across integrity levels. So an elevated
-  # target is refused only for actions that write/inject; a read-only action (requiredTier 'readonly')
+  # target is refused only for actions that write/inject; a read-only action (requiredLevel 4)
   # falls through to the normal capability table and is served. Refusing reads too (the pre-0.20.0
   # behaviour) threw away the one thing an elevated window can still give a caller: what is on screen.
   #
@@ -180,7 +214,7 @@ function Get-WpmChannelDecision {
   # would be a permission the owner never granted, and the whole reason the helper is acceptable is that it
   # is not.
   $elevatedRoute = $false
-  if ($isWindowedAction -and $Facts.elevatedTarget -and $Facts.requiredTier -ne 'readonly') {
+  if ($isWindowedAction -and $Facts.elevatedTarget -and $Facts.requiredLevel -ne 4) {
     if ($Facts.elevatedHelperAllowed -and $Facts.elevatedHelperOnline) {
       $elevatedRoute = $true
     } else {
@@ -194,10 +228,12 @@ function Get-WpmChannelDecision {
   # capability check that runs first can produce a working channel for an action the owner excluded --
   # the same ordering mistake the pause check documents above. The refusal names the setting to raise,
   # because the correct response to this code is a settings change, never a retry.
-  if (-not (Test-WpmTierAllowed $Facts.policy $Facts.requiredTier)) {
+  if (-not (Test-WpmLevelAllowed $Facts.policy $Facts.requiredLevel)) {
+    $needLabel = if ($script:WpmLevelLabel.ContainsKey([int]$Facts.requiredLevel)) { $script:WpmLevelLabel[[int]$Facts.requiredLevel] } else { 'an undeclared level' }
+    $ceilLabel = if ($script:WpmLevelLabel.ContainsKey([int]$script:WpmPolicyMinLevel[$Facts.policy])) { $script:WpmLevelLabel[[int]$script:WpmPolicyMinLevel[$Facts.policy]] } else { 'an unknown level' }
     return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
       refusal = 'policy_denied'
-      reason = $script:WpmRefusals.policy_denied + " [action needs $($Facts.requiredTier); policy '$($Facts.policy)' allows at most $($script:WpmPolicyCeiling[$Facts.policy])]" }
+      reason = $script:WpmRefusals.policy_denied + " [action needs $needLabel (worst level $($Facts.requiredLevel)); policy '$($Facts.policy)' allows at most $ceilLabel]" }
   }
 
   # ---- 0.22.0 the helper route, decided AFTER the ceiling so `policy` governs it ----------------
@@ -269,7 +305,7 @@ function Get-WpmChannelDecision {
   # ---- 0.7.0-B idle sensing: the owner is at the keyboard, so do not interrupt them -------------
   # Only a takeover-tier action is refused here. The quiet and flash tiers do not touch the owner's
   # cursor or hold their focus, so "you are busy" does not apply to them -- refusing those would refuse
-  # the reason this product exists. `launch` reaches here with requiredTier 'takeover', so starting a
+  # the reason this product exists. `launch` reaches here with requiredLevel 1, so starting a
   # program while the owner is typing is refused too: that is the plan's order, and it is the correct
   # one, because a program started at the wrong moment is the least interruptible action in this product.
   #
@@ -284,7 +320,7 @@ function Get-WpmChannelDecision {
   # Written as one-line conditions: a multi-line `if (A -and -not B` newline `-and C)` expression reads
   # fine to a human and fails the PowerShell parser at the `-and` that opens the continuation line -- a
   # runtime-only parse failure in a dot-sourced file, which surfaces as `action_failed` from the worker.
-  $needsTakeover = ($Facts.requiredTier -eq 'takeover')
+  $needsTakeover = ([int]$Facts.requiredLevel -eq 1)
   $ageKnown = ([long]$Facts.lastInputAgeMs -ge 0)
   $ownerPresent = ($ageKnown -and ([long]$Facts.lastInputAgeMs -lt [int]$Facts.policyIdleMs))
   if ($needsTakeover -and $ownerPresent -and (-not $Facts.forceUserActive)) {

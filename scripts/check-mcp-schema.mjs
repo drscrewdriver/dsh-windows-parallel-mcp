@@ -106,8 +106,8 @@ function compare(tool, contract = schema) {
   const desc = String(tool.description ?? '');
   const missingCodes = contract.refusals.map((r) => r.code).filter((c) => !desc.includes(c));
   if (missingCodes.length) push(`the description omits refusal code(s): ${missingCodes.join(', ')}`);
-  const missingTiers = contract.tools.filter((t) => !desc.includes(`action=${t.action} | ${t.requiresTier}`));
-  if (missingTiers.length) push(`the description does not pair action with its declared rung for: ${missingTiers.map((t) => t.action).join(', ')}`);
+  const missingTiers = contract.tools.filter((t) => !desc.includes(`action=${t.action} | L${t.level}/L${t.worstLevel}`));
+  if (missingTiers.length) push(`the description does not pair action with its declared level pair for: ${missingTiers.map((t) => t.action).join(', ')}`);
   const missingLeads = contract.tools.filter((t) => !desc.includes(String(t.description).split(/(?<=\.)\s/)[0]));
   if (missingLeads.length) push(`the description stops quoting the contract's own wording for: ${missingLeads.map((t) => t.action).join(', ')}`);
   return problems;
@@ -150,7 +150,7 @@ const MUTATIONS = [
     // description, and mutating that one would not be caught by a description assertion -- a mutation
     // that picks the wrong site is as useless as a gate that never fires).
     apply: (root) => write(root, SERVER, read(root, SERVER).replace(
-      /\| \$\{t\.requiresTier\}\$\{t\.requiresTierFor/, '| quiet${t.requiresTierFor')),
+      /\| L\$\{t\.level\}\/L\$\{t\.worstLevel\}/, '| L4/L4')),
   },
   {
     name: 'contract: a parameter is renamed in tools.json',

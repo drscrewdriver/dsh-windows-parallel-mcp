@@ -17,7 +17,13 @@
 # Cleanup: the WinForms target is closed through its own exit file, then any surviving window whose
 # title belongs to this run is closed, and the survivor count is printed. Runs in well under a minute.
 param(
-  [int]$WaitMs = 20000
+  [int]$WaitMs = 20000,
+  # -NoDesktop runs ONLY the cases that need no window and no real desktop: the decision-table arms and
+  # the `none` bookkeeping. Every engine-mode case LAUNCHES a WinForms target and drives the shipped
+  # engine against it -- a real window on a machine somebody is working on -- so it is excluded here and
+  # reported as a SKIP with the switch that would run it. 0.25.0 added this because a suite that cannot be
+  # run while the owner works is a suite that gets run at the wrong moment or not at all.
+  [switch]$NoDesktop
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
@@ -55,19 +61,24 @@ $ctx = @{
 
 $targetTitle = 'WpmRefusalTarget'
 $exitF = Join-Path $env:TEMP ('wpm-refusal-' + [guid]::NewGuid().ToString('N') + '.stop')
-$proc = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA',
-  '-File', (Join-Path $root 'scripts\winforms-target.ps1'), '-HoldMs', '180000',
-  '-ExitFile', "`"$exitF`"", '-Title', $targetTitle -PassThru
-
+$proc = $null
 $t = $null
-for ($i = 0; $i -lt [int]($WaitMs / 400) -and -not $t; $i++) { Start-Sleep -Milliseconds 400; $t = Find-TargetHwnd $targetTitle }
-if (-not $t) {
-  # No target means the WinForms cases cannot run. Say which ones degraded instead of reporting a
-  # clean run over an empty arm.
-  throw "winforms target '$targetTitle' never appeared -- the WinForms refusal cases cannot be measured"
+if (-not $NoDesktop) {
+  $proc = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA',
+    '-File', (Join-Path $root 'scripts\winforms-target.ps1'), '-HoldMs', '180000',
+    '-ExitFile', "`"$exitF`"", '-Title', $targetTitle -PassThru
+  for ($i = 0; $i -lt [int]($WaitMs / 400) -and -not $t; $i++) { Start-Sleep -Milliseconds 400; $t = Find-TargetHwnd $targetTitle }
+  if (-not $t) {
+    # No target means the WinForms cases cannot run. Say which ones degraded instead of reporting a
+    # clean run over an empty arm.
+    throw "winforms target '$targetTitle' never appeared -- the WinForms refusal cases cannot be measured"
+  }
+  $ctx.winformsHwnd = [string]$t.hwnd
+  "target: title='$targetTitle' hwnd=$($ctx.winformsHwnd) process=$($t.process)"
+} else {
+  'no-desktop mode: the WinForms target is NOT started and engine-mode cases are skipped.'
+  '  Run without -NoDesktop (or via npm run test:refusals) when the desktop is free.'
 }
-$ctx.winformsHwnd = [string]$t.hwnd
-"target: title='$targetTitle' hwnd=$($ctx.winformsHwnd) process=$($t.process)"
 
 # A live window that is NOT the target, for the cases that only need "some window exists": the
 # pause branch must be reachable without borrowing the target's specific shape.
@@ -103,7 +114,7 @@ function New-CaseFacts([object]$factsSpec) {
     # 0.7.0's authorization facts. Named here as soon as they exist in the constructor: the R3 lesson
     # above is that a field added to the constructor and to tools.json but NOT to this map makes the
     # documented refusal unexercised while the schema still promises it.
-    policy = 'Policy'; requiredTier = 'RequiredTier'
+    policy = 'Policy'; requiredLevel = 'RequiredLevel'
     lastInputAgeMs = 'LastInputAgeMs'; policyIdleMs = 'PolicyIdleMs'; forceUserActive = 'ForceUserActive'
     appLaunchAllowed = 'AppLaunchAllowed'; appLaunchAllow = 'AppLaunchAllow'; launchTarget = 'LaunchTarget'
   }
@@ -116,6 +127,14 @@ function New-CaseFacts([object]$factsSpec) {
   }
   $splat['FactsMeasured'] = $true
   if (-not $splat.ContainsKey('Hwnd')) { $splat['Hwnd'] = [string]$ctx.liveHwnd }
+  # 0.25.0: mirror the escalation engine.ps1 applies, rather than trusting each case to restate it. An
+  # explicit takeover or injection request IS the L1 request whatever the action typically costs, so a
+  # case that sets one of those flags and leaves requiredLevel at the action's number would be testing a
+  # call the engine never makes -- and the branch it names would go unexercised while the suite passed.
+  if (($splat.ContainsKey('TakeoverRequested') -and $splat['TakeoverRequested']) -or
+      ($splat.ContainsKey('KeyInjectRequested') -and $splat['KeyInjectRequested'])) {
+    $splat['RequiredLevel'] = 1
+  }
   return New-WpmFacts @splat
 }
 
@@ -136,7 +155,14 @@ function Invoke-Case([object]$case) {
       $paused = (Get-CaseArg $case 'setup') -eq 'pause'
       try {
         if ($paused) { Set-WpmPaused $true 'refusals-test' }
+        # 0.25.0: the engine now demands the WORST LEVEL this action can reach, and 0 is not a level --
+        # an undeclared one is refused, deliberately (decide.ps1 Test-WpmLevelAllowed). The host always
+        # sends it; this runner is a direct engine caller, so it derives the number from the same contract
+        # file the host reads. Hard-coding a default here would let the suite pass while the engine and
+        # the contract disagreed about what the action costs.
         $common = @{ Hwnd = $hwnd }
+        $toolEntry = @($schema.tools | Where-Object { $_.name -eq $tool }) | Select-Object -First 1
+        if ($toolEntry -and $null -ne $toolEntry.worstLevel) { $common['RequiredLevel'] = [int]$toolEntry.worstLevel }
         if ($tool -eq 'wpm_click') {
           # `space`/`shotId`/`label`/`snapId` travel into the engine since 0.5.0: the stale_ref case is
           # exactly "space:'image' with a shotId that was never issued", so the runner has to forward it
@@ -195,6 +221,36 @@ function Invoke-Case([object]$case) {
           if ($null -ne $wm) { $lsplat['WaitMs'] = [int]$wm }
           if ($null -ne $gate) { $lsplat['AppLaunchAllowed'] = [bool](Get-CaseArg $gate 'launchAllowed') }
           $r = Invoke-WpmDesktopAction @lsplat
+        } elseif ($tool -eq 'wpm_key' -or $tool -eq 'wpm_scroll' -or $tool -eq 'wpm_hover' -or
+                  $tool -eq 'wpm_drag' -or $tool -eq 'wpm_mouse') {
+          # Phase B landed, so these five actions now have engine branches; the dead-hwnd cases below are
+          # still the cheapest executable proof that the liveness gate runs before any primitive loads.
+          # 0.25.0: the five point/primitive actions all dispatch through Invoke-WpmAction. Their dead-hwnd
+          # cases exist to prove ONE thing -- the liveness gate is reached before any primitive is loaded
+          # -- so the runner forwards the geometry each one requires and nothing else. `-Action` is the
+          # tool's own action name, read from the contract rather than re-typed here.
+          $act = [string]$toolEntry.action
+          $splat = @{ Hwnd = $hwnd; Action = $act }
+          if ($null -ne $toolEntry.worstLevel) { $splat['RequiredLevel'] = [int]$toolEntry.worstLevel }
+          $xv = Get-CaseArg $ca 'x'; $yv = Get-CaseArg $ca 'y'
+          if ($null -ne $xv) { $splat['X'] = [int]$xv }
+          if ($null -ne $yv) { $splat['Y'] = [int]$yv }
+          $kv = Get-CaseArg $ca 'key'; if ($null -ne $kv) { $splat['KeyName'] = [string]$kv }
+          $dy = Get-CaseArg $ca 'deltaY'; if ($null -ne $dy) { $splat['DeltaY'] = [int]$dy }
+          $mb = Get-CaseArg $ca 'mouseButton'; if ($null -ne $mb) { $splat['MouseButton'] = [string]$mb }
+          $r = Invoke-WpmAction @splat
+        } elseif ($tool -eq 'wpm_sequence') {
+          # A batch never reaches the engine as a batch from the host either: worker.ps1 loops the steps.
+          # The dead-hwnd case therefore asserts the FIRST step's liveness refusal, which is the whole
+          # point of the case (nothing after a refusal runs).
+          $steps = @((Get-CaseArg $ca 'steps'))
+          $first = @($steps)[0]
+          # The step's own hwnd is a placeholder ($deadHwnd) at contract level; Resolve-Binding is what
+          # turns it into the real handle this run bound, exactly as the outer args are resolved.
+          $stepHwnd = Resolve-Binding ([string](Get-CaseArg $first 'hwnd'))
+          $r = Invoke-WpmAction -Hwnd $stepHwnd -Action ([string](Get-CaseArg $first 'action')) `
+            -X ([int](Get-CaseArg $first 'x')) -Y ([int](Get-CaseArg $first 'y')) `
+            -RequiredLevel 1
         } elseif ($tool -eq 'wpm_clipboard') {
           $r = Invoke-WpmDesktopAction -Action clipboard `
             -Op ([string](Get-CaseArg $ca 'op')) -Format ([string](Get-CaseArg $ca 'format')) `
@@ -219,6 +275,7 @@ function Invoke-Case([object]$case) {
 $script:pass = 0
 $script:fail = 0
 $script:uncovered = 0
+$script:skippedNoDesktop = 0
 $coveredCodes = @()
 $failures = @()
 
@@ -230,6 +287,13 @@ foreach ($case in $schema.refusalCases) {
   if ($mode -eq 'none') {
     $script:uncovered++
     "  NOT-COVERED  $id :: expect=$expect -- $($case.note)"
+    continue
+  }
+  if ($NoDesktop -and $mode -eq 'engine') {
+    # A deliberate, counted SKIP rather than a silent pass: this case needs a real window driven by the
+    # real engine, and -NoDesktop means the desktop is somebody else's right now.
+    $script:skippedNoDesktop++
+    "  SKIP  $id :: engine-mode case, needs a real target window (-NoDesktop)"
     continue
   }
   $got = ''
@@ -330,8 +394,16 @@ $missing = @($declared | Where-Object { $coveredCodes -notcontains $_ -and $decl
 "codes declared: $($declared.Count); codes exercised: $(($coveredCodes | Sort-Object -Unique).Count); not-covered cases: $script:uncovered"
 if ($declaredUncovered.Count) { "  declared uncovered (reason in tools.json): $($declaredUncovered -join ', ')" }
 if ($missing.Count) {
-  $script:fail++
-  "  FAIL  declared code(s) with no executed case and no stated reason: $($missing -join ', ')"
+  # In no-desktop mode the engine-mode cases were skipped ON PURPOSE (see the SKIP lines above), so the
+  # codes only they cover are missing from this run by construction. Reporting that as a FAIL would make
+  # the pure mode permanently red for a reason it stated itself, and a gate that is red no matter what
+  # stops being read. Said out loud instead, with the mode that would cover them.
+  if ($NoDesktop) {
+    "  INFO  not exercised in no-desktop mode (engine-mode cases skipped): $($missing -join ', ')"
+  } else {
+    $script:fail++
+    "  FAIL  declared code(s) with no executed case and no stated reason: $($missing -join ', ')"
+  }
 }
 
 # ---- cleanup --------------------------------------------------------------------------------
@@ -355,7 +427,7 @@ if ($left.Count) {
 "leftover sweep: $($left.Count) window(s) of this run still present"
 
 ''
-"refusals-test: $script:pass passed, $script:fail failed, $script:uncovered not covered"
+"refusals-test: $script:pass passed, $script:fail failed, $script:uncovered not covered" + $(if ($script:skippedNoDesktop -gt 0) { ", $script:skippedNoDesktop skipped (no-desktop mode)" } else { '' })
 if ($script:fail -gt 0) {
   "failed cases: $($failures -join ', ')"
   exit 1

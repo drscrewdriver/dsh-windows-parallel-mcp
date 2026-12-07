@@ -131,8 +131,11 @@ try {
   const missingCodes = schema.refusals.map((r) => r.code).filter((c) => !desc.includes(c));
   ok('the description lists every refusal code in the contract', missingCodes.length === 0, `missing=${missingCodes.join(',')}`);
   const missingActions = schema.tools.map((x) => x.action).filter((a) => !desc.includes(`action=${a}`));
-  ok('the description lists every action with its rung', missingActions.length === 0, `missing=${missingActions.join(',')}`);
-  const missingTiers = schema.tools.filter((x) => !desc.includes(`| ${x.requiresTier}`));
+  ok('the description lists every action with its level', missingActions.length === 0, `missing=${missingActions.join(',')}`);
+  // 0.25.0: the ladder is two NUMBERS now (typical level, worst level), so the pairing assertion checks
+  // the pair. A description that reported only the typical level would let a caller believe a click is
+  // free at a ceiling that the UIA fallback cannot reach.
+  const missingTiers = schema.tools.filter((x) => !desc.includes(`| L${x.level}/L${x.worstLevel}`));
   ok('no action is described without the tier it declares', missingTiers.length === 0,
     missingTiers.map((x) => x.action).join(','));
 

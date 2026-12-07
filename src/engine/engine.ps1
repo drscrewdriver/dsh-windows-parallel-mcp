@@ -213,12 +213,12 @@ function Invoke-WpmAction {
     # pretending the request was honoured.
     [ValidateSet('idle', 'start', 'end')][string]$CaretPosition = 'idle',
     # ---- 0.7.0 authorization, measured here because only this process can see the desktop -------
-    # `Policy` and `RequiredTier` come from the host (settings + tools.json). The IDLE CHECK cannot come
+    # `Policy` and `RequiredLevel` come from the host (settings + tools.json). The IDLE CHECK cannot come
     # from the host: last-input age is a GetLastInputInfo reading, and a host that wanted it before the
     # worker call would have to make a worker call. So the ceiling is enforced twice (host pre-worker,
     # engine here) and idle is enforced once, at the only place the number exists.
     [string]$Policy = 'balanced',
-    [string]$RequiredTier = 'quiet',
+    [int]$RequiredLevel = 0,
     [int]$PolicyIdleMs = 3000,
     [switch]$ForceUserActive,
     # ---- 0.22.0 the elevated write route, authorised by the OWNER and never by this call ----------
@@ -537,7 +537,10 @@ function Invoke-WpmAction {
   # minimum because moving the real cursor IS the higher permission; that escalation has to be visible to
   # the policy and idle checks or `policy:'quiet'` would be bypassed by a single flag.
   $facts.policy = $Policy
-  $facts.requiredTier = $(if ($Takeover -or $KeyInject) { 'takeover' } else { $RequiredTier })
+  # 0.25.0: an explicit takeover/injection request IS the L1 request, whatever the contract declared --
+  # moving the real cursor or synthesising keys outranks the action's typical level, and that escalation
+  # has to be visible to the ceiling or a single flag would bypass policy:'quiet'.
+  $facts.requiredLevel = $(if ($Takeover -or $KeyInject) { 1 } else { $RequiredLevel })
   $facts.forceUserActive = [bool]$ForceUserActive
   $facts.policyIdleMs = $PolicyIdleMs
   # Measured NOW, not carried from the earlier probe: an age read before the HUD came up would describe a
@@ -546,13 +549,13 @@ function Invoke-WpmAction {
   $preFacts = $facts.Clone()
   $preFacts.takeoverRequested = $false
   $preFacts.keyInjectRequested = $false
-  # THE ESCALATION GOES BACK OUT TOO. `requiredTier` was raised to 'takeover' a few lines above because
+  # THE ESCALATION GOES BACK OUT TOO. `requiredLevel` was raised to 1 a few lines above because
   # this call asks for the takeover tier; the pre-pass exists precisely to ask "what does the ACTION
   # itself need", so leaving the escalated rung in place made a `keyInput:'inject'`-only call answer
   # `user_active` (an idle refusal) instead of the `keyinject_unavailable` the arm asserts. A clone that
   # clears the request flags must clear what those flags implied, or the pre-pass measures a different
   # call than the one it claims to be checking.
-  $preFacts.requiredTier = $RequiredTier
+  $preFacts.requiredLevel = $RequiredLevel
   $pre = Get-WpmChannelDecision $preFacts
   # THE CHEAP DISQUALIFIERS RUN BEFORE ANY WINDOW IS CREATED. 0.7.0 adds policy_denied and user_active to
   # this list rather than letting them be discovered later: a takeover request that the owner's settings
@@ -1175,7 +1178,7 @@ function Invoke-WpmDesktopAction {
     # that lives in only one of the two processes is a permission that can be reached around by calling
     # the other, and `launch` is the one action where that distinction has consequences.
     $launchFacts = New-WpmFacts -Hwnd '' -Action launch -FactsMeasured $true `
-      -Policy $Policy -RequiredTier 'takeover' -PolicyIdleMs $PolicyIdleMs `
+      -Policy $Policy -RequiredLevel 1 -PolicyIdleMs $PolicyIdleMs `
       -ForceUserActive:([bool]$ForceUserActive) -LastInputAgeMs ([WpmWin]::LastInputAgeMs()) `
       -AppLaunchAllowed:$AppLaunchAllowed -AppLaunchAllow $AppLaunchAllow -LaunchTarget $Target
     $ld = Get-WpmChannelDecision $launchFacts

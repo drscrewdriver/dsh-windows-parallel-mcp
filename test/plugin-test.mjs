@@ -26,7 +26,7 @@ const contract = JSON.parse(readFileSync(new URL('../src/schema/tools.json', imp
 const projection = contract.hostProjection;
 
 // ---- a stub ctx that records what the plugin does -------------------------------------------
-function makeCtx() {
+function makeCtx(services = {}) {
   const registered = [];
   const disposers = [];
   return {
@@ -34,6 +34,9 @@ function makeCtx() {
     tools: { register: (tool) => { registered.push(tool); } },
     logger: { info: () => {}, warn: () => {} },
     on: (event, fn) => { if (event === 'dispose') disposers.push(fn); },
+    // 0.25.0: ctx.get is the Cordis seam the plugin reads the approval service through. A ctx without it
+    // is a real shape (older hosts, the MCP projection) and must keep answering null.
+    get: (name) => (name in services ? services[name] : null),
     dispose: async () => { for (const fn of disposers) await fn(); },
   };
 }
@@ -472,8 +475,8 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
     const capped = await cfTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
     ok('a takeover request under the default balanced ceiling is policy_denied, not takeover_unavailable',
       capped.ok === false && capped.refusal === 'policy_denied', JSON.stringify(capped).slice(0, 240));
-    ok('  ... and the refusal names both the rung needed and the ceiling in force',
-      /needs 'takeover'/.test(capped.text) && /balanced/.test(capped.text), capped.text);
+    ok('  ... and the refusal names both the level needed and the ceiling in force',
+      /needs L1 system input/.test(capped.text) && /allows at most L2 foreground focus/.test(capped.text), capped.text);
     ok('  ... with zero worker requests', seen.length === 0, JSON.stringify(seen));
 
     // The same action with the ceiling raised is then refused by the OLD gate -- which is what proves the
@@ -557,8 +560,12 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
 
     // An AUTHORISED request is forwarded, with the per-call ceiling, and carries no keyInput at all when
     // the caller did not ask for injection.
+    // requireSystemInputApproval is off HERE because this arm is about the FORWARDED PAYLOAD, not about
+    // consent: with the default requirement on and no approval seam, the one-time gate would answer
+    // approval_unavailable first and nothing would be forwarded to inspect. The consent behaviour has its
+    // own arms above.
     const allowed = makeCtx();
-    mod.apply(allowed, { takeoverAllowed: true, policy: 'full' });
+    mod.apply(allowed, { takeoverAllowed: true, policy: 'full', requireSystemInputApproval: false });
     const allowedTool = allowed.registered[0];
     await allowedTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
     const forwarded = seen.find((p) => p.action === 'click' && p.takeover === true);
@@ -569,7 +576,7 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
     ok('  ... and no keyInput field when none was asked for', !!forwarded && !('keyInput' in forwarded),
       JSON.stringify(forwarded));
     ok('  ... and the ceiling travels with it so the engine can rank the call the same way',
-      !!forwarded && forwarded.policy === 'full' && forwarded.requiredTier === 'quiet', JSON.stringify(forwarded));
+      !!forwarded && forwarded.policy === 'full' && forwarded.requiredLevel === 1, JSON.stringify(forwarded));
 
     await gated.dispose();
     await ceilingFirst.dispose();

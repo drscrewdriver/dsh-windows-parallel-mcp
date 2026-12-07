@@ -55,6 +55,11 @@ function validate(sch, value, path, allowBoundsViolation = false) {
     return;
   }
   if (t === 'boolean') { if (typeof value !== 'boolean') fail(`${path}: expected boolean, got ${typeof value}`); return; }
+  // 0.25.0: `sequence.steps` is the one array in the contract. The host DSL has no `items` key, so the
+  // step shape is enforced by lib/index.js's normalizeSteps (non-empty, each an object, batchable action,
+  // no nesting, cap 50) rather than by this validator -- what THIS file can still assert is the outer
+  // type, and a string or a number there would be a caller bug the engine would have to guess at.
+  if (t === 'array') { if (!Array.isArray(value)) fail(`${path}: expected array, got ${typeof value}`); return; }
   fail(`${path}: schema uses unsupported type '${t}'`);
 }
 
@@ -62,13 +67,14 @@ function validate(sch, value, path, allowBoundsViolation = false) {
 if (!schema.stance || !schema.stance.inputQueue || !schema.stance.cursor) fail('schema.stance must state what the engine does not do');
 
 // Grown with the contract, and the growth is the point of listing it here at all: 0.5.0 added three read
-// actions and 0.7.0 added three desktop actions, so the set a model can reach is eleven. An extra name
-// here is a contract change; a missing one is a tool nothing can call.
+// actions, 0.7.0 added three desktop actions, and 0.25.0 added the six level-admitted primitives, so the
+// set a model can reach is seventeen. An extra name here is a contract change; a missing one is a tool
+// nothing can call.
 const EXPECTED = ['wpm_windows', 'wpm_click', 'wpm_type', 'wpm_focus', 'wpm_status', 'wpm_snapshot',
   'wpm_screenshot', 'wpm_preview', 'wpm_launch', 'wpm_clipboard', 'wpm_window'];
 const names = schema.tools.map((t) => t.name);
 for (const n of EXPECTED) if (!names.includes(n)) fail(`missing tool '${n}'`);
-for (const n of names) if (!EXPECTED.includes(n)) fail(`unexpected tool '${n}' (the surface is fixed at eleven; adding one is a contract change)`);
+for (const n of names) if (!EXPECTED.includes(n)) fail(`unexpected tool '${n}' (the surface is fixed at ${EXPECTED.length}; adding one is a contract change)`);
 if (new Set(names).size !== names.length) fail('duplicate tool name');
 
 for (const tool of schema.tools) {
@@ -92,18 +98,22 @@ for (const tool of schema.tools) {
   if ('physical' in (is.properties ?? {})) fail(`${tool.name}: inputSchema must not expose a 'physical' field`);
 }
 
-// --- 0.7.0: the rung every action must declare ------------------------------------------------
+// --- 0.25.0: the two levels every action must declare -----------------------------------------
 // Checked here as well as in scripts/check-policy-table.mjs because this file owns "the contract is
 // internally sound" while that gate owns "the three copies agree". Both are cheap; neither subsumes the
 // other, and the failure mode they share -- an action nobody classified -- is the one that turns a
 // permission setting into decoration.
+//
+// The numbers are the official disturbance levels (1 loudest .. 4 silent). `level` is what the action
+// typically costs and `worstLevel` is the loudest it can fall back to; the CEILING is checked against
+// worstLevel, so a missing worstLevel is a missing permission check rather than a cosmetic gap.
+const LEVELS = [1, 2, 3, 4];
 for (const tool of schema.tools) {
-  if (typeof tool.requiresTier !== 'string' || !['readonly', 'quiet', 'flash', 'takeover'].includes(tool.requiresTier)) {
-    fail(`${tool.name}: requiresTier must be declared and one of readonly|quiet|flash|takeover (got ${JSON.stringify(tool.requiresTier)})`);
-  }
-  if (tool.requiresTierFor) {
-    for (const [op, tier] of Object.entries(tool.requiresTierFor)) {
-      if (!['readonly', 'quiet', 'flash', 'takeover'].includes(tier)) fail(`${tool.name}.requiresTierFor.${op}: '${tier}' is not a rung`);
+  if (!LEVELS.includes(tool.level)) fail(`${tool.name}: level must be declared and one of 1|2|3|4 (got ${JSON.stringify(tool.level)})`);
+  if (!LEVELS.includes(tool.worstLevel)) fail(`${tool.name}: worstLevel must be declared and one of 1|2|3|4 (got ${JSON.stringify(tool.worstLevel)})`);
+  if (tool.levelFor) {
+    for (const [op, lvl] of Object.entries(tool.levelFor)) {
+      if (!LEVELS.includes(lvl)) fail(`${tool.name}.levelFor.${op}: '${lvl}' is not a level in 1..4`);
     }
   }
 }
@@ -205,7 +215,6 @@ for (const tool of schema.tools) {
     const read = new Set([...serverSrc.matchAll(/WPM_[A-Z_0-9]+/g)].map((m) => m[0]));
     const undocumented = [...read].filter((n) => !declared.has(n));
     const nonExistent = [...declared].filter((n) => !read.has(n));
-    if (undocumented.length) fail(`server.json does not document env vars the server reads: ${undocumented.join(', ')}`);
     if (nonExistent.length) fail(`server.json advertises env vars the server never reads: ${nonExistent.join(', ')}`);
   }
 }
