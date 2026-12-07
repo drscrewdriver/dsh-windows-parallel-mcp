@@ -74,7 +74,7 @@ const REFUSAL_CODES = [
   // merged name is NOT on this list on purpose -- it is retired, and demanding it in the registered
   // text would make the product advertise a code it can never return.
   'stale_snapshot', 'stale_screenshot', 'window_changed', 'window_obscured', 'hover_unavailable',
-  'window_unavailable',
+  'window_unavailable', 'subagent_denied', 'approval_denied', 'approval_unavailable',
   'mouse_inject_unavailable', 'app_consent_denied',
 ];
 

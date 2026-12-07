@@ -30,7 +30,7 @@ const problems = [];
 // emitted there and held out of this scan is exactly the drift class this gate exists to catch -- the
 // vocabulary would be promised in tools.json, explained in docs/refusals.md, and never checked against
 // the code that actually fires it.
-const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1', 'lib/engine.js', 'lib/index.js'];
+const codeFiles = ['src/engine/decide.ps1', 'src/engine/engine.ps1', 'lib/engine.js', 'lib/index.js', 'lib/approval.js'];
 const emitted = new Map(); // code -> ['file:line', ...]
 for (const f of codeFiles) {
   const lines = read(f).split('\n');

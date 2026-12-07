@@ -689,6 +689,152 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   await elCtx.dispose();
 }
 
+// ================================================================================================
+// 0.25.0 -- the level ladder's HOST half: subagent fence, one-time approval, mouse gate, sequence.
+// ================================================================================================
+// These arms exist because every one of them is a permission that lives ONLY in the host: the engine
+// never sees an agent, cannot ask a human, and cannot read settings. A gate with no assertion is a gate
+// that can be deleted by the next refactor without anything turning red.
+{
+  const { _resetApprovalLatch } = await import('../lib/approval.js');
+  // This block counts worker traffic on its own: the earlier wrapper is scoped to its own block, and a
+  // shared counter across blocks would make "nothing reached the worker" depend on assertion order.
+  const { WorkerClient } = await import('../lib/engine.js');
+  const prevRequest = WorkerClient.prototype.request;
+  const seen = [];
+  WorkerClient.prototype.request = function patched(payload) {
+    seen.push(payload);
+    return Promise.resolve({ ok: true, result: { ok: true, action: payload.action, refusal: '', channel: 'message',
+      tier: 'quiet', level: 4, door: 'message', effect: 'reported-by-send', latencyMs: 1, detail: 'stubbed' } });
+  };
+
+  // ---- the subagent fence. L1 is refused inside ANY delegated subagent, whatever the settings say:
+  // the owner consented to a visible action by the main agent, not to a descendant it spawned.
+  {
+    const subCtx = makeCtx();
+    mod.apply(subCtx, { policy: 'full', takeoverAllowed: true, requireSystemInputApproval: false });
+    const subTool = subCtx.registered[0];
+    const before = seen.length;
+    const fenced = await subTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true }, { agent: { delegationDepth: 1 } });
+    ok('a subagent cannot reach L1 (subagent_denied), whatever the settings say',
+      fenced.ok === false && fenced.refusal === 'subagent_denied', JSON.stringify(fenced).slice(0, 240));
+    ok('  ... and the fence costs no worker request', seen.length === before, 'requests ' + before + '->' + seen.length);
+    ok('  ... and the result names the scope it was judged in', /agentScope=subagent/.test(fenced.text), fenced.text);
+    const l4 = await subTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10 }, { agent: { delegationDepth: 1 } });
+    ok('  ... while a silent level still works inside a subagent', l4.refusal !== 'subagent_denied', JSON.stringify(l4).slice(0, 200));
+    await subCtx.dispose();
+  }
+
+  // ---- the one-time approval, in its three states. The seam is the host's; the latch is ours.
+  {
+    _resetApprovalLatch();
+    let asked = 0;
+    let answer = 'allowed-once';
+    const seam = { request: async () => { asked += 1; return answer; } };
+    const apCtx = makeCtx({ approval: seam });
+    mod.apply(apCtx, { policy: 'full', takeoverAllowed: true });
+    const apTool = apCtx.registered[0];
+    const first = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('an approved L1 call runs', first.refusal !== 'approval_unavailable' && first.refusal !== 'approval_denied', JSON.stringify(first).slice(0, 200));
+    ok('  ... after exactly one approval question', asked === 1, 'asked=' + asked);
+    const second = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('  ... and the grant is latched: the second L1 call does not ask again', asked === 1, 'asked=' + asked);
+    ok('  ... and the second call is not refused for it', second.refusal !== 'approval_denied', JSON.stringify(second).slice(0, 160));
+
+    // A DENIAL is latched too, and S3 says it must not be re-asked: asking someone who already said no
+    // is a second disturbance dressed as a question.
+    _resetApprovalLatch();
+    asked = 0;
+    answer = 'rejected';
+    const denied = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('a declined approval is approval_denied', denied.refusal === 'approval_denied', JSON.stringify(denied).slice(0, 200));
+    const deniedAgain = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('  ... and the denial is latched: the next L1 call is refused WITHOUT asking again',
+      deniedAgain.refusal === 'approval_denied' && asked === 1, 'asked=' + asked + ' refusal=' + deniedAgain.refusal);
+
+    // A WITHDRAWN prompt is not a decision: cancelled must fail closed but NOT latch, so a human who
+    // comes back can be asked.
+    _resetApprovalLatch();
+    asked = 0;
+    answer = 'cancelled';
+    const cancelled = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('a cancelled approval fails closed as approval_unavailable', cancelled.refusal === 'approval_unavailable', JSON.stringify(cancelled).slice(0, 200));
+    answer = 'allowed-once';
+    const afterCancel = await apTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('  ... but it did NOT latch a denial: the next call asks again and can be granted',
+      afterCancel.refusal !== 'approval_denied' && asked === 2, 'asked=' + asked + ' refusal=' + afterCancel.refusal);
+    _resetApprovalLatch();
+    await apCtx.dispose();
+  }
+
+  // ---- no seam + the default requirement = approval_unavailable, never a silent grant.
+  {
+    _resetApprovalLatch();
+    const noSeam = makeCtx();
+    mod.apply(noSeam, { policy: 'full', takeoverAllowed: true });
+    const nsTool = noSeam.registered[0];
+    const before = seen.length;
+    const noSeamRes = await nsTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('with no approval seam and the requirement on, L1 is approval_unavailable',
+      noSeamRes.refusal === 'approval_unavailable', JSON.stringify(noSeamRes).slice(0, 200));
+    ok('  ... and it costs no worker request', seen.length === before);
+    // The documented way to run unattended: turn the requirement off. The call then runs, and the audit
+    // line records that nobody approved it.
+    const off = makeCtx();
+    mod.apply(off, { policy: 'full', takeoverAllowed: true, requireSystemInputApproval: false });
+    const offTool = off.registered[0];
+    const unattended = await offTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('turning the requirement off lets the call run (the documented unattended mode)',
+      unattended.refusal !== 'approval_unavailable', JSON.stringify(unattended).slice(0, 200));
+    await noSeam.dispose();
+    await off.dispose();
+  }
+
+  // ---- the mouse gate: three conditions, none implied by another, and no silent downgrade.
+  {
+    _resetApprovalLatch();
+    const mCtx = makeCtx();
+    mod.apply(mCtx, { policy: 'full', takeoverAllowed: true, requireSystemInputApproval: false });
+    const mTool = mCtx.registered[0];
+    const before = seen.length;
+    const noSwitch = await mTool.execute({ action: 'mouse', hwnd: '1', x: 10, y: 10, takeover: true });
+    ok('mouse with mouseInjectAllowed off is mouse_inject_unavailable',
+      noSwitch.refusal === 'mouse_inject_unavailable', JSON.stringify(noSwitch).slice(0, 240));
+    ok('  ... and it is refused rather than served by a message-door click', seen.length === before && /rather than served by a window-message click/.test(noSwitch.text), noSwitch.text.slice(0, 200));
+    await mCtx.dispose();
+  }
+
+  // ---- sequence: judged by its loudest STEP, and refused as a whole before anything runs.
+  {
+    const seqCtx = makeCtx();
+    mod.apply(seqCtx, { policy: 'balanced' });
+    const sTool = seqCtx.registered[0];
+    const before = seen.length;
+    const loud = await sTool.execute({ action: 'sequence', steps: [{ action: 'click', hwnd: '1', x: 10, y: 10 }, { action: 'key', hwnd: '1', key: 'enter' }] });
+    ok('a sequence containing an L1 step is refused whole at a balanced ceiling',
+      loud.ok === false && loud.refusal === 'policy_denied', JSON.stringify(loud).slice(0, 240));
+    ok('  ... and NOT ONE step ran', seen.length === before, 'requests ' + before + '->' + seen.length);
+    const empty = await sTool.execute({ action: 'sequence', steps: [] });
+    ok('an empty steps array is invalid_argument, not a silent success', empty.refusal === 'invalid_argument', JSON.stringify(empty).slice(0, 200));
+    const nested = await sTool.execute({ action: 'sequence', steps: [{ action: 'sequence', steps: [] }] });
+    ok('a nested sequence is refused (no unbounded batches)', nested.refusal === 'invalid_argument', JSON.stringify(nested).slice(0, 200));
+    const quiet = await sTool.execute({ action: 'sequence', steps: [{ action: 'click', hwnd: '1', x: 10, y: 10 }] });
+    ok('an all-silent sequence is allowed at a balanced ceiling', quiet.refusal !== 'policy_denied', JSON.stringify(quiet).slice(0, 200));
+    await seqCtx.dispose();
+  }
+
+  // ---- per-application consent. `off` by default (shipped behaviour preserved); `allowlist` filters
+  // WRITES only, and an unidentifiable target is refused rather than assumed allowed.
+  {
+    const cCtx = makeCtx();
+    mod.apply(cCtx, { appConsentMode: 'allowlist', appConsentAllow: ['notepad.exe'] });
+    const cTool = cCtx.registered[0];
+    const read = await cTool.execute({ action: 'snapshot', hwnd: '1' });
+    ok('reads are never filtered by the app allowlist', read.refusal !== 'app_consent_denied', JSON.stringify(read).slice(0, 200));
+    await cCtx.dispose();
+  }
+  WorkerClient.prototype.request = prevRequest;
+}
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();

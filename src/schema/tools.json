@@ -221,10 +221,34 @@
       "uncoveredReason": "needs a window to exist when the call arrives and be gone when the engine looks -- a race that cannot be constructed deterministically in refusals-test.ps1. The dead-handle arm of test/plugin-test.mjs proves the branch is reachable with a caller-supplied generation."
     },
     {
+      "code": "subagent_denied",
+      "layer": "decision",
+      "summary": "the call came from a delegated subagent (delegationDepth > 0) and asks for L1 system input. L1 is refused inside any subagent session regardless of settings, because the owner consented to a visible action by the main agent, not to a descendant it spawned. The next step is to do the L1 step in the main session, or use an L2/L3/L4 door",
+      "uncoveredReason": "host-emitted: requires exec.agent.delegationDepth > 0, which only the host can supply. Proven by test/plugin-test.mjs with a stubbed exec.agent; the engine never sees this code."
+    },
+    {
+      "code": "approval_denied",
+      "layer": "decision",
+      "summary": "the human declined the one-time system-input approval for this agent. The latch records the denial for the session, so the same request is not re-asked and every later L1 call refuses with this code. The next step is a human decision, not a retry",
+      "uncoveredReason": "host-emitted: requires a human (or a stub) to reject the one-time system-input approval. Proven by test/plugin-test.mjs approval-stub arm; the engine never sees this code."
+    },
+    {
+      "code": "approval_unavailable",
+      "layer": "decision",
+      "summary": "the host exposes no approval service and requireSystemInputApproval is on (the default), so no one can consent to L1. Either run without L1, or the owner turns requireSystemInputApproval off with the audit line then recording unapproved=true. This code never means 'allowed by default'",
+      "uncoveredReason": "host-emitted: requires a host with no approval seam, or a request that settles cancelled. Proven by test/plugin-test.mjs; the engine never sees this code."
+    },
+    {
       "code": "mouse_inject_unavailable",
       "layer": "decision",
       "summary": "the mouse down/up was requested but no mouse-injection route is open: mouseInjectAllowed is off, policy is below 'full', takeover:true was not sent, or the worker was built without the injection file. The next step names the missing switch; there is no silent fallback to a window-message click",
       "uncoveredReason": "host-emitted: requires mouseInjectAllowed/policy/takeover to disagree. Proven by test/plugin-test.mjs; the engine never sees this code."
+    },
+    {
+      "code": "app_consent_denied",
+      "layer": "decision",
+      "summary": "appConsentMode is 'allowlist' and the target executable is neither on appConsentAllow nor the current foreground window, so the write was refused before the worker. Reads are never filtered. The next step is the owner's: add the exact exe to the allowlist, or bring the window to the foreground yourself",
+      "uncoveredReason": "host-emitted: requires appConsentMode=\"allowlist\" and a target that is neither listed nor foreground. Proven by test/plugin-test.mjs; the engine never sees this code."
     }
   ],
   "tools": [
@@ -346,7 +370,11 @@
         "worker_wedged",
         "engine_busy",
         "window_changed",
-        "window_obscured"
+        "window_obscured",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -458,7 +486,11 @@
         "worker_wedged",
         "engine_busy",
         "stale_snapshot",
-        "window_changed"
+        "window_changed",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -540,7 +572,11 @@
         "worker_wedged",
         "engine_busy",
         "stale_snapshot",
-        "window_changed"
+        "window_changed",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -731,7 +767,10 @@
         "action_failed",
         "invalid_argument",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable"
       ]
     },
     {
@@ -855,7 +894,11 @@
         "policy_denied",
         "action_failed",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -928,6 +971,10 @@
         "action_failed",
         "worker_wedged",
         "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied",
         "window_unavailable"
       ]
     },
@@ -997,7 +1044,11 @@
         "invalid_argument",
         "action_failed",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -1051,7 +1102,8 @@
         "invalid_argument",
         "action_failed",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "app_consent_denied"
       ]
     },
     {
@@ -1152,7 +1204,11 @@
         "worker_wedged",
         "engine_busy",
         "window_changed",
-        "window_obscured"
+        "window_obscured",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -1236,7 +1292,11 @@
         "invalid_argument",
         "action_failed",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     },
     {
@@ -1274,7 +1334,11 @@
         "no_hwnd",
         "action_failed",
         "worker_wedged",
-        "engine_busy"
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "app_consent_denied"
       ]
     }
   ],
@@ -1809,11 +1873,39 @@
       "note": "engine-emitted: the window vanished between decision and execution. Covered by test/plugin-test.mjs's dead-handle arm and the engine's IsWindow re-check."
     },
     {
+      "id": "subagent-denied",
+      "mode": "none",
+      "tool": "wpm_key",
+      "expect": "subagent_denied",
+      "note": "host-emitted from lib/index.js: exec.agent.delegationDepth > 0 and a level-1 request. Covered by test/plugin-test.mjs with a stub exec.agent."
+    },
+    {
+      "id": "approval-denied",
+      "mode": "none",
+      "tool": "wpm_key",
+      "expect": "approval_denied",
+      "note": "host-emitted from lib/index.js / lib/approval.js: the human declined the one-time system-input approval. Covered by test/plugin-test.mjs's approval stub (three states)."
+    },
+    {
+      "id": "approval-unavailable",
+      "mode": "none",
+      "tool": "wpm_key",
+      "expect": "approval_unavailable",
+      "note": "host-emitted: no approval seam and requireSystemInputApproval is on, so nothing can consent. Covered by test/plugin-test.mjs."
+    },
+    {
       "id": "mouse-inject-unavailable",
       "mode": "none",
       "tool": "wpm_mouse",
       "expect": "mouse_inject_unavailable",
       "note": "host-emitted from lib/index.js: mouseInjectAllowed is off (or policy is not full, or takeover:true was not sent). Covered by test/plugin-test.mjs."
+    },
+    {
+      "id": "app-consent-denied",
+      "mode": "none",
+      "tool": "wpm_click",
+      "expect": "app_consent_denied",
+      "note": "host-emitted: appConsentMode is 'allowlist' and the target exe is not listed and not the foreground window. Covered by test/plugin-test.mjs."
     },
     {
       "id": "scroll-policy-ceiling",

@@ -59,7 +59,7 @@ const code: RefusalCode = 'takeover_aborted';
 const code2: RefusalCode = 'stale_snapshot';
 const code2b: RefusalCode = 'stale_screenshot';
 const code2c: RefusalCode = 'window_obscured';
-const code2d: RefusalCode = 'mouse_inject_unavailable';
+const code2d: RefusalCode = 'subagent_denied';
 void code2b; void code2c; void code2d;
 const mode: KeyInputMode = 'none';
 const space: WpmPointSpace = 'image';

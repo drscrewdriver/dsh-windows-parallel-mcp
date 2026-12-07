@@ -52,7 +52,8 @@ export type RefusalCode =
   // 0.25.0 HOST codes: the subagent fence, the one-time system-input approval (granted/denied/unavailable),
   // the mouse-injection switch and the per-application allowlist. All five are decided before any worker
   // request, so a caller that sees one has had nothing done to the desktop.
-  | 'mouse_inject_unavailable'
+  | 'subagent_denied' | 'approval_denied' | 'approval_unavailable'
+  | 'mouse_inject_unavailable' | 'app_consent_denied'
   // 0.7.0. What separates these three from the fourteen above is the NEXT STEP: each names a SETTING,
   // so retrying the same call is the wrong response and changing the setting is the right one.
   | 'app_launch_denied' | 'policy_denied' | 'user_active'
