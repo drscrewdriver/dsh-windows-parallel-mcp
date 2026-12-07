@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -129,8 +129,9 @@
     "test:elevation": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/elevation-helper-test.ps1",
     "test:elevation:live": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/elevation-helper-test.ps1 -Live",
     "smoke:installed": "node test/smoke-installed.mjs",
-    "prepack": "node scripts/check-pack.mjs",
+    "prepack": "node scripts/star-version.mjs && node scripts/check-pack.mjs",
     "verify:install": "node scripts/verify-install.mjs",
-    "check:desc": "node scripts/check-description-budget.mjs"
+    "check:desc": "node scripts/check-description-budget.mjs",
+    "check:version": "node scripts/star-version.mjs --check"
   }
 }

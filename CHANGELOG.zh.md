@@ -21,6 +21,10 @@ one is a promise to anyone installing it.
 
 
 
+## 0.24.1 — 2026-12-07 · star footer version derived at build time
+
+- The footer version is no longer hand-maintained: scripts/star-version.mjs reads package.json at prepack time and rewrites every literal, fixing footers that still showed 0.17.2-rc.1.
+
 ## 0.24.0 — 2026-12-05
 
 **Promotes the `0.24.0-rc.0` line unchanged.**
