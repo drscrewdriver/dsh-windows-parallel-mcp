@@ -10,6 +10,7 @@
     "skipLibCheck": true
   },
   "files": [
+    "lib/approval.js",
     "lib/audit.js",
     "lib/config.js",
     "lib/descriptions.js",

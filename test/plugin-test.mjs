@@ -470,7 +470,7 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
     // answer must be policy_denied, because the ceiling is consulted first and a refusal that named the
     // settings in the wrong order would teach callers to raise the wrong knob.
     const ceilingFirst = makeCtx();
-    mod.apply(ceilingFirst, {});                      // policy defaults to balanced, takeoverAllowed off
+    mod.apply(ceilingFirst, { policy: 'balanced' });  // balanced ceiling pinned here: the DEFAULT is now full
     const cfTool = ceilingFirst.registered[0];
     const capped = await cfTool.execute({ action: 'click', hwnd: '1', x: 10, y: 10, takeover: true });
     ok('a takeover request under the default balanced ceiling is policy_denied, not takeover_unavailable',
