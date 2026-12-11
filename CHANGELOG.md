@@ -18,6 +18,123 @@ one is a promise to anyone installing it.
 
 
 
+## 0.25.1 — 2026-12-08
+
+### The settings card works in a real GUI: translated, adjustable, readable, L1 visible
+
+Four defects reported from an actual session. All four were real, and the second one was not where
+the code review pointed: the card was not reading a wrong key, it was re-checking a flag the Host
+had already deleted before sending.
+
+1. **English-only card.** Language detection read document.documentElement.lang and nothing else.
+   The Host GUI does not reliably set that attribute, so the detector answered "en" every time and
+   the eight-language table was unreachable — a "missing translation" that was really a missing
+   detector. It now falls through document.lang, then navigator.languages, then navigator.language,
+   then en; an empty tag is skipped rather than ending the search.
+2. **Every control was grey.** describe() ships a schema the Host has already filtered with
+   volatileForm() and already stripped of meta.volatile with plainSchema()
+   (settings/src/schema.ts). The card then required field.volatile per field — asking a question
+   whose answer the Host had removed before sending — so all 21 live fields evaluated to disabled.
+   Editability is a property of the DOCUMENT (view.writable) now, and a field that reaches the card
+   is editable. An unknown applies mode means live, not refused: "I do not know" is not "no".
+3. **The text was hard to read.** The card painted no background and its inputs were
+   background:transparent, so long consequence paragraphs sat directly on the Host page. The card
+   now paints --dsw-alias-bg-l1 with a border, inputs paint --dsw-alias-bg-l2, and descriptions are
+   bounded so one field cannot run the length of the panel.
+4. **L1 was unreachable.** Follows from 2: policy is a select listing all four rungs loudest-first
+   and defaulting to full, but a disabled select is not a choice. With the fields editable it reads
+   and writes L1 as intended.
+
+Every fix carries an assertion that fails when the change is reverted (test/client-runtime.mjs,
+test/client-surface.mjs), including one that renders a Host-shaped payload — 21 live fields, no
+volatile flags — because that is the shape the GUI actually delivers.
+
+### The card speaks the owner's language, and the ceiling now defaults to L1
+
+Two complaints from a real session, both fair:
+
+1. **The form was half-translated.** The card's own chrome (group titles, status pill, buttons) was
+   Chinese while all 23 field descriptions came from the host schema, which is English-only — so a
+   Chinese user read a Chinese header above 23 English paragraphs and called it untranslated, which
+   it was. The card now owns its copy: one table per language for the chrome, the consequence
+   summaries and a full Chinese description for every one of the 23 fields, selected from
+   `document.documentElement.lang`, then `navigator.language` when the Host does not set it. The host's English description stays as the fallback, so a
+   language the table does not cover degrades to English instead of to blank rows.
+2. **`policy` was a free text box defaulting to `balanced` (L2).** Reaching L1 — the rung the
+   product is built around — required hand-typing the exact string `full` into an unlabelled text
+   field, and nothing on the card said the four values were values at all. `policy` is now a
+   `<select>` listing all four rungs loudest-first, each labelled with its level number and what it
+   permits, and the default is `full`: L1 system input is the ceiling out of the box.
+
+   This widens which actions are ELIGIBLE, not which ones run unattended. The gates are untouched —
+   `takeoverAllowed`, `keyInjectAllowed`, `mouseInjectAllowed` and `appLaunchAllowed` are all still
+   false, and `requireSystemInputApproval` still asks each time — so the safety boundary is still the
+   four switches, not the ceiling. What the old default bought was one settings-page visit before the
+   owner's own machine would do what the owner asked; what it cost was that L1 read as unavailable.
+
+
+### The settings panel is a real form again — two independent faults, both fixed
+
+The settings card has been a read-only pill (`enabled (host-side, read-only)`) for two releases while
+the host had a working form seam the whole time. Two faults, each sufficient on its own, produced it:
+
+1. **The browser half never loaded at all.** `package.json` declared `dsh.client` (`platform: web`)
+   but exported no `./client`. The host's client-modules scan treats that as a hard error —
+   `clientExportOf` returns undefined and `resolveMeta` throws `declares dsh.client but exports no
+   "./client" bundle` — so the bundle was never served. Not even the static card came from this
+   package; what users saw was the absence, and it read as "the plugin has no settings". A survey of
+   the profile's 41 client rows found this package to be the only one missing the export.
+2. **The namespace was the package name, not the Loader row id.** `SettingsForms.describe()` keys
+   every descriptor by `entry.options.id`, and this bundle's row is `id: windows-parallel` while the
+   package is `dsh-windows-parallel-mcp`. Anything reading the package name resolves to nothing
+   forever. `SETTINGS_NS` now equals the row id, with the row id read from `cordis.patch.yml` rather
+   than restated, so the two cannot drift apart again.
+
+With both fixed, the card renders the 23 settings as real controls:
+
+- **常规 (10)** always visible: `enabled`, `settleMs`, `requestTimeoutMs`, `powershellPath`, `overlay`,
+  `logWorkerStderr`, `snapshotMaxElements`, `screenshotMaxWidth`, `shotsKeep`, `policyIdleMs`.
+- **高级 · 放权 (11)** folded behind a disclosure, each row carrying a one-line statement of what that
+  switch authorises: `policy`, `takeoverAllowed`, `keyInjectAllowed`, `mouseInjectAllowed`,
+  `elevationHelper`, `takeoverMaxMs`, `takeoverArmMs`, `appLaunchAllowed`, `appLaunchAllow`,
+  `appConsentMode`, `appConsentAllow`.
+- **审批 (2)** its own section: `requireSystemInputApproval` and `mcpSystemInput`. Turning the first
+  one off raises a warning that the audit line will record `unapproved=true`, because silence is not
+  consent.
+
+There is deliberately **no one-click "enable L1" control**: `config.js` separates the five switches
+because they answer four different questions, and a single button would undo that.
+
+Reads go through the host's shared describe mirror (one snapshot drives every control), writes through
+`configForms.get(ns).mutate(ops, revision)` with the revision the editor read. Where the host offers no
+`configForms` — TUI, headless, older lines — the card degrades to the original description plus the
+reason and a copyable bundle-patch snippet instead of rendering an empty form.
+
+Defaults are untouched: `policy=balanced`, all five L1 switches `false`,
+`requireSystemInputApproval=true`. Form B (MCP stdio) still reads only environment variables.
+
+Assertions: `test/client-surface.mjs` (41 assertions) pins the manifest export, the row-id namespace,
+group coverage of all 23 fields, every render branch, the absent unlock shortcut and the degradation
+copy. `test/client-runtime.mjs` (26 assertions) loads the shipped `client.js` through a stub
+`ModuleLoader`, runs `apply()` against a stub ctx, and asserts both seats register, the `configForms`
+probe fills the handle, and the card renders 23 labelled rows with 21 enabled controls — and no
+fallback. Both were proven destructive: reverting the export, the namespace, the probe, or the form
+itself turns each red.
+### The two seats were coupled — one missing seat took the card off both surfaces
+
+`settings.section` and `plugins.bundle.config` were registered inside one `try` block. If the first
+seat was absent — a host line whose settings slot set differs, or a rejected registration — the second
+registration never ran, so the card vanished from the settings panel **and** the plugin detail page at
+the same time. That is exactly the "both surfaces are dead" report.
+
+Each seat now mounts through its own guard: an absent or rejected seat is logged with its own name and
+the other seat still registers. Verified in both directions — a throwing `settings.section` leaves
+`plugins.bundle.config` registered, and the reverse.
+
+Assertions: `test/client-runtime.mjs` gained two cases (`28 assertions` total) that mount the bundle
+with one seat deliberately throwing. Reverting to the shared `try` turns the first one red
+(`a missing settings.section seat still registers plugins.bundle.config`).
+
 ## 0.25.0 — 2026-12-07
 
 ### The authorization axis is now the four-level disturbance ladder
