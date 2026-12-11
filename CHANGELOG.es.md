@@ -21,6 +21,49 @@ one is a promise to anyone installing it.
 
 
 
+## 0.26.0 — 2026-12-12
+
+**Promotes the `0.26.0-rc.3` line unchanged.**
+
+Nothing in the tree moves: `git diff v0.26.0-rc.3 -- . ':!CHANGELOG*' ':!README*' ':!package.json'
+':!dsh.plugin.json' ':!server.json' ':!client.js'` is empty, so the only changes are the version
+stamps in the five written places plus this block. What ships is exactly what three release
+candidates measured.
+
+### The release in one paragraph
+
+`snapshot` was the right first move and the wrong second one: reading a 71-element frame to learn
+whether a Save button is enabled costs ~3.2k characters for a word, and the alternative a caller
+reaches for -- retrying the action that preceded it -- is the retry loop this product exists to stop.
+0.26.0 adds the two reads that close that gap (`get`: one property of one element, from a closed set;
+`wait`: poll a condition instead of sleeping a guess, with `detail=timeout` as an ANSWER rather than
+a refusal), one parameter that makes the table narrowable (`snapshot.find`, whose reply echoes
+`N of M` so "no such control" cannot be confused with "the filter matched everything"), and one
+refusal that ends a silent substitution: a name matching several controls is now `ambiguous_target`
+instead of a first-match pick that answered `ok:true` for the wrong control.
+
+### What the three candidates cost, stated plainly
+
+- **rc.1** shipped the drill-down (`root`/`depth`, the `drill` next-step hint, and `retry=` on the
+  status line) and hit the description budget on the first CI run. The fix moved the drill prose to
+  where every other description lives rather than raising the cap.
+- **rc.2** added `get`, `wait` and `find`, and raised the description cap from 8,200c to 8,660c.
+  That rise is argued in `scripts/check-description-budget.mjs` and it is the second and last one:
+  every parameter description was cut a second time (4,057c -> 3,798c) before the cap moved, and the
+  alternative -- moving the refusal-code list into the bundled skill -- was rejected because a caller
+  branches on a code before it has any reason to load a skill.
+- **rc.3** fixed two defects that rc.2 shipped and only a live window found: `get` and `wait`
+  rendered as actions (printing `channel=? level=? door=?` for a call with no channel), and a refused
+  read answered as an empty one (`get value = null` for a label that never existed, which reads as
+  "the field is empty").
+
+### Contract surface
+
+19 actions, 32 refusal codes, 63 declared refusal cases. `ACTIONS.length` is asserted at nineteen in
+`test/schema-test.mjs`, and `scripts/check-action-count.mjs` -- added in 0.25.2 -- derives that number
+from `ACTIONS` and the refusal-layer counts from the contract file, so this release's own prose drift
+was caught by a gate rather than by a reader.
+
 ## 0.26.0-rc.3 — 2026-12-12
 
 ### Two defects the rc.2 release shipped, both found by running it
