@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "Drive a Windows window over MCP stdio: quiet by default, one policy ceiling, coded refusals.",
-  "version": "0.25.0",
+  "version": "0.25.1",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,14 +14,14 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.25.0",
+      "version": "0.25.1",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "WPM_POLICY",
-          "description": "Authorization ceiling over all eleven actions: readonly | quiet | balanced | full. Default balanced. A call above it is refused with policy_denied, and the next step is to raise this setting, not to retry."
+          "description": "Authorization ceiling over all eleven actions: full (L1 system input) | balanced (L2 foreground focus) | quiet (L3 background window ops) | readonly (L4 reads). Default full. A call above it is refused with policy_denied, and the next step is to raise this setting, not to retry."
         },
         {
           "name": "WPM_TAKEOVER_ALLOWED",
