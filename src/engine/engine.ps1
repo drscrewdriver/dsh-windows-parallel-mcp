@@ -21,6 +21,13 @@ $script:WpmEngineRoot = $PSScriptRoot
 # 0.26.0: the subtree walker. Dot-sourced AFTER win.ps1 because Get-WpmSnapshotTree delegates to it;
 # win.ps1 itself no longer walks the tree, so this file must be loaded before any snapshot runs.
 . (Join-Path $PSScriptRoot 'subtree.ps1')
+# 0.26.0: reading ONE element's property. Dot-sourced after win.ps1 because it resolves a label through
+# the snapshot registry and names an element through the same ambiguity-checked scan the actions use.
+. (Join-Path $PSScriptRoot 'element.ps1')
+# 0.26.0: waiting on a condition. Dot-sourced last because it reuses both the element probe (win.ps1)
+# and the snapshot registry (win.ps1) -- the same measurements the actions use, so a wait and an act
+# cannot disagree about what the tree contains.
+. (Join-Path $PSScriptRoot 'wait.ps1')
 # 0.22.0: the privileged-helper CLIENT. Dot-sourced with the engine rather than by worker.ps1 so that
 # every entry point which can act on a window (Invoke-WpmAction, and any test that dot-sources this file)
 # has the same forwarding primitives, and so a helper is never reachable from one caller and not another.
@@ -233,6 +240,8 @@ function Invoke-WpmAction {
     # 0.26.0 drill-down (snapshot only): root=0 means "the window"; depth=0 means "no depth bound".
     [int]$RootLabel = 0,
     [int]$Depth = 0,
+    # 0.26.0 find (snapshot only): substring filter over Name / AutomationId / ControlType.
+    [string]$Find = '',
     [string]$Intent = '',
     [bool]$FullScreen = $false,
     [int]$MaxWidth = 0,
@@ -357,7 +366,7 @@ function Invoke-WpmAction {
       $result.maxElements = $MaxElements
       try {
         $snap = Get-WpmSnapshotTree -Hwnd $h -MaxElements $MaxElements -InteractableOnly $InteractableOnly `
-          -Intent $Intent -SinceSnapId $SinceSnapId -RootLabel $RootLabel -Depth $Depth
+          -Intent $Intent -SinceSnapId $SinceSnapId -RootLabel $RootLabel -Depth $Depth -Find $Find
       } catch {
         $result.refusal = 'uia_probe_failed'
         $result.reason = 'the accessibility probe threw while walking the tree: ' + $_.Exception.Message
@@ -537,6 +546,12 @@ function Invoke-WpmAction {
   $probe = Get-WpmFacts -Hwnd $h -Action $Action -ElementName $ElementName -X $X -Y $Y
   $facts = $probe.facts
   $facts.paused = [bool][WpmCtl]::Paused
+  # AMBIGUITY IS A TARGET FACT, and it has to reach the decision table to become a refusal. The probe
+  # measured it (two elements answered to the same Name); the table is what turns a measurement into a
+  # code, exactly as uiaTreeEmpty/uiaProbeFailed already travel. Carried on $facts rather than
+  # short-circuited here so the audit row and the refusal reason come from one place.
+  $facts.ambiguousTarget = [bool]$probe.ambiguousTarget
+  $facts.ambiguousCount = [int]$probe.ambiguousCount
   # ---- 0.25.0 key / mouse are INJECTION, not doors ------------------------------------------------
   # Neither can be expressed as a window message: a message door can type text or move a pointer, but
   # a synthetic KEY HOLD and a MOUSE BUTTON press only exist as OS input events. So the door table is

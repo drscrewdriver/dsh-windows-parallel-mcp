@@ -1,4 +1,4 @@
-﻿function Get-WpmSubtreeRows {
+function Get-WpmSubtreeRows {
   <#
     Walk the tree from a CHOSEN root, optionally bounded by depth, and return the same row shape
     Get-WpmSnapshotTree produces -- so a drilled snapshot is the same kind of thing as a full one and
@@ -32,7 +32,8 @@
     [int]$MaxElements = 300,
     [bool]$InteractableOnly = $true,
     [hashtable]$Frame = $null,
-    [string]$RootLabel = ''
+    [string]$RootLabel = '',
+    [string]$Find = ''
   )
   $cap = [Math]::Max(1, [Math]::Min(5000, $MaxElements))
   $depthApplied = [Math]::Max(0, [Math]::Min(64, $Depth))
@@ -112,6 +113,19 @@
     try { $ct = ([string]$el.Current.ControlType.ProgrammaticName) -replace '^ControlType\.', '' } catch { continue }
     try { $nm = [string]$el.Current.Name } catch { }
     try { $aid = [string]$el.Current.AutomationId } catch { }
+
+    # FIND is a substring filter over Name, AutomationId and ControlType -- the three fields a caller
+    # can actually see in a frame. It exists because the alternative costs a full table: on a 71-element
+    # window, asking "is there a Save button" by reading the whole frame is ~3.2k characters, and the
+    # answer is one row. Case-insensitive and substring (not exact) on purpose: a caller narrowing by
+    # "save" should not have to know whether the label is "Save", "Save as..." or "SaveChanges".
+    # Labels are assigned AFTER filtering, so the numbers in a find result are positions in that
+    # filtered list -- a label from it still resolves, because labels address the element itself.
+    if ($Find) {
+      $needle = $Find.ToLowerInvariant()
+      $hay = (($nm + " " + $aid + " " + $ct).ToLowerInvariant())
+      if (-not $hay.Contains($needle)) { continue }
+    }
 
     $rc = @{ left = 0; top = 0; right = 0; bottom = 0 }
     try {

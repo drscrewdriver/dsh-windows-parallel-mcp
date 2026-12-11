@@ -257,6 +257,19 @@ try {
   const noBound = fmt('snapshot', { ok: true, snapId: 's4', frame: 'measured', frameCheck: 'pass', total: 2, count: 2, truncated: false, rootLabel: 5, depthApplied: 0, elements: [] });
   ok('depth=0 is omitted rather than printed as a zero bound',
     /root=5/.test(String(noBound.text)) && !/depth=0/.test(String(noBound.text)), String(noBound.text));
+
+  // (f) find echoes the needle AND the count. The count is the assertion that matters: "find=save"
+  // alone cannot distinguish "no such control" from "the filter matched everything", and those need
+  // opposite next steps.
+  const found = fmt('snapshot', { ok: true, snapId: 's5', frame: 'measured', frameCheck: 'pass', total: 71, count: 2, truncated: false, findApplied: 'save', findMatched: 2, elements: [] });
+  ok('a filtered snapshot echoes the needle and how much of the frame survived',
+    /find=save \(2 of 71\)/.test(String(found.text)), String(found.text).slice(0, 220));
+
+  // (g) an unfiltered snapshot must not print a find line at all -- otherwise every existing frame
+  // grows a token it does not need.
+  const unfiltered = fmt('snapshot', { ok: true, snapId: 's6', frame: 'measured', frameCheck: 'pass', total: 71, count: 71, truncated: false, elements: [] });
+  ok('an unfiltered snapshot prints no find line',
+    !/find=/.test(String(unfiltered.text)), String(unfiltered.text).slice(0, 220));
 }
 
 console.log('');

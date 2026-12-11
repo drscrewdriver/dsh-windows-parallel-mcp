@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "Drive a Windows window over MCP stdio: quiet by default, one policy ceiling, coded refusals.",
-  "version": "0.26.0-rc.1",
+  "version": "0.26.0-rc.2",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,14 +14,14 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.26.0-rc.1",
+      "version": "0.26.0-rc.2",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "WPM_POLICY",
-          "description": "Authorization ceiling over all seventeen actions: full (L1 system input) | balanced (L2 foreground focus) | quiet (L3 background window ops) | readonly (L4 reads). Default full. A call above it is refused with policy_denied, and the next step is to raise this setting, not to retry."
+          "description": "Authorization ceiling over all nineteen actions: full (L1 system input) | balanced (L2 foreground focus) | quiet (L3 background window ops) | readonly (L4 reads). Default full. A call above it is refused with policy_denied, and the next step is to raise this setting, not to retry."
         },
         {
           "name": "WPM_TAKEOVER_ALLOWED",
@@ -128,7 +128,7 @@
       "requires": "Windows PowerShell 5.1 (ships with Windows) and Node >= 20. No install dependencies; no build step.",
       "sameEngineTwoForms": "lib/index.js is the DSH plugin half and lib/mcp-server.mjs is this stdio half; both drive one PowerShell engine, so the actions, the refusal vocabulary, the gates and the audit log are identical in either form.",
       "schemaSource": "tools/list is generated from src/schema/tools.json at start-up -- the action surface is declared once.",
-      "capabilitySummary": "Seventeen declared actions over one engine: window messages for a classic control (zero foreground changes), one bounded self-reversing UI Automation flash when only a pattern can reach it, and an opt-in takeover tier where the real cursor moves and is always restored. Writes are read back and the effect value names who reported success; screenshots name the capture path that painted them. Every refusal names the switch or the missing fact, and every action appends one audit row recording decisions and lengths but never the content typed or copied. Windows only, PowerShell 5.1 sidecar, zero install dependencies, no mouse-event injection."
+      "capabilitySummary": "Nineteen declared actions over one engine: window messages for a classic control (zero foreground changes), one bounded self-reversing UI Automation flash when only a pattern can reach it, and an opt-in takeover tier where the real cursor moves and is always restored. Writes are read back and the effect value names who reported success; screenshots name the capture path that painted them. Every refusal names the switch or the missing fact, and every action appends one audit row recording decisions and lengths but never the content typed or copied. Windows only, PowerShell 5.1 sidecar, zero install dependencies, no mouse-event injection."
     }
   }
 }

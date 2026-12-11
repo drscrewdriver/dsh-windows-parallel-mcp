@@ -18,6 +18,59 @@ one is a promise to anyone installing it.
 
 
 
+## 0.26.0-rc.2 — 2026-12-12
+
+### Two reads that answer a question the table answers expensively
+
+`snapshot` is the right first move and the wrong second one. Reading a 71-element frame to learn
+whether a Save button is enabled costs ~3.2k characters for a word, and the alternative a caller
+reaches for -- retrying the action that preceded it -- is the retry loop this product exists to stop.
+This release adds the two actions that close that gap, plus one parameter that makes the table
+narrowable, and it fixes a silent substitution in the UIA name scan.
+
+**`get` — one property of one element.** Address the element by `label` (from a frame this worker
+printed) or by `elementName`, and read one of a closed set: `value`, `bounds`, `name`, `enabled`,
+`patterns`, `automationId`, `offscreen`, `controlType`. A control with no `ValuePattern` answers
+`value: null` with a note rather than a refusal code -- the read succeeded, the control simply has no
+value, and saying so is the answer. `patterns` is the fact a caller needs before choosing an action:
+it reports which of the five drivable patterns the element actually exposes, measured rather than
+inferred from `ControlType`.
+
+**`wait` — poll a condition instead of sleeping a guess.** Three conditions, all read-only:
+`element` (present, and with `state: enabled` also enabled), `window` (title contains a substring),
+`idle` (no physical input for `idleMs`). 100ms poll, no backoff, bounded by `timeoutMs` (0-30000).
+A condition that never holds is `ok: false` with `detail: timeout` and the elapsed time -- an ANSWER,
+not a refusal code, because every refusal in this product names a next step the caller can take and
+"it has not happened yet" is a fact about the world. Unknown input age never counts as idle, the same
+rule `user_active` uses, so a wait cannot report idle where an action would refuse.
+
+**`snapshot.find` — narrow the table instead of reading it.** A case-insensitive substring over
+`Name`, `AutomationId` and `ControlType`. Labels are assigned AFTER the filter, so a number from a
+find result still resolves. The reply echoes `find=<needle> (N of M)` because the count is what
+distinguishes "no such control" from "the filter matched everything" -- opposite next steps.
+
+**`ambiguous_target` — a name that matches several controls is now refused.** Until this release the
+UIA name scan took the FIRST element carrying the requested name and a pattern, then stopped. On a
+window with two "OK" buttons that acted on whichever one the accessibility tree yielded first and
+answered `ok:true`: a caller that named a control got a different control, with no signal. The scan
+is now two passes (collect every match, then decide), the ambiguity is measured on the `Name` arm
+only (`AutomationId` is unique by contract), and the answer is a refusal that names the next step --
+send the `automationId`, or click by coordinate. The decision table asserts both halves: ambiguity
+refuses, a unique match still works.
+
+Assertions: `test/decide-test.ps1` gains three cases (ambiguity, unique match, ambiguity outranks
+tree-empty); `test/snapshot-test.mjs` gains two (`find=save (2 of 71)`, and an unfiltered frame
+prints no find line); `test/schema-test.mjs` pins the surface at nineteen tools. `check-action-count`
+now derives its number from `ACTIONS` and its refusal-layer counts from the contract file, so it
+caught this release's own drift before the prose was updated.
+
+Prompt cost: the registered description + schema is 8,462c (~2,351 tokens), up 460c from rc.1. The
+cap was raised once for this and the reason is in `scripts/check-description-budget.mjs`: the enum of
+nineteen action names is ~250c of registered JSON that cannot be cut, every parameter description was
+cut a second time (4,057c -> 3,798c) before the cap moved, and the alternative -- moving the refusal
+code list into the bundled skill -- was rejected because a caller branches on a code before it has any
+reason to load a skill.
+
 ## 0.26.0-rc.1 — 2026-12-12
 
 ### Drill into a subtree, and one word that answers "may I retry?"

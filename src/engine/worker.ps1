@@ -332,6 +332,27 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -ShotsKeep ([int](Get-Arg $req 'shotsKeep' 10))
         return @{ ok = $true; result = $r }
       }
+      'wait' {
+        # Read-only: it polls, it never acts. A timeout comes back as ok:false + detail=timeout rather
+        # than a refusal code, because "it has not happened yet" is an answer.
+        $r = Wait-WpmCondition -Hwnd ([IntPtr][long](Get-Arg $req 'hwnd' '0')) `
+          -Condition ([string](Get-Arg $req 'condition' 'element')) `
+          -ElementName ([string](Get-Arg $req 'elementName' '')) `
+          -State ([string](Get-Arg $req 'state' 'exists')) `
+          -TitleContains ([string](Get-Arg $req 'titleContains' '')) `
+          -IdleMs ([int](Get-Arg $req 'idleMs' 0)) `
+          -TimeoutMs ([int](Get-Arg $req 'timeoutMs' 3000))
+        return @{ ok = $true; result = $r }
+      }
+      'get' {
+        # A READ with no side effect: it touches no door, sends no input, and starts nothing. It is
+        # dispatched here rather than through Invoke-WpmAction because that path measures doors and
+        # builds a capability verdict, and a property read has no capability question to answer.
+        $r = Get-WpmElementProperty -Hwnd ([IntPtr][long](Get-Arg $req 'hwnd' '0')) `
+          -Label ([int](Get-Arg $req 'label' 0)) -ElementName ([string](Get-Arg $req 'elementName' '')) `
+          -SnapId ([string](Get-Arg $req 'snapId' '')) -Property ([string](Get-Arg $req 'property' 'value'))
+        return @{ ok = $true; result = $r }
+      }
       'preview' {
         # Silent by construction: the marker is a click-through request and nothing is serialised into
         # any input queue. No proof window is produced -- there is no action to prove.
