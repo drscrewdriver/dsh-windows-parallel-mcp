@@ -19,10 +19,13 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 
 | 层 | 出处 | 数量 | 语义 |
 |---|---|---|---|
-| 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` | 10 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
-| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝） | 9 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
+| 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` | 18 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
+| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝） | 12 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
 
-混在一起会让人以为「10 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
+两层的 18 + 12 = 30 个码是**活着的**契约。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
+不参与决策、不会被新调用返回——它不算第三层，所以不进上表的数量。
+
+混在一起会让人以为「这 18 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
 它们出现就意味着引擎的判断与实际能力不一致，属于需要调查的信号，不该被当成正常分支来轮询。
 `takeover_aborted` 是 R3 明确设计的中断结果（不是故障），`stale_ref` 也是设计好的分支（引用过期，
 有可执行的下一步）——两者之所以归在运行时层，是因为它们只能在执行的当下被判定，而不是在执行前。
@@ -55,7 +58,7 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | `restore_failed` | `engine.ps1`（表判 restore、OS 拒绝 SetForegroundWindow） | 所有者被留在了一个不是他选的窗口里 | 立刻上报；不要静默重试，也不要启动看门狗抢第三次 | **NOT-COVERED** — 需提权窗配合，属 task_52 |
 | `takeover_aborted` | `engine.ps1`（HUD 按钮／中断键／宿主取消，三路汇聚后置位） | 接管被**人**或**宿主**中止了。这不是故障，是 R3 承诺的能力：结果里仍带 `cursorRestored` 与 `injectedChars`，让读者知道做到哪一步 | 读 `injectedChars` 判断已写入多少；要接着做就**重新发起**一次动作（不会从断点续写）。不要把它当成失败来重试 | **REAL** — `test/takeover-test.ps1` 三臂（volatile 标志／latch 文件／长文本中途中断），每臂都断言光标回位 |
 | `app_launch_denied` | `lib/index.js`（前 worker 闸）、`decide.ps1`（引擎侧二道） | `launch` 未被授权：`appLaunchAllowed` 关着，或程序名不在 `appLaunchAllow` 精确白名单里（空名单 = 即使开关开着也什么都不能启动） | 这是**所有者的决定**，不是可重试的临时失败：由所有者把精确名称或绝对 exe 路径加入白名单。不存在通配符与前缀匹配；宿主侧拒绝时**零 worker 请求**，因此没有任何进程被启动 | **REAL** — `launch-gate-off`（闸门关）与 `launch-not-whitelisted`（`calc` 不在 `[write-only-probe, notepad]` 里）两臂均跑引擎且断言无 pid |
-| `policy_denied` | `lib/index.js`（前 worker 闸）、`decide.ps1`（引擎侧二道） | 这个动作声明的最低档（`tools.json#requiresTier`）高于 `policy` 设置允许的天花板。十一个动作对一个旋钮：新增能力不需要新增开关 | 唯一正确的下一步是**改设置**（readonly &lt; quiet &lt; balanced &lt; full），而不是重试同一个调用；结果里已写出需要哪一档、当前允许到哪一档。拒绝时零 worker 请求、不弹 HUD | **REAL** — `policy-ceiling-readonly`（readonly 天花板 + quiet 需求）与 `policy-ceiling-takeover`（两个 launch 开关都满足、仍因天花板不足被拒 ⇒ 证明两条轴真的正交）|
+| `policy_denied` | `lib/index.js`（前 worker 闸）、`decide.ps1`（引擎侧二道） | 这个动作声明的最低档（`tools.json#requiresTier`）高于 `policy` 设置允许的天花板。十七个动作对一个旋钮：新增能力不需要新增开关 | 唯一正确的下一步是**改设置**（readonly &lt; quiet &lt; balanced &lt; full），而不是重试同一个调用；结果里已写出需要哪一档、当前允许到哪一档。拒绝时零 worker 请求、不弹 HUD | **REAL** — `policy-ceiling-readonly`（readonly 天花板 + quiet 需求）与 `policy-ceiling-takeover`（两个 launch 开关都满足、仍因天花板不足被拒 ⇒ 证明两条轴真的正交）|
 | `user_active` | `decide.ps1`（仅对需要 takeover 档的动作） | 主人**正在用电脑**：`GetLastInputInfo` 测到的间隔小于 `policyIdleMs`（默认 3000ms）。与上游 Windows-MCP 的有意差异：上游即使你在用也会弹一个 10 秒倒计时对话框；我们不弹——弹框本身就是第二次打扰，而不是同意 | 等空闲后重试（或先 `action=status` 看 `lastHumanInputAgeMs`）；确实需要在有人时用，就显式传 `forceUserActive:true`，它会进审计日志并标 `forced` | **REAL** — `test/refusals-test.ps1` 的 `user-active-takeover`（决策表：age=100 / idle=3000）；引擎侧实测见 `test/takeover-test.ps1`（长文本中途中断臂） |
 | `invalid_argument` | `lib/index.js`（`refuseOutOfRange`，前 worker）、`engine.ps1`（`Invoke-WpmAction` / `Invoke-WpmDesktopAction` 边界块，与宿主平行二道） | 0.9.0 参数契约：数字参数越出本表声明的区间（或该取整处来了小数）。0.9.0 之前是**静默改写**——`maxElements:0` 变 1、`maxWidth:-5` 变「不限」、`label:2.7` 变 3，调用方拿着被改过的值行动却毫不知情 | 按声明区间重发（`snapshot.maxElements∈[1,5000]`、`screenshot.maxWidth∈[0,7680]`、`launch.waitMs∈[0,30000]`、`takeoverMaxMs∈[500,60000]`、`label` 为 ≥1 整数）；不要原样重试 | **REAL** — `test/refusals-test.ps1` 的 `snapshot-max-elements-out-of-range` / `screenshot-max-width-negative` / `launch-wait-ms-over-max` 三例；宿主侧断言见 `test/plugin-test.mjs`（refuseOutOfRange 臂） |
 | `worker_wedged` | `lib/engine.js`（`start()` 的 `maxRestarts` 闸，0.11.0 G3）——**最早由宿主 JS 半发出的码**，引擎半不可能报它（引擎正是那个已经不在了的东西） | worker 已死到重启预算（默认 3 次）的上限，宿主拒绝再 spawn 新进程；本次调用**什么都没执行**。0.11.0 之前计数器存在但无人读：卡死的 worker 无限重生，每次调用都重新付满超时，调用方看不出这是第几次 | **停止重试，去读日志**：插件日志里的 worker stderr tail（`stderrTail` 末尾几行）会指出反复杀死 worker 的原因——通常是某个让 UIA 挂死的靶窗或破损的安装。`action=status` 的 `restarts=N/max` 字段可在未彻底卡死前就看到预算消耗 | **REAL** — `test/worker-smoke.mjs` §7 用故意自杀的 worker 真实驱动到上限（第 4 次拒绝 `worker_wedged`）；`test/plugin-test.mjs` 钉住工具层映射；`test/refusals-test.ps1` 钉住该码**不在**决策表里（宿主所有权） |

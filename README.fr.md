@@ -5,7 +5,7 @@
 > Un plugin DSH qui laisse un agent piloter **ses propres** fenêtres Windows — discrètement par défaut, visiblement sur demande. Quand une fenêtre accepte un message Windows, le focus n'est jamais volé. Quand seule l'UI Automation peut l'atteindre, le focus connaît un seul flash borné, automatiquement réversible. Quand vous demandez explicitement le mode takeover, le curseur se déplace vers le point d'action et est toujours restauré, avec un HUD offrant trois façons d'interrompre. Partout ailleurs, le plugin refuse avec un code et une raison.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.25.1** — this document describes the contract as of that version. What
+> **Current release: 0.25.2** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -393,12 +393,12 @@ answer "what did the agent do to this machine" after the fact.
 
 The same plugin is also an MCP server, and it is the same code rather than a re-implementation of it.
 `lib/mcp-server.mjs` registers the tool by calling the very `apply()` the DSH host calls, and forwards
-`tools/call` into the same `toRequest()` / gate order / `format()` path, so the eleven actions, the
+`tools/call` into the same `toRequest()` / gate order / `format()` path, so the seventeen actions, the
 seventeen refusal codes, the policy ceiling and the audit line are identical in both forms. That is why
 the engine files were not touched to add it: a second implementation of a permission is a permission
 that can be reached around by using the other copy.
 
-**One tool, not eleven.** `tools/list` exposes `wpm` with an `action` discriminator, generated from
+**One tool, not seventeen.** `tools/list` exposes `wpm` with an `action` discriminator, generated from
 `src/schema/tools.json` — one `oneOf` branch per action, whose `properties`, `required` and
 `additionalProperties` are that action's declaration copied field for field. Nothing in the server
 spells out an action name, a parameter name or a code, and `scripts/check-mcp-schema.mjs` is the reason
@@ -569,7 +569,7 @@ manifest a registry rejects is a form nobody can install from a listing, and 0.8
 ## Typed surface
 
 `types/index.d.ts` is written by hand, not emitted from an implementation. It covers the whole
-contract: the eleven actions, every argument including the takeover fields, the image-space / label
+contract: the seventeen actions, every argument including the takeover fields, the image-space / label
 surface, 0.6.0's `caretPosition` and 0.7.0's `target`/`op`/`format`/`forceUserActive`, all seventeen
 refusal codes as a closed union, and `effect` as its own four-value union (`WpmEffect`) beside
 `WpmCaptureBackend`, `WpmClipboardOp`, `WpmWindowOp`, `WpmPolicy` and `WpmFrameSource`.
@@ -608,7 +608,7 @@ when one is present, and the gate reports a named SKIP rather than a red when on
 | `snapshotMaxElements` | `300` | cap on elements per snapshot (1–5000); a tighter cap is a smaller frame for a deciding subagent |
 | `screenshotMaxWidth` | `0` | downscale captures to this width; `0` means no scaling and `scale=1` — a resized image is a different coordinate system, so it is never chosen silently |
 | `shotsKeep` | `10` | how many PNGs stay in `%LOCALAPPDATA%\wpm\shots`; older files are deleted after each capture |
-| `policy` | `balanced` | the ceiling over all eleven actions: `readonly` < `quiet` < `balanced` < `full`. Above it a call is refused with `policy_denied`, whose next step is to raise THIS setting and not to retry. An unrecognizable value falls back to `balanced`, never to `full` |
+| `policy` | `balanced` | the ceiling over all seventeen actions: `readonly` < `quiet` < `balanced` < `full`. Above it a call is refused with `policy_denied`, whose next step is to raise THIS setting and not to retry. An unrecognizable value falls back to `balanced`, never to `full` |
 | `policyIdleMs` | `3000` | how recently a physical input counts as "the owner is here". A takeover-tier call then refuses with `user_active` and opens no dialog; `0` disables the check |
 | `appLaunchAllowed` | `false` | allow `action=launch` at all. Independent of `takeoverAllowed`: being allowed to move a pointer is not being allowed to start a program |
 | `appLaunchAllow` | `[]` | the launch whitelist — exact names or absolute paths, matched case-insensitively and in full. Empty means nothing may launch even with the gate on; no wildcard, no prefix |

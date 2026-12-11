@@ -15,7 +15,7 @@
 // local run and a broken repo coexisted. Order is deliberate: the parse gate is the cheapest
 // signal about the largest class of dead-experiment bugs, so it goes first.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const roots = ['scripts', 'src', 'test', 'worker', 'lib'].filter((r) => {
@@ -346,10 +346,51 @@ pass = run('jsdoc types match the public contract (checkJs)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.25.2's gate. The prose faces said "eleven actions" for four releases while ACTIONS had grown to
+// seventeen: nothing was broken at runtime, so no test failed and the docs just stopped describing the
+// tool. A prose number is a contract claim. This gate derives the number from ACTIONS and the refusal
+// layer counts from the contract file, so a new action or a new code turns it red until the seven faces
+// agree — and it deliberately does NOT touch a bare number word it cannot classify.
+pass = run('action count in prose matches the code (self-tested)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-action-count.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // Ten-language documentation is a shipped promise: a missing sibling link or a stale install path
 // teaches the wrong command. Cheap structural gate, runs before the syntax sweep.
 pass = run('i18n docs (10 languages x 3 docs)', () => {
   const r = spawnSync(process.execPath, ['scripts/check-i18n.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
+// 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
+// server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
+// never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.
+// The current version is read from package.json rather than hardcoded, so this arm never needs a bump.
+pass = run('version consistency across the five written places', () => {
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const arms = [
+    ['star-version.mjs', '--check'],
+    ['bump-version.mjs', version, '--check'],
+  ];
+  const outs = [];
+  for (const a of arms) {
+    const r = spawnSync(process.execPath, ['scripts/' + a[0], ...a.slice(1)], { encoding: 'utf8' });
+    const out = ((r.stdout || '') + (r.stderr || '')).trim();
+    if (r.status !== 0) return { ok: false, out: a[0] + ': ' + out };
+    outs.push(out.split('\n').pop());
+  }
+  return { ok: true, out: outs.join(' | ') };
+}) && pass;
+
+// 0.25.2's third gate. The settings form is asserted against the REAL serialized schema, which the
+// plugin produces from two different sources: schemastery when the host supplies it, the local shim
+// when it does not. Only the schemastery path had `toJSON`, so on a runner without the peer installed
+// (the CI runner -- run 48842586596) the two client suites threw instead of asserting anything, and the
+// release gate went red for a reason unrelated to the change. This arm pins the invariant that made
+// that possible: both paths must serialize, and both must describe exactly the declared fields.
+pass = run('both config-schema paths serialize the same fields', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-config-schema.mjs'], { encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 

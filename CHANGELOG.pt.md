@@ -21,6 +21,37 @@ one is a promise to anyone installing it.
 
 
 
+## 0.25.2 — 2026-12-12
+
+### The gate that could not run, and the prose that stopped describing the tool
+
+Two defects, both of the same kind: something that looked green while measuring nothing.
+
+**The client suites could not run where they mattered.** `lib/config.js` builds the settings schema
+from the host's schemastery when it is reachable and from a local shim when it is not. Only the
+schemastery path implemented `toJSON()`, and both `test/client-surface.mjs` and
+`test/client-runtime.mjs` walk the real serialized envelope. On any machine without the peer — which
+is every CI runner, by design — the shim was selected, `schema.toJSON` was undefined, and the suite
+died with `TypeError` before asserting anything. Release run `48842586596` (tag `v0.25.1`) is red for
+exactly this and nothing else. The shim now serializes the same `{ uid, refs }` envelope schemastery
+does, built from the same field list, so the form is asserted on both paths instead of one.
+
+**The prose said eleven actions for four releases.** `ACTIONS.length` reached 17 in 0.21.0; the seven
+faces that describe the tool (the bundled skill, `package.json`, `dsh.plugin.json`, `server.json`,
+`README.md`, `docs/refusals.md`, the shipped skill comment) still said eleven. Nothing failed, because
+nothing checked. All seven now say seventeen, and the two layer counts in the refusal dictionary say
+18 decision / 12 runtime (+1 retired) instead of 10 / 9.
+
+Assertions: `scripts/check-config-schema.mjs` proves both schema paths serialize the same 23 fields
+with the same defaults, and `scripts/check-action-count.mjs` derives the action count from
+`ACTIONS` and the layer counts from `src/schema/tools.json#refusals`, so a new action or a new code
+turns the gate red until the prose follows. Both are wired into `npm run check`. A third arm runs
+`star-version --check` and `bump-version --check`, closing the hole 0.25.1 slipped through: a version
+bump that no gate looked at.
+
+Reverting the shim's `toJSON` turns `check-config-schema` red; reverting a face to "eleven" turns
+`check-action-count` red; setting `docs/refusals.md` back to 10 turns the layer arm red.
+
 ## 0.25.1 — 2026-12-08
 
 ### The settings card works in a real GUI: translated, adjustable, readable, L1 visible
