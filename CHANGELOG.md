@@ -18,6 +18,47 @@ one is a promise to anyone installing it.
 
 
 
+## 0.26.0-rc.3 — 2026-12-12
+
+### Two defects the rc.2 release shipped, both found by running it
+
+Both were measured on a live window (Everything, hwnd 43048) rather than reasoned about, and both are
+the same failure class the rest of this product exists to remove: a call that did not do what the
+caller asked, answering as though it had.
+
+**1. `get` and `wait` rendered as ACTIONS.** Neither had a formatter, so both fell through to the
+generic tail and printed a capability line for a call that has no channel:
+
+```text
+get ok channel=? level=? door=? effect=unverified focusTaken=false proof=insufficient(...)
+```
+
+Nothing there is false about the read, and none of it is a question the caller asked. They now render
+as reads: `get name = OK` plus the element that was read (`label=3 Button "OK"`), and
+`wait element: held after 412ms` plus the observation and the poll count.
+
+**2. A refused read answered as an EMPTY read.** The worker returns `{ok:false, code, reason}` for a
+stale label, an unknown property or an ambiguous name, and the renderer ignored `ok` -- so a label
+that never existed came back as:
+
+```text
+get value = null
+```
+
+which reads as "the field is empty". A read that did not happen must not look like a read that found
+nothing. Both renderers now check `ok` first and return the refusal code and reason; `wait` keeps its
+one deliberate exception -- `detail=timeout` is still `ok:true`, because "it has not happened yet" is
+an answer about the world, not a refusal.
+
+Assertions: `test/plugin-test.mjs` gains nine cases across the two defects -- the property and value
+are printed, the element is named, NO capability line appears, a refused get is a refusal and never
+`value = null`, a held wait reports its elapsed time and polls, a timed-out wait stays `ok:true` with
+`detail=timeout`, and an impossible wait is a refusal rather than a timeout. Reverting either renderer
+turns its half red.
+
+No action was added or removed: `ACTIONS.length` stays 19 and `check-action-count` confirms all seven
+prose faces still say nineteen.
+
 ## 0.26.0-rc.2 — 2026-12-12
 
 ### Two reads that answer a question the table answers expensively

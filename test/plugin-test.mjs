@@ -168,6 +168,44 @@ ok('no physical field anywhere in the contract', !/"physical"\s*:/i.test(JSON.st
   ok('screenshot echoes the applied maxWidth cap', /maxWidth=7680 applied/.test(hline), hline.slice(0, 160));
 }
 
+// ---- 0.26.0: the two reads render as READS ------------------------------------------------
+// Both defects below were measured on a live window, not imagined:
+//   (1) get/wait fell through to the generic tail and printed a capability line -- "get ok
+//       channel=? level=? door=? effect=unverified" -- for a call that has no channel at all.
+//   (2) the worker's own refusal ({ok:false, code, reason}) was rendered as a SUCCESSFUL read:
+//       a label that never existed answered "get value = null", which reads as "the field is empty".
+{
+  const F = mod._internals.formatResult;
+  const got = F('get', { ok: true, property: 'name', value: 'OK', resolvedBy: 'label=3', element: { label: 3, name: 'OK', controlType: 'Button' } });
+  const gline = String(got?.text ?? '').split('\n').join(' ');
+  ok('get renders the property and its value', /get name = OK/.test(gline), gline.slice(0, 160));
+  ok('  ... names the element it read, so the caller can confirm it read the one it meant',
+    /label=3 Button "OK"/.test(gline), gline.slice(0, 200));
+  ok('  ... and prints no capability line (a read has no channel to report)',
+    !/channel=|door=|effect=/.test(gline), gline.slice(0, 200));
+
+  const refused = F('get', { ok: false, code: 'stale_snapshot', reason: 'label 999 is not in snapshot' });
+  ok('a get the worker refused is a REFUSAL, not an empty read',
+    refused?.ok === false && refused?.refusal === 'stale_snapshot', JSON.stringify({ ok: refused?.ok, refusal: refused?.refusal }));
+  ok('  ... and its text is the refusal, never "value = null"',
+    /stale_snapshot/.test(String(refused?.text)) && !/value = null/.test(String(refused?.text)), String(refused?.text));
+
+  const held = F('wait', { ok: true, condition: 'element', elapsedMs: 412, polls: 5, observed: 'element present' });
+  ok('a wait that held says how long it took', /wait element: held after 412ms/.test(String(held?.text)), String(held?.text));
+  ok('  ... and reports the observation and the poll count',
+    /element present/.test(String(held?.text)) && /polls=5/.test(String(held?.text)), String(held?.text));
+
+  const timedOut = F('wait', { ok: false, detail: 'timeout', condition: 'element', elapsedMs: 3000, polls: 31, observed: 'element absent' });
+  ok('a wait that timed out is still ok:true with detail=timeout (an answer, not a refusal)',
+    timedOut?.ok === true && timedOut?.detail === 'timeout', JSON.stringify({ ok: timedOut?.ok, detail: timedOut?.detail }));
+  ok('  ... and the word timeout is in the text, with the elapsed time',
+    /timeout after 3000ms/.test(String(timedOut?.text)), String(timedOut?.text));
+
+  const badCond = F('wait', { ok: false, code: 'invalid_argument', reason: 'unknown condition' });
+  ok('an impossible wait is a refusal, NOT a timeout',
+    badCond?.ok === false && badCond?.refusal === 'invalid_argument', JSON.stringify({ ok: badCond?.ok, refusal: badCond?.refusal }));
+}
+
 // ---- apply(): registration + real calls ---------------------------------------------------
 const ctx = makeCtx();
 const applyReturn = mod.apply(ctx, {});
