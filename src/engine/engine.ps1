@@ -18,6 +18,9 @@ Set-StrictMode -Version 2.0
 $script:WpmEngineRoot = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'decide.ps1')
 . (Join-Path $PSScriptRoot 'win.ps1')
+# 0.26.0: the subtree walker. Dot-sourced AFTER win.ps1 because Get-WpmSnapshotTree delegates to it;
+# win.ps1 itself no longer walks the tree, so this file must be loaded before any snapshot runs.
+. (Join-Path $PSScriptRoot 'subtree.ps1')
 # 0.22.0: the privileged-helper CLIENT. Dot-sourced with the engine rather than by worker.ps1 so that
 # every entry point which can act on a window (Invoke-WpmAction, and any test that dot-sources this file)
 # has the same forwarding primitives, and so a helper is never reachable from one caller and not another.
@@ -227,6 +230,9 @@ function Invoke-WpmAction {
     [int]$MaxElements = 300,
     [bool]$InteractableOnly = $true,
     [string]$SinceSnapId = '',
+    # 0.26.0 drill-down (snapshot only): root=0 means "the window"; depth=0 means "no depth bound".
+    [int]$RootLabel = 0,
+    [int]$Depth = 0,
     [string]$Intent = '',
     [bool]$FullScreen = $false,
     [int]$MaxWidth = 0,
@@ -351,7 +357,7 @@ function Invoke-WpmAction {
       $result.maxElements = $MaxElements
       try {
         $snap = Get-WpmSnapshotTree -Hwnd $h -MaxElements $MaxElements -InteractableOnly $InteractableOnly `
-          -Intent $Intent -SinceSnapId $SinceSnapId
+          -Intent $Intent -SinceSnapId $SinceSnapId -RootLabel $RootLabel -Depth $Depth
       } catch {
         $result.refusal = 'uia_probe_failed'
         $result.reason = 'the accessibility probe threw while walking the tree: ' + $_.Exception.Message

@@ -14,6 +14,7 @@
     "lib/audit.js",
     "lib/config.js",
     "lib/descriptions.js",
+    "lib/disposition.js",
     "lib/engine.js",
     "lib/elevation.js",
     "lib/host-tools.js",

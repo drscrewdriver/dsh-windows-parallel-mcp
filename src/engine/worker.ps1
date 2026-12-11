@@ -320,6 +320,8 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -MaxElements ([int](Get-Arg $req 'maxElements' 300)) `
           -InteractableOnly ([bool](Get-Arg $req 'interactableOnly' $true)) `
           -SinceSnapId ([string](Get-Arg $req 'sinceSnapId' '')) `
+          -RootLabel ([int](Get-Arg $req 'root' 0)) `
+          -Depth ([int](Get-Arg $req 'depth' 0)) `
           -Intent ([string](Get-Arg $req 'intent' ''))
         return @{ ok = $true; result = $r }
       }

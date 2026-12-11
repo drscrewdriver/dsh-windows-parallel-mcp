@@ -626,6 +626,22 @@
             "type": "string",
             "description": "Report an incremental diff against this earlier snapId instead of re-describing every element: added / removed / changed, keyed by UIA RuntimeId. An unchanged tree produces an empty delta, which is the point -- repeating an unchanged table is the main token cost of a multi-step flow."
           },
+          "root": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 5000,
+            "default": 0,
+            "description": "snapshot only (default 0 = the window): re-walk from the element behind this label instead of the whole window. A drilled frame is the same kind of table as a full one, so its labels act the same way."
+          },
+          "depth": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 64,
+            "default": 0,
+            "description": "snapshot only (default 0 = no bound): with root, stop after this many levels below it. Depth is what FindAll cannot answer, so it is computed by walking parents."
+          },
           "intent": {
             "type": "string",
             "description": "What this frame is FOR (e.g. 'close the settings dialog'). It travels with the frame so a clean deciding subagent gets the goal and the numbered table together and answers with one label."

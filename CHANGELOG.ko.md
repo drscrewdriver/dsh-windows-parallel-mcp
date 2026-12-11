@@ -21,6 +21,39 @@ one is a promise to anyone installing it.
 
 
 
+## 0.26.0-rc.1 — 2026-12-12
+
+### Drill into a subtree, and one word that answers "may I retry?"
+
+Two additions, both aimed at the same cost: a caller that has just read a 71-row frame or just been
+refused should not have to spend another turn working out what to do next.
+
+**snapshot root=/depth= (drill-down).** A frame can now be rooted at the element behind a label
+instead of the whole window, optionally bounded by depth. The subtree walk is a real second walk, not
+a filter over the full one -- measured equivalent first (`scripts/probe-subtree-findall.ps1`:
+`FindAll(Descendants)` from a subtree root returns exactly the set strictly below it, 34/34
+RuntimeId-equal on a static window, and the subtree root never returns itself). Measured saving on a
+71-row frame: **7105 chars → 840 chars at depth=1, −88%**. When the cap cuts a walk, the result now
+names where to drill next (`drill next: root=7,12`) instead of stopping at "truncated".
+
+**status retry=.** The status line now carries `retry=safe|unsafe|unknown`, computed from the action's
+own contract in `lib/disposition.js` rather than guessed from prose. It is about REPEATABILITY, not
+permission: a `safe` action can still be refused, and a `click` is `unsafe` because a repeat fires a
+second effect -- retrying it is the bug, not the recovery.
+
+Two defects found while building this, both fixed:
+
+- `test/snapshot-test.mjs` still asserted `stale_ref` for three cases; the engine has emitted
+  `stale_snapshot` since 0.25.0. Those three arms were red on master and nobody had run them.
+  `snapshot-test` is now 32 passed, 0 failed.
+- The window walk in `Get-WpmSnapshotTree` now delegates to `Get-WpmSubtreeRows` for BOTH the drilled
+  and the un-drilled path. Two walkers would drift: the drill would keep a frame-overlap rule the full
+  snapshot had already changed, and only a window with offscreen-but-on-frame elements would show it.
+
+Assertions: `test/disposition-test.mjs` (35 assertions, one per rule plus a coverage arm that fails if
+a new action ships without a rule); six new arms in `test/snapshot-test.mjs` pinning the drill
+contract at the text layer, so a live-tree drift cannot be mistaken for a regression.
+
 ## 0.25.2 — 2026-12-12
 
 ### The gate that could not run, and the prose that stopped describing the tool

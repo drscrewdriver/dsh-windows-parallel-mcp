@@ -137,6 +137,10 @@ export interface WpmArgs {
   maxElements?: number;
   interactableOnly?: boolean;
   sinceSnapId?: string;
+  /** snapshot only: re-walk from the element behind this label (0 = the window). */
+  root?: number;
+  /** snapshot only: stop this many levels below `root` (0 = no bound). */
+  depth?: number;
   intent?: string;
   fullScreen?: boolean;
   maxWidth?: number;
