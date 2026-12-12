@@ -694,6 +694,13 @@ public static class WpmCtl {
     // writer -- that pump -- one reader, ordered by the same tick that wrote it.
     public static double HudOpacity = 1.0;
     public static bool HudLayered = false;
+    // 0.28.0: the width the pump ACTUALLY assigned to the abort keycap, in DIPs, and the chord text it
+    // was measured for. Published for the same reason HudOpacity is: an arm that asserts "the cap fits
+    // its label" has to read the number the window got, not recompute the formula the test itself wrote
+    // -- otherwise a hardcoded width in the pump would still pass, because the test never sees it.
+    // -1 means "no cap is showing" (the degraded no-chord state), which is a third answer again.
+    public static double HudKeycapWidth = -1.0;
+    public static string HudKeycapText = "";
     /// <summary>
     /// The fade curve, as code rather than as prose. It lives on this type because the HUD pump runs on its
     /// own runspace, which is a separate session state: a PowerShell function defined at hud.ps1 file scope

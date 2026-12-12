@@ -71,6 +71,45 @@ Ok 'capture affinity: the derived flag agrees with the readback' `
   ([WpmCtl]::HudExcluded -eq ($hudAffRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE)) `
   ('HudExcluded=' + [WpmCtl]::HudExcluded + ' readback=' + $hudAffRead)
 
+# ---- 0.28.0: the abort chord is a KEYCAP, and its width comes from the real string ---------------
+# The cap is a separate visual, and the pump PUBLISHES the width it actually assigned
+# (WpmCtl.HudKeycapWidth), so this arm reads the number the window got instead of recomputing the
+# formula the test itself would have written -- a hardcoded width in the pump has to fail here.
+# A hardcoded width fits Ctrl+Alt+X and clips Ctrl+Alt+Shift+X, and a clipped key label names a key
+# nobody can press, which is the exact failure the degraded arm below is written against.
+if ($st.abortChordRegistered) {
+  # Force the pump to paint the arming phase, then read what it published.
+  Set-WpmHudPhase -Phase 'arming' -Action 'hud-test' -MaxMs 5000 -ElapsedMs 200 | Out-Null
+  Start-Sleep -Milliseconds 250
+  $capW = [double][WpmCtl]::HudKeycapWidth
+  $capT = [string][WpmCtl]::HudKeycapText
+  Ok 'keycap: the pump published a width for the chord it is showing' ($capW -gt 0) ('width=' + $capW + ' text=' + $capT)
+  Ok 'keycap: the published text IS the chord that registered' ($capT -eq [string]$st.abortChordLabel) `
+    ('keycap=' + $capT + ' registered=' + $st.abortChordLabel)
+  # The width must scale with the label: measure the same string here with the same typeface, and the
+  # published number has to match within a pixel. A constant cannot satisfy this for two different chords.
+  $ftSame = [System.Windows.Media.FormattedText]::new($capT,
+    [System.Globalization.CultureInfo]::InvariantCulture,
+    [System.Windows.FlowDirection]::LeftToRight,
+    [System.Windows.Media.Typeface]::new('Segoe UI'),
+    8.5, [System.Windows.Media.Brushes]::White, 1.0)
+  $expectW = [Math]::Ceiling($ftSame.WidthIncludingTrailingWhitespace) + 16.0
+  Ok 'keycap: the width equals the measured text width plus padding (not a constant)' `
+    ([Math]::Abs($capW - $expectW) -le 1.0) ('published=' + $capW + ' measured=' + $expectW)
+} else {
+  Skip 'keycap: no abort chord registered on this desktop' 'the degraded path must show text instead'
+  Ok 'keycap: the degraded state publishes no cap width' ([double][WpmCtl]::HudKeycapWidth -lt 0) ('width=' + [WpmCtl]::HudKeycapWidth)
+}
+
+# The source carries the measurement rather than a literal: if someone "simplifies" this back to a
+# fixed number, this arm goes red even though the window would still open.
+$hudSrc = Get-Content -LiteralPath (Join-Path $root 'src/engine/hud.ps1') -Raw
+Ok 'keycap: the width is measured from the chord text, not hardcoded' `
+  ($hudSrc -match 'FormattedText' -and $hudSrc -match 'keycap\.Width') 'no FormattedText-driven keycap.Width assignment found'
+Ok 'keycap: the degraded case shows TEXT, not an empty cap' `
+  ($hudSrc -match '中断键不可用，请点按钮' -and $hudSrc -match 'keycapRow\.Visibility = \[System\.Windows\.Visibility\]::Collapsed') `
+  'the no-chord branch must collapse the cap and keep the sentence'
+
 # C7: the chord shown is the chord that registered.
 $labels = @($script:WpmAbortChords | ForEach-Object { [string]$_.label })
 if ($st.abortChordRegistered) {

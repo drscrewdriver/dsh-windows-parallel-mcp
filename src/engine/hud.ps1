@@ -169,9 +169,55 @@ try {
   $tb.Foreground = [System.Windows.Media.Brushes]::White
   $tb.FontSize = 13.0
   $tb.Text = 'WPM'
-  $tb.Margin = [System.Windows.Thickness]::new(14.0, 10.0, 10.0, 10.0)
+  $tb.Margin = [System.Windows.Thickness]::new(14.0, 10.0, 10.0, 4.0)
   [System.Windows.Controls.Grid]::SetColumn($tb, 1)
   [void]$grid.Children.Add($tb)
+
+  # THE ABORT CHORD AS A KEYCAP, not as a sentence fragment (0.28.0). "中断键 Ctrl+Alt+X 可取消" asks the
+  # owner to parse a line while an agent is holding their pointer; a keycap block is read as a key. The
+  # cap is its own visual so its WIDTH can come from the real text rather than a guessed constant --
+  # Get-WpmKeycapWidth below measures the string with the same typeface the cap renders in, which is the
+  # only way "the cap fits its label" survives a chord like Ctrl+Alt+Shift+X.
+  #
+  # It lives in its OWN row under the message, and the row is what gets hidden when no chord registered:
+  # a cap showing nothing, or worse a cap around a key that does not work, is the fake-key failure the
+  # degraded arm exists to prevent ("中断键不可用，请点按钮" stays as TEXT in that case).
+  $keycapRow = [System.Windows.Controls.StackPanel]::new()
+  $keycapRow.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+  $keycapRow.Margin = [System.Windows.Thickness]::new(14.0, 0.0, 10.0, 10.0)
+  $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+  [System.Windows.Controls.Grid]::SetColumn($keycapRow, 1)
+  [void]$grid.Children.Add($keycapRow)
+
+  $keycap = [System.Windows.Controls.Border]::new()
+  # 20-28px tall, 5px radius, white at alpha 34 over the phase tint with an alpha-64 edge: a cap that
+  # reads as a raised key on amber, red and green alike, without competing with the 5px accent bar for
+  # attention (the bar stays the most saturated element on the window).
+  $keycap.Height = 24.0
+  $keycap.CornerRadius = [System.Windows.CornerRadius]::new(5.0)
+  $keycap.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(34, 255, 255, 255))
+  $keycap.BorderBrush = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(64, 255, 255, 255))
+  $keycap.BorderThickness = [System.Windows.Thickness]::new(1.0)
+  $keycap.Padding = [System.Windows.Thickness]::new(7.0, 0.0, 7.0, 0.0)
+  $keycap.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+  [void]$keycapRow.Children.Add($keycap)
+
+  $keycapText = [System.Windows.Controls.TextBlock]::new()
+  $keycapText.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
+  $keycapText.FontSize = 8.5
+  $keycapText.FontWeight = [System.Windows.FontWeights]::Bold
+  $keycapText.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+  $keycapText.Foreground = [System.Windows.Media.Brushes]::White
+  $keycap.Child = $keycapText
+
+  # The explanatory half stays a plain sentence next to the cap: the cap names the key, this says what
+  # pressing it does. Two channels again -- one for the eye, one for the reader.
+  $keycapHint = [System.Windows.Controls.TextBlock]::new()
+  $keycapHint.FontSize = 11.0
+  $keycapHint.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+  $keycapHint.Margin = [System.Windows.Thickness]::new(8.0, 0.0, 0.0, 0.0)
+  $keycapHint.Foreground = [System.Windows.Media.Brushes]::White
+  [void]$keycapRow.Children.Add($keycapHint)
 
   $btn = [System.Windows.Controls.Button]::new()
   $btn.Content = '中止'
@@ -274,8 +320,33 @@ try {
       $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(240, 173, 24))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 216, 138))
-      $chordLine = if ($chord) { '中断键 ' + $chord + ' 可取消' } else { '中断键不可用，请点按钮' }
-      $tb.Text = '即将使用你的鼠标/键盘/焦点 · ' + $act + [char]0x000A + $chordLine
+      $tb.Text = '即将使用你的鼠标/键盘/焦点 · ' + $act
+      # The cap is shown only when a chord ACTUALLY registered. When none did, the row stays collapsed
+      # and the sentence says so -- a cap around a key nobody can press is the fake-key failure this
+      # whole surface exists to avoid.
+      if ($chord) {
+        $keycapText.Text = $chord
+        # WIDTH MEASURED FROM THE REAL STRING, never a constant. A hardcoded width fits Ctrl+Alt+X and
+        # clips Ctrl+Alt+Shift+X, and a clipped key label is worse than no cap: it names a key that
+        # cannot be pressed. FormattedText measures with the same typeface and size the cap renders in,
+        # then the horizontal padding (7+7) and the 1px border on each side are added.
+        $ft = [System.Windows.Media.FormattedText]::new($chord,
+          [System.Globalization.CultureInfo]::InvariantCulture,
+          [System.Windows.FlowDirection]::LeftToRight,
+          [System.Windows.Media.Typeface]::new('Segoe UI'),
+          8.5, [System.Windows.Media.Brushes]::White, 1.0)
+        $keycap.Width = [Math]::Ceiling($ft.WidthIncludingTrailingWhitespace) + 16.0
+        [WpmCtl]::HudKeycapWidth = [double]$keycap.Width
+        [WpmCtl]::HudKeycapText = [string]$chord
+        $keycapHint.Text = '可取消'
+        $keycapHint.Foreground = $tb.Foreground
+        $keycapRow.Visibility = [System.Windows.Visibility]::Visible
+      } else {
+        $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+        [WpmCtl]::HudKeycapWidth = -1.0
+        [WpmCtl]::HudKeycapText = ''
+        $tb.Text = $tb.Text + [char]0x000A + '中断键不可用，请点按钮'
+      }
       $btn.Content = '取消'
       $btn.IsEnabled = $true
     } elseif ($phase -eq 'active') {
@@ -284,6 +355,25 @@ try {
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(232, 64, 64))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 190, 190))
       $tb.Text = '占用中 · ' + $act + [char]0x000A + ('已用 ' + $secs.ToString() + 's / 上限 ' + $maxSecs.ToString() + 's') + [char]0x000A + ('已注入 ' + $injected.ToString() + ' 字')
+      # The cap stays visible while the takeover runs: this is the moment it matters most.
+      if ($chord) {
+        $keycapText.Text = $chord
+        $ft = [System.Windows.Media.FormattedText]::new($chord,
+          [System.Globalization.CultureInfo]::InvariantCulture,
+          [System.Windows.FlowDirection]::LeftToRight,
+          [System.Windows.Media.Typeface]::new('Segoe UI'),
+          8.5, [System.Windows.Media.Brushes]::White, 1.0)
+        $keycap.Width = [Math]::Ceiling($ft.WidthIncludingTrailingWhitespace) + 16.0
+        [WpmCtl]::HudKeycapWidth = [double]$keycap.Width
+        [WpmCtl]::HudKeycapText = [string]$chord
+        $keycapHint.Text = '可中断'
+        $keycapHint.Foreground = $tb.Foreground
+        $keycapRow.Visibility = [System.Windows.Visibility]::Visible
+      } else {
+        $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+        [WpmCtl]::HudKeycapWidth = -1.0
+        [WpmCtl]::HudKeycapText = ''
+      }
       $btn.Content = '停止'
       $btn.IsEnabled = $true
     } else {
@@ -292,6 +382,11 @@ try {
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(52, 199, 123))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(178, 240, 205))
       $tb.Text = '已归还：光标已复位'
+      # The cap is gone once returned: there is nothing left to interrupt, and leaving a key on screen
+      # after the takeover ended is an invitation to press something that does nothing.
+      $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+      [WpmCtl]::HudKeycapWidth = -1.0
+      [WpmCtl]::HudKeycapText = ''
       $btn.Content = '完成'
       $btn.IsEnabled = $false
     }

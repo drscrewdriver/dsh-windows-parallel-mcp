@@ -98,7 +98,7 @@ nobody wrote.
 | 86 | `0.26.0-rc.3` | 2026-12-11 |  | `v0.26.0-rc.3` 20274d6 | `20274d6` | success #48862446669 | prerelease |
 | 87 | `0.27.0` | 2026-12-12 |  | `v0.27.0` f2d6f83 | `f2d6f83` | success #48941142918 | yes |
 | 88 | `0.27.1` | 2026-12-12 |  | `v0.27.1` 4545e83 | `4545e83` | success #48965474621 | yes |
-| 89 | `0.27.2` | 2026-12-12 | latest next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | Latest |
+| 89 | `0.27.2` | 2026-12-12 | latest next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | yes |
 | 90 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
 | 91 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
 | 92 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
@@ -110,8 +110,8 @@ nobody wrote.
 | check | result |
 |---|---|
 | npm versions | 94 |
-| git tags (`v*`) | 96 |
-| GitHub Releases | 92 |
+| git tags (`v*`) | 97 |
+| GitHub Releases | 93 |
 | dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `latest`=0.27.2, `next`=0.27.2, `rc`=0.32.0-rc.5 |
 | versions with no `gitHead` | 13: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |

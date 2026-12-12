@@ -21,6 +21,48 @@ one is a promise to anyone installing it.
 
 
 
+## 0.28.0-rc.0 — 2026-12-13
+
+### The abort chord is a key, drawn as one
+
+The HUD used to say `中断键 Ctrl+Alt+X 可取消` — a sentence fragment asking the owner to parse a line
+while an agent is holding their pointer. It is now a keycap: a 24 px block, 5 px radius, white at alpha
+34 over the phase tint with an alpha-64 edge, `Segoe UI 8.5pt Bold`, with the explanation beside it as
+plain text. Two channels again — one for the eye, one for the reader — which is the same reason the
+phase already has both a tint and a 5 px accent bar.
+
+The cap is its own visual so its **width can come from the real string**: `FormattedText` measures the
+chord in the same typeface and size the cap renders in, plus 16 DIP of padding and border. A hardcoded
+width fits `Ctrl+Alt+X` and clips `Ctrl+Alt+Shift+X`, and a clipped key label is worse than no cap at
+all — it names a key nobody can press. The pump publishes the width it actually assigned
+(`WpmCtl.HudKeycapWidth`) and the text it measured for, for the same reason it publishes `HudOpacity`:
+an arm that asserted the formula would still pass with a literal in the pump, because the test would
+never see the number the window got.
+
+Visibility follows the phases rather than being decorative:
+
+| phase | cap |
+| --- | --- |
+| `arming` | shown, hint `可取消` — this is the cancellable window |
+| `active` | shown, hint `可中断` — this is when it matters most |
+| `done` | collapsed — nothing is held, and a key on screen after the takeover ended invites a press that does nothing |
+| no chord registered | collapsed, and the sentence `中断键不可用，请点按钮` stays as text |
+
+That last row is the degraded arm the surface already had, and it is the one this rung must not break:
+a cap drawn around a key that never registered would be the fake-key failure the whole HUD exists to
+prevent.
+
+### Assertions
+
+`test/hud-test.ps1` grows five arms, all reading the **published** width rather than recomputing it:
+the pump published a width for the chord it is showing; that text is the chord that actually
+registered; the published number equals the measured text width plus padding within one pixel; the
+source carries `FormattedText`-driven measurement rather than a literal; and the degraded case shows
+text with no cap. Red-green was run by replacing the measurement with `$keycap.Width = 120.0` — the
+"equals the measured width" arm fails with `published=120 measured=57` while the other four stay green.
+
+`hud-test: 44 passed, 0 failed, 0 skipped`.
+
 ## 0.32.0 — 2026-12-13
 
 ### This plugin's own layers are out of the model's screenshots
