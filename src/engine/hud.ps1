@@ -82,8 +82,12 @@ public static class WpmHud
 
     // Click-through outside the control zone, WPF's own hit-testing inside it. Installed AFTER Show()
     // so the button's physical rect is already known.
+    // The zone is published so a test can ask "is THIS point click-through" about the rect the window
+    // actually installed, instead of about a rect the test guessed.
+    public static int ZoneLeft = 0, ZoneTop = 0, ZoneRight = 0, ZoneBottom = 0;
     public static bool InstallHitZone(IntPtr h, int left, int top, int right, int bottom) {
         zone = new RECT(); zone.Left = left; zone.Top = top; zone.Right = right; zone.Bottom = bottom;
+        ZoneLeft = left; ZoneTop = top; ZoneRight = right; ZoneBottom = bottom;
         keepAlive = new WndProc(Proc);
         prev = SetWindowLongPtr(h, -4, Marshal.GetFunctionPointerForDelegate(keepAlive));
         return prev != IntPtr.Zero;
@@ -286,6 +290,10 @@ try {
     # No fade is scheduled by default: the window holds at 1.0 and only leaves when someone stops it.
     $wantOpacity = [WpmCtl]::FadeOpacity($elapsed, [int][WpmCtl]::HudFadeAtMs, [int][WpmCtl]::HudFadeDurMs)
     if ([Math]::Abs([double]$win.Opacity - [double]$wantOpacity) -gt 0.0005) { $win.Opacity = $wantOpacity }
+    # Publish what was applied, not what was asked for: the arm that asserts the fade reached the
+    # window must read the pump's own output, or it would pass on a curve nobody ever applied.
+    [WpmCtl]::HudOpacity = [double]$win.Opacity
+    [WpmCtl]::HudLayered = [bool]$win.AllowsTransparency
     # PIXEL SELF-READ, on request. This runs here rather than on the test thread for two reasons that
     # are the same reason the whole HUD lives on this runspace: RenderTargetBitmap must rasterise on the
     # thread that owns the visual, and the only oracle left after capture exclusion is that rasterisation

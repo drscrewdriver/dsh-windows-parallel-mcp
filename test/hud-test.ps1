@@ -125,6 +125,69 @@ if ($cArm -and $cAct -and $cDone) {
   if ($script:PixelSkipReason) { '        reason: ' + $script:PixelSkipReason }
 }
 
+# ---- 0.27.0: the translucency is a surface alpha, and the fade really reaches the window ----------
+# C18 above proves the three phase tints are distinct. It does NOT prove either of the two claims that
+# made 0.27.0 necessary, so each gets its own arm instead of being folded into a colour check:
+#
+#   (a) THE TINT IS PER-PIXEL ALPHA, NOT WINDOW OPACITY. Put `$win.Opacity` back to 0.94 and drop
+#       AllowsTransparency and the phase colours still read fine through the pixel oracle -- the render
+#       would just blend the glyphs too, which is the exact defect 0.27.0 fixed. So the window's own
+#       published properties are asserted, not a rendered colour.
+#   (b) THE FADE REACHES THE WINDOW. `test/fade-test.ps1` asserts the curve in isolation; this arm
+#       asserts the PUMP APPLIES it. That is the difference between a function nobody calls and a fade
+#       the owner sees. It reads `[WpmCtl]::HudOpacity`, which the pump writes on every tick.
+Ok 'D5: the window is layered (AllowsTransparency), so a per-pixel alpha is legal' ([bool][WpmCtl]::HudLayered)
+Ok 'D5: window-level Opacity is 1.0 -- the translucency is NOT a window blend' ([double][WpmCtl]::HudOpacity -eq 1.0) ('opacity=' + [string][WpmCtl]::HudOpacity)
+if ($cArm) {
+  Ok 'D5: the phase tint carries per-pixel alpha (0 < alpha < 255)' ($cArm.bgAlpha -gt 0 -and $cArm.bgAlpha -lt 255) ('bgAlpha=' + [string]$cArm.bgAlpha)
+  Ok 'D5: the accent bar stays fully opaque so it reads at the screen edge' ($cArm.barAlpha -eq 255) ('barAlpha=' + [string]$cArm.barAlpha)
+} else {
+  $skips++
+  '  SKIP  D5: no pixel sample to read the alpha channels from'
+}
+
+# The fade, asserted through the pump's own output rather than through the curve.
+Set-WpmHudFade -AtMs 0 -DurationMs 160 | Out-Null
+$fadeSamples = @()
+foreach ($t in 0, 80, 400) {
+  Set-WpmHudPhase -Phase 'done' -Action 'hud-test' -MaxMs 5000 -ElapsedMs $t | Out-Null
+  Start-Sleep -Milliseconds 150          # one pump tick is 50ms; three ticks is unambiguous
+  $fadeSamples += [double][WpmCtl]::HudOpacity
+}
+Set-WpmHudFade -AtMs -1 -DurationMs 0 | Out-Null      # cancel: later arms must not inherit a ramp
+# Put the window back to fully opaque before the teardown arms below. A HUD left at alpha 0 is a window
+# the owner cannot see, and the C6b arm that follows compares the foreground across teardown -- leaving a
+# half-faded window in place would make that comparison depend on this arm's last sample.
+Set-WpmHudPhase -Phase 'done' -ElapsedMs 0 | Out-Null
+Start-Sleep -Milliseconds 150
+Ok 'D5: at the start of the fade the window is still fully opaque' ($fadeSamples[0] -ge 0.99) ('opacity=' + [string]$fadeSamples[0])
+Ok 'D5: halfway through the 160ms fade the window is about half opaque' ([Math]::Abs($fadeSamples[1] - 0.5) -le 0.05) ('opacity=' + [string]$fadeSamples[1])
+Ok 'D5: past the fade the window is fully transparent' ($fadeSamples[2] -le 0.01) ('opacity=' + [string]$fadeSamples[2])
+Ok 'D5: the fade is a ramp, not a step (start > half > end)' ($fadeSamples[0] -gt $fadeSamples[1] -and $fadeSamples[1] -gt $fadeSamples[2]) ($fadeSamples -join ' > ')
+
+# ---- 0.27.0: click-through outside the button, WPF inside it ---------------------------------------
+# The HUD must not eat clicks that land beside its button. The mechanism is a WNDPROC subclass returning
+# HTTRANSPARENT outside the button rect -- the HwndSource hook RECEIVES WM_NCHITTEST but its return value
+# does not reach hit-testing (measured; see the header of src/engine/hud.ps1). So the arm asks the real
+# WNDPROC through SendMessage, about the rect the window itself published, rather than about a guess.
+$hwndNow = [IntPtr][WpmCtl]::HudHwnd
+if ($hwndNow -ne [IntPtr]::Zero -and [WpmHud]::ZoneRight -gt [WpmHud]::ZoneLeft) {
+  $rect = New-Object 'WpmHud+RECT'
+  [void][WpmHud]::GetWindowRect($hwndNow, [ref]$rect)
+  # A point in the window's top-left corner: outside the button zone, so it must fall through.
+  $hitOutside = [WpmHud]::HitTest($hwndNow, [int]($rect.Left + 1), [int]($rect.Top + 1))
+  Ok 'D6: a point beside the button is click-through (HTTRANSPARENT)' ($hitOutside -eq [IntPtr][WpmHud]::HTTRANSPARENT) ('hit=' + [string]$hitOutside)
+  # And a point INSIDE the zone must not be transparent, or the button would be unclickable -- the
+  # opposite failure, and the worse one: the HUD would become a window you cannot dismiss.
+  $midX = [int]([WpmHud]::ZoneLeft + (([WpmHud]::ZoneRight - [WpmHud]::ZoneLeft) / 2))
+  $midY = [int]([WpmHud]::ZoneTop + (([WpmHud]::ZoneBottom - [WpmHud]::ZoneTop) / 2))
+  $hitInside = [WpmHud]::HitTest($hwndNow, $midX, $midY)
+  Ok 'D6: a point on the button is NOT click-through' ($hitInside -ne [IntPtr][WpmHud]::HTTRANSPARENT) ('hit=' + [string]$hitInside + ' at ' + $midX + ',' + $midY)
+} else {
+  $skips++
+  '  SKIP  D6: no HUD hwnd or no published hit zone to test'
+}
+
 # The stop button writes the ONE abort flag. The click handler is asserted structurally here (sending a
 # real mouse click from a test would need the pointer, and this file must not move it); the flag itself is
 # what the engine reads, and its effect is measured in takeover-test.ps1.
@@ -136,6 +199,12 @@ $armed = Get-WpmHudState -WaitMs 100
 Ok 'the abort request is visible to the engine while the HUD runs' ([bool]$armed.abortRequested)
 [WpmCtl]::TakeoverAbort = $false
 
+# The baseline for THIS arm is the foreground immediately before teardown, not the one captured before
+# the HUD even started. C6 already owns 'starting the HUD does not steal the foreground'; reusing its
+# baseline here made this arm fail for a reason that is not teardown (measured: three consecutive runs
+# of the longer test drifted the foreground twice, while the same file was stable before the 0.27.0 arms
+# added their sleeps).
+$fgBeforeTeardown = [WpmWin]::Fg()
 $stop = Stop-WpmHud
 Ok 'Stop-WpmHud completes' ([bool]$stop.completed) ([string]$stop.state.reason)
 Start-Sleep -Milliseconds 150
@@ -143,7 +212,7 @@ $after = Get-WpmHudState -WaitMs 200
 Ok 'the HUD is gone after Stop' (-not [bool]$after.running)
 Ok 'Test-WpmHudReady is false after Stop' (-not [bool](Test-WpmHudReady))
 $fgEnd = [WpmWin]::Fg()
-Ok 'C6b: the foreground is unchanged across HUD teardown' ($fgBefore -eq $fgEnd) ("start=" + $fgBefore + ' end=' + $fgEnd)
+Ok 'C6b: the foreground is unchanged across HUD teardown' ($fgBeforeTeardown -eq $fgEnd) ("beforeTeardown=" + $fgBeforeTeardown + ' end=' + $fgEnd)
 
 Write-Output ('hud-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }

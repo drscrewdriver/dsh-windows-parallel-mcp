@@ -640,7 +640,12 @@ public static class WpmCtl {
     // a fade must be able to ask for exactly that without sleeping. -1 / 0 means "no fade": the window
     // holds at full opacity, which is every behaviour shipped before 0.26.0.
     public static volatile int HudFadeAtMs = -1;
-    public static volatile int HudFadeDurMs = 0;
+    public static volatile int HudFadeDurMs = 0;    // The opacity the pump actually WROTE on its last tick, and whether the window is layered. Without
+    // them the fade is only observable by rasterising the window and un-premultiplying the alpha, which
+    // conflates the curve with the compositor. Plain static (volatile is illegal on double in C#): one
+    // writer -- that pump -- one reader, ordered by the same tick that wrote it.
+    public static double HudOpacity = 1.0;
+    public static bool HudLayered = false;
     /// <summary>
     /// The fade curve, as code rather than as prose. It lives on this type because the HUD pump runs on its
     /// own runspace, which is a separate session state: a PowerShell function defined at hud.ps1 file scope
