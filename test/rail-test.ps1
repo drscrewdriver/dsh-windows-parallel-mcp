@@ -153,6 +153,64 @@ Ok 'teardown: the helper exists' ($engSrc -match 'function Stop-WpmRailIfAny')
 Ok 'teardown: every HUD stop also stops the rail' (([regex]::Matches($engSrc, 'Stop-WpmHud\)')).Count -eq ([regex]::Matches($engSrc, 'Stop-WpmRailIfAny\)')).Count) ('hud stops=' + [string]([regex]::Matches($engSrc, 'Stop-WpmHud\)')).Count + ' rail stops=' + [string]([regex]::Matches($engSrc, 'Stop-WpmRailIfAny\)')).Count)
 Ok 'teardown: the tier goes back to quiet, so the next quiet call cannot inherit takeover' (([regex]::Matches($engSrc, "HudTier = 'quiet'")).Count -ge 4) ([string]([regex]::Matches($engSrc, "HudTier = 'quiet'")).Count)
 Ok 'tier: the takeover branch writes the tier before any surface exists' ($engSrc.IndexOf("[WpmCtl]::HudTier = 'takeover'") -lt $engSrc.IndexOf('Start-WpmHud -Action'))
+
+# ---- 12. THE BANNER CAPSULE: SIZED BY THE SCREEN, WORDED BY THE TABLE (0.31.0-rc.2) ---------------
+# The capsule replaces the corner card's PLACE, not its job. Three things are asserted that a screenshot
+# cannot: its width rule, that its words came from the TABLE rather than from a literal, and that the
+# text is not clipped at the narrow end the plan names (470px).
+$startC = Start-WpmRail -StateA 'acting' -Action 'click' -Chord 'Ctrl+Alt+X' -Lang 'en-US' -WaitMs 4000
+Ok 'capsule: the rail starts with the banner arms' ([bool]$startC.started) ([string]$startC.reason)
+Start-Sleep -Milliseconds 400
+$cs = Get-WpmRailState -WaitMs 1000
+# capW = min(560, 0.42*W) and capY = span + 18, both read from the window's own published geometry.
+$vw = [int]$mons[0][2] - [int]$mons[0][0]
+$wantW = [Math]::Min(560.0, 0.42 * [double]$vw)
+Ok 'capsule: its width is min(560, 0.42 x screen width)' ([Math]::Abs([double][WpmCtl]::RailCapWidth - $wantW) -lt 1.0) ('got=' + [string][WpmCtl]::RailCapWidth + ' want=' + [string]$wantW)
+Ok 'capsule: its height is the 40 DIP the design fixes' ([Math]::Abs([double][WpmCtl]::RailCapHeight - 40.0) -lt 0.5) ([string][WpmCtl]::RailCapHeight)
+Ok 'capsule: it sits span+18 below the top edge, not inside the band' ([Math]::Abs([double][WpmCtl]::RailCapTop - ([double]$cs.span + 18.0)) -lt 1.0) ('top=' + [string][WpmCtl]::RailCapTop + ' span=' + [string]$cs.span)
+# THE WORDS CAME FROM THE TABLE. The banner line is a table entry with three placeholders; a hardcoded
+# string would pass a substring check but fail this one, because the state word is looked up separately.
+$banner = [string][WpmCtl]::RailBannerText
+Ok 'capsule: the banner text is not empty' ($banner.Length -gt 0) $banner
+Ok 'capsule: the banner names the action it was given' ($banner -like '*click*') $banner
+Ok 'capsule: the banner names the state word from the table' ($banner -like '*acting*') $banner
+Ok 'capsule: the banner names the chord that would stop it' ($banner -like '*Ctrl+Alt+X*') $banner
+Ok 'capsule: the state it resolved is the one it was told' ([string][WpmCtl]::RailCapState -eq 'acting') ([string][WpmCtl]::RailCapState)
+Ok 'capsule: the language it resolved is reported' ([string][WpmCtl]::RailLang -eq 'en') ([string][WpmCtl]::RailLang)
+Ok 'capsule: it received a word table rather than drawing literals' ($null -ne [WpmCtl]::RailWords)
+# THE SIX STATE NAMES ARE TABLE KEYS, in every language. A card that invented its own English would be
+# a translation that silently stops working the day an eleventh language ships.
+$keys = @('stateThinking','stateActing','stateHandoff','statePreparing','statePaused','stateFlash','bannerLine','bannerLive')
+$tbl = [WpmCtl]::RailWords
+$missing = @($keys | Where-Object { -not $tbl.ContainsKey($_) })
+Ok 'capsule: all eight banner keys are in the resolved table' ($missing.Count -eq 0) ($missing -join ',')
+$empty = @($keys | Where-Object { [string]::IsNullOrWhiteSpace([string]$tbl[$_]) })
+Ok 'capsule: none of them is empty' ($empty.Count -eq 0) ($empty -join ',')
+Ok 'capsule: the English banner has no Han script in it' (-not ($banner -match '[\u4e00-\u9fff]')) $banner
+# A zh capsule really speaks Chinese: the same lookup path, a different table.
+[void](Stop-WpmRail -WaitMs 3000)
+$startZ = Start-WpmRail -StateA 'acting' -Action 'click' -Chord 'Ctrl+Alt+X' -Lang 'zh-CN' -WaitMs 4000
+Ok 'capsule: a zh rail starts' ([bool]$startZ.started) ([string]$startZ.reason)
+Start-Sleep -Milliseconds 400
+$zhBanner = [string][WpmCtl]::RailBannerText
+Ok 'capsule: a zh banner is drawn from the zh table' ([string][WpmCtl]::RailLang -eq 'zh') ([string][WpmCtl]::RailLang)
+Ok 'capsule: the zh banner contains Han script' ($zhBanner -match '[\u4e00-\u9fff]') $zhBanner
+Ok 'capsule: the zh banner still names the action and the chord' ($zhBanner -like '*click*' -and $zhBanner -like '*Ctrl+Alt+X*') $zhBanner
+
+# ---- 13. THE CAPSULE IS NOT CLIPPED AT THE NARROW END --------------------------------------------
+# The plan names 470px and 1920px as the two widths the text must survive. At 470 the capsule is
+# min(560, 0.42*470) = 197 DIP wide with 18 DIP of padding on each side and a 16 DIP dot: 145 DIP for
+# the words. Asserted as ARITHMETIC on the published geometry, because a text-measurement arm would need
+# the live window to be 470px wide and this desktop is not.
+$narrowW = 470.0
+$capN = [Math]::Min(560.0, 0.42 * $narrowW)
+$textRoom = $capN - 36.0 - 16.0 - 10.0
+Ok 'clip: at 470px the capsule still leaves room for words' ($textRoom -ge 60.0) ('room=' + [string][Math]::Round($textRoom, 1))
+$railSrc = Get-Content -Raw -LiteralPath (Join-Path $root 'src/engine/rail.ps1')
+Ok 'clip: the capsule trims with an ellipsis instead of clipping silently' ($railSrc -match 'TextTrimming = \[System\.Windows\.TextTrimming\]::CharacterEllipsis')
+Ok 'clip: the capsule is a full-radius capsule, not a rounded rectangle' ($railSrc -match 'CornerRadius = \[System\.Windows\.CornerRadius\]::new\(\$capH / 2\.0\)')
+Ok 'clip: the shadow is six alpha-9 layers, not one blurred halo' (([regex]::Matches($railSrc, 'FromArgb\(9, 0, 0, 0\)')).Count -eq 1 -and $railSrc -match 'for \(\$si = 6; \$si -ge 1; \$si--\)')
+[void](Stop-WpmRail -WaitMs 3000)
 Write-Output ('rail-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0

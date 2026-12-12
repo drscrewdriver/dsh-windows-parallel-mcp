@@ -18,6 +18,42 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.2 — 2026-12-13
+
+### The capsule says what is happening in words, and the six states have names in ten languages
+
+The rail already says "this desktop is being driven" without being read — that is what a frame buys you.
+It cannot say **by what** or **how to stop it**, and those are the two things a person needs. So a capsule
+sits top-centre, `capY = span + 18` below the band rather than inside it: a capsule inside the falloff would
+be dimmed by the very gradient it sits on, and the one thing this surface must never be is hard to read.
+Its width is `min(560, 0.42 × W)`, its height 40, and its radius is `h/2` — a capsule, not a rounded
+rectangle. The shadow is six alpha-9 rings rather than one blurred drop shadow, because a single blur on a
+capsule this wide reads as a halo.
+
+**The words are table lookups, never literals.** Eight new keys — `bannerLine`, `bannerLive`, and the six
+state names — are in all ten tables, and the gate's placeholder-parity arm keeps `{0}`/`{1}`/`{2}` honest
+across all of them. That matters here more than anywhere else in this release: the capsule is the only
+channel that carries the state to the MODEL as well as the owner, because the rail is excluded from
+capture and colour alone cannot cross that boundary. A card that invented its own English would be a
+translation that silently stops the day an eleventh language ships.
+
+The six state names are deliberately the same word in eight of the ten tables. That is a decision, not an
+omission: `thinking`/`acting`/`handoff`/`preparing`/`paused`/`flash` are terms of art in this product's own
+vocabulary, and inventing eight translations for them is a decision nobody has made. The gate requires every
+table to be non-empty and non-identical, which is what keeps "eight copies" from quietly becoming "one copy
+pasted nine times".
+
+The live dot is a 16 DIP halo at alpha 64 behind an 8 DIP core: the halo is what makes a dot read as
+something happening rather than as a bullet character, and its colour is the state colour — the third
+redundant channel alongside the band hue and the word.
+
+`test/rail-test.ps1` grows to 75 assertions: the width/height/offset rules read from the window's own
+published geometry, the banner naming the action, the state and the chord, all eight keys present and
+non-empty in the resolved table, a zh capsule really drawing Han script through the same lookup path, and
+the narrow-end arithmetic (at 470 px the capsule still leaves 145 DIP for the words). Three red-green pairs
+recorded: a hardcoded banner, a banner with the chord dropped, and a capsule moved inside the band each
+turn exactly the arm that names them red.
+
 ## 0.31.0-rc.1 — 2026-12-13
 
 ### The rail belongs to the takeover, and the surfaces list knows it

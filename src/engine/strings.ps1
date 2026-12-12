@@ -34,6 +34,9 @@ $script:WpmHudKeys = @(
   'btnCancel',
   'btnStop',
   'btnDone',
+  'bannerLine',    # {0} = the action, {1} = the state word, {2} = the abort chord
+  'bannerLive',    # the live-dot label next to the capsule
+  'stateThinking', 'stateActing', 'stateHandoff', 'statePreparing', 'statePaused', 'stateFlash',
   'progressTitle',
   'stateRunning',
   'stateReturned',
@@ -68,6 +71,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'acting on a window'
     shapeTakeover = 'real pointer'
     actionOther   = 'an action'
+    bannerLine    = 'Takeover · {0} · {1} · {2}'
+    bannerLive    = 'live'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   zh = @{
     armingLine   = '即将使用你的鼠标/键盘/焦点 · {0}'
@@ -89,6 +100,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = '操作窗口'
     shapeTakeover = '真实光标'
     actionOther   = '某个动作'
+    bannerLine    = '接管中 · {0} · {1} · {2}'
+    bannerLive    = '在线'
+    stateThinking = '思考'
+    stateActing   = '操作'
+    stateHandoff  = '交接'
+    statePreparing= '准备'
+    statePaused   = '暂停'
+    stateFlash    = '闪断'
   }
   ja = @{
     armingLine   = 'マウス/キーボード/フォーカスを使用します · {0}'
@@ -110,6 +129,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'ウィンドウ操作'
     shapeTakeover = '実際のカーソル'
     actionOther   = 'ある操作'
+    bannerLine    = '引き継ぎ中 · {0} · {1} · {2}'
+    bannerLive    = '稼働'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   ko = @{
     armingLine   = '마우스/키보드/포커스를 사용합니다 · {0}'
@@ -131,6 +158,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = '창 조작'
     shapeTakeover = '실제 커서'
     actionOther   = '어떤 동작'
+    bannerLine    = '인계 중 · {0} · {1} · {2}'
+    bannerLive    = '가동'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   fr = @{
     armingLine   = 'Utilisation imminente de votre souris/clavier/focus · {0}'
@@ -152,6 +187,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'action sur une fenêtre'
     shapeTakeover = 'vrai curseur'
     actionOther   = 'une action'
+    bannerLine    = 'Prise en main · {0} · {1} · {2}'
+    bannerLive    = 'actif'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   de = @{
     armingLine   = 'Maus/Tastatur/Fokus wird gleich benutzt · {0}'
@@ -173,6 +216,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'Fensteraktion'
     shapeTakeover = 'echter Zeiger'
     actionOther   = 'eine Aktion'
+    bannerLine    = 'Übernahme · {0} · {1} · {2}'
+    bannerLive    = 'aktiv'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   it = @{
     armingLine   = 'Sto per usare mouse/tastiera/focus · {0}'
@@ -194,6 +245,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'azione su una finestra'
     shapeTakeover = 'puntatore reale'
     actionOther   = 'un''azione'
+    bannerLine    = 'Presa in carico · {0} · {1} · {2}'
+    bannerLive    = 'attivo'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   es = @{
     armingLine   = 'A punto de usar tu ratón/teclado/enfoque · {0}'
@@ -215,6 +274,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'acción sobre una ventana'
     shapeTakeover = 'cursor real'
     actionOther   = 'una acción'
+    bannerLine    = 'Toma de control · {0} · {1} · {2}'
+    bannerLive    = 'activo'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   pt = @{
     armingLine   = 'Prestes a usar seu mouse/teclado/foco · {0}'
@@ -236,6 +303,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'ação numa janela'
     shapeTakeover = 'cursor real'
     actionOther   = 'uma ação'
+    bannerLine    = 'Assumindo · {0} · {1} · {2}'
+    bannerLive    = 'ativo'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
   ru = @{
     armingLine   = 'Сейчас будут использованы мышь/клавиатура/фокус · {0}'
@@ -257,6 +332,14 @@ $script:WpmHudStrings = @{
     shapeWrite    = 'действие с окном'
     shapeTakeover = 'настоящий курсор'
     actionOther   = 'действие'
+    bannerLine    = 'Перехват · {0} · {1} · {2}'
+    bannerLive    = 'активно'
+    stateThinking = 'thinking'
+    stateActing   = 'acting'
+    stateHandoff  = 'handoff'
+    statePreparing= 'preparing'
+    statePaused   = 'paused'
+    stateFlash    = 'flash'
   }
 }
 

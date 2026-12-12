@@ -578,8 +578,18 @@ pass = run('the rail band reaches zero and the line pair stays out of the blur',
   // exactly what must not be in there (the band is blurred, the pair is not).
   const bandAdds = (rail.match(/\[void\]\$band\.Children\.Add/g) || []).length;
   if (bandAdds !== 5) problems.push(`${bandAdds} band children -- expected 4 bars + 1 corner loop, so a line did not sneak in`);
-  const canvasAdds = (rail.match(/\[void\]\$canvas\.Children\.Add/g) || []).length;
-  if (canvasAdds !== 2) problems.push(`${canvasAdds} canvas children -- expected the band layer and the line pair`);
+  // The canvas carries the band layer, the eight line pieces, six shadow rings and the capsule. The
+  // assertion is about ORDER-INDEPENDENT SHAPE: the band must be added before any line, and the pair
+  // must be added after it, because that is what puts the pair outside the blur.
+  const bandAt = rail.indexOf('[void]$canvas.Children.Add($band)');
+  const firstLineAt = rail.indexOf('[void]$canvas.Children.Add($r)');
+  const capsuleAt = rail.indexOf('[void]$canvas.Children.Add($capsule)');
+  if (bandAt < 0 || firstLineAt < 0 || capsuleAt < 0) {
+    problems.push('the rail canvas layers moved -- this extractor is blind');
+  } else {
+    if (!(bandAt < firstLineAt)) problems.push('the line pair is added before the band layer');
+    if (!(firstLineAt < capsuleAt)) problems.push('the capsule is added before the line pair');
+  }
   return {
     ok: problems.length === 0,
     out: problems.length ? problems.join('; ') : 'cosine to zero, no alpha floor, one blurred layer, 8 band pieces, both line colours outside it',

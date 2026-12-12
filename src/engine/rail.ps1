@@ -34,6 +34,10 @@ if (-not ('WpmCtl' -as [type])) {
   . (Join-Path $PSScriptRoot 'win.ps1')
 }
 
+# 0.31.0-rc.2: the word tables. Sourced unconditionally and idempotently -- it only assigns
+# script-scope variables and two functions -- because the capsule draws every visible word from them.
+. (Join-Path $PSScriptRoot 'strings.ps1')
+
 if (-not (Get-Variable -Name WpmRailRunspace -Scope Script -ErrorAction SilentlyContinue)) {
   $script:WpmRailRunspace = $null
   $script:WpmRailPowerShell = $null
@@ -53,8 +57,19 @@ $script:WpmRailStates = @{
 }
 
 $script:WpmRailBody = @'
-param([object[]]$Screens, [object]$States, [string]$StateA, [string]$StateB, [long]$StateAtMs)
+param([object[]]$Screens, [object]$States, [string]$StateA, [string]$StateB, [long]$StateAtMs, [object]$Words, [string]$Action, [string]$Chord)
 try {
+  # THE ONLY WAY TO GET A WORD INSIDE THIS RUNSPACE. strings.ps1 is dot-sourced by the CALLER, whose
+  # scope this session state cannot see, so the table travels as data -- the same rule hud.ps1 follows.
+  # A missing key returns the key NAME, so a half table shows stateActing on the capsule, which is
+  # obviously broken rather than plausibly wrong.
+  function W { param([string]$K)
+    if ($null -ne $Words -and $Words.ContainsKey($K)) {
+      $v = [string]$Words[$K]
+      if (-not [string]::IsNullOrEmpty($v)) { return $v }
+    }
+    return [string]$K
+  }
   Add-Type -AssemblyName PresentationFramework
   Add-Type -AssemblyName PresentationCore
   Add-Type -AssemblyName WindowsBase
@@ -197,6 +212,93 @@ try {
       $idx++
     }
 
+
+    # ---- 0.31.0-rc.2: THE BANNER CAPSULE, TOP CENTRE ---------------------------------------------
+    # It replaces the corner card's PLACE, not its job: the rail already says the desktop is being
+    # driven without being read, and the capsule says BY WHAT and HOW TO STOP IT in words. capY is
+    # span + 18 so it sits just under the band rather than inside it -- a capsule inside the falloff
+    # would be dimmed by it, and the one thing this surface must never be is hard to read.
+    $capW = [Math]::Min(560.0, 0.42 * [double]$w)
+    $capH = 40.0
+    $capY = [double]$span + 18.0
+    $capX = ([double]$w - $capW) / 2.0
+
+    $capsule = [System.Windows.Controls.Border]::new()
+    $capsule.Width = [double]$capW
+    $capsule.Height = [double]$capH
+    # FULL radius: a capsule, not a rounded rectangle. h/2 is what makes the ends circular at any size.
+    $capsule.CornerRadius = [System.Windows.CornerRadius]::new($capH / 2.0)
+    $capsule.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 20, 22, 26))
+    $capsule.BorderThickness = [System.Windows.Thickness]::new(0.0)
+    # SIX LAYERS OF alpha-9 SHADOW, not one DropShadowEffect: a single blurred shadow on a capsule this
+    # wide reads as a halo, and six thin rings read as the soft edge the review asked for. They are
+    # separate Borders behind the capsule, each 2px larger than the last.
+    for ($si = 6; $si -ge 1; $si--) {
+      $sh = [System.Windows.Controls.Border]::new()
+      $sh.Width = [double]($capW + (2 * $si * 2))
+      $sh.Height = [double]($capH + (2 * $si * 2))
+      $sh.CornerRadius = [System.Windows.CornerRadius]::new(($capH + (2 * $si * 2)) / 2.0)
+      $sh.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(9, 0, 0, 0))
+      $sh.IsHitTestVisible = $false
+      [System.Windows.Controls.Canvas]::SetLeft($sh, [double]($capX - ($si * 2)))
+      [System.Windows.Controls.Canvas]::SetTop($sh, [double]($capY - ($si * 2)))
+      [void]$canvas.Children.Add($sh)
+    }
+
+    $capRow = [System.Windows.Controls.StackPanel]::new()
+    $capRow.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+    $capRow.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+    $capRow.Margin = [System.Windows.Thickness]::new(18.0, 0.0, 18.0, 0.0)
+
+    # THE LIVE DOT. An alpha-64 halo behind a solid core: the halo is what makes an 8px dot read as
+    # something happening rather than as a bullet character. Its colour is the STATE colour, which is
+    # the third redundant channel (band hue, dot hue, and the word).
+    $dotHalo = [System.Windows.Controls.Border]::new()
+    $dotHalo.Width = 16.0
+    $dotHalo.Height = 16.0
+    $dotHalo.CornerRadius = [System.Windows.CornerRadius]::new(8.0)
+    $dotHalo.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(64, 86, 134, 254))
+    $dotHalo.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+    $dot = [System.Windows.Controls.Border]::new()
+    $dot.Width = 8.0
+    $dot.Height = 8.0
+    $dot.CornerRadius = [System.Windows.CornerRadius]::new(4.0)
+    $dot.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(255, 86, 134, 254))
+    $dot.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
+    $dot.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+    $dotHalo.Child = $dot
+    [void]$capRow.Children.Add($dotHalo)
+
+    $capText = [System.Windows.Controls.TextBlock]::new()
+    $capText.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
+    $capText.FontSize = 12.5
+    $capText.Foreground = [System.Windows.Media.Brushes]::White
+    $capText.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+    $capText.Margin = [System.Windows.Thickness]::new(10.0, 0.0, 0.0, 0.0)
+    $capText.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
+    [void]$capRow.Children.Add($capText)
+
+    $capsule.Child = $capRow
+    [System.Windows.Controls.Canvas]::SetLeft($capsule, [double]$capX)
+    [System.Windows.Controls.Canvas]::SetTop($capsule, [double]$capY)
+    [void]$canvas.Children.Add($capsule)
+
+    # The capsule's own geometry is PUBLISHED: an arm that asserts the text is not clipped at 470px
+    # has to read the box the window actually laid out, not a second copy of the arithmetic.
+    [WpmCtl]::RailCapWidth = [double]$capW
+    [WpmCtl]::RailCapHeight = [double]$capH
+    [WpmCtl]::RailCapTop = [double]$capY
+
+    # THE STATE WORD IS A TABLE LOOKUP, never a hardcoded literal: the six state names are keys in all
+    # ten tables, and a card that invented its own English would be a translation that silently stops.
+    $stateKey = "state" + $StateA.Substring(0, 1).ToUpper() + $StateA.Substring(1)
+    $stateWord = W $stateKey
+    $liveWord = W 'bannerLive'
+    $bannerText = (W 'bannerLine') -f $Action, $stateWord, $Chord
+    $capText.Text = $bannerText
+    [WpmCtl]::RailBannerText = [string]$bannerText
+    [WpmCtl]::RailCapState = [string]$StateA
+
     $win.Content = $canvas
     $win.Show()
     $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
@@ -262,7 +364,7 @@ function Start-WpmRail {
     (engine.ps1 writes [WpmCtl]::HudTier and only calls this when it is 'takeover'); this function does
     not re-decide, because a second copy of the gate is a second place for it to disagree.
   #>
-  param([int]$WaitMs = 2500, [string]$StateA = 'thinking', [string]$StateB = '')
+  param([int]$WaitMs = 2500, [string]$StateA = 'thinking', [string]$StateB = '', [string]$Lang = '', [string]$Action = '', [string]$Chord = '')
   if ($script:WpmRailRunspace -and $script:WpmRailRunspace.RunspaceStateInfo.State -eq 'Opened') {
     return @{ started = $false; reused = $true; windows = [int][WpmCtl]::RailWindows; reason = 'already running' }
   }
@@ -293,7 +395,16 @@ function Start-WpmRail {
   }
   $ps = [PowerShell]::Create()
   $ps.Runspace = $rs
-  [void]$ps.AddScript($script:WpmRailBody).AddArgument($screens).AddArgument($script:WpmRailStates).AddArgument([string]$StateA).AddArgument([string]$StateB).AddArgument([long][WpmCtl]::RailStateAtMs)
+  # THE LANGUAGE IS RESOLVED ONCE, HERE, exactly as hud.ps1 does it: the pump cannot call
+# Get-WpmHudWord, so the resolved tag and the ONE matching table travel as data. A window that looked
+# words up per tick would also be free to change language mid-life, which is a new bug.
+$resolvedLang = Resolve-WpmHudLang -Lang $Lang
+$words = @{}
+$table = $script:WpmHudStrings[$resolvedLang]
+if ($table) { foreach ($k in $script:WpmHudKeys) { $words[$k] = [string]$table[$k] } }
+[WpmCtl]::RailLang = [string]$resolvedLang
+[WpmCtl]::RailWords = $words
+[void]$ps.AddScript($script:WpmRailBody).AddArgument($screens).AddArgument($script:WpmRailStates).AddArgument([string]$StateA).AddArgument([string]$StateB).AddArgument([long][WpmCtl]::RailStateAtMs).AddArgument($words).AddArgument([string]$Action).AddArgument([string]$Chord)
   $script:WpmRailHandle = $ps.BeginInvoke()
   $script:WpmRailRunspace = $rs
   $script:WpmRailPowerShell = $ps

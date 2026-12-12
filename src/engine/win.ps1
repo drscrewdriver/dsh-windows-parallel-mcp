@@ -967,6 +967,16 @@ public static class WpmCtl {
     public static string RailReason = "";
     public static long RailHwnd = 0;      // the FIRST monitor's layer (the one the suite reads)
     public static int RailAffinity = -1;  // -1 never attempted, 0 in the capture, 17 excluded
+    // 0.31.0-rc.2: the capsule's own geometry and the words it draws. Published for the same reason
+    // the HUD publishes its layout: an arm that asserts "not clipped at 470px" must read the box the
+    // window actually laid out, not a second copy of the arithmetic.
+    public static double RailCapWidth = 0.0;
+    public static double RailCapHeight = 0.0;
+    public static double RailCapTop = 0.0;
+    public static string RailBannerText = "";
+    public static string RailCapState = "";
+    public static object RailWords = null;   // the ONE table this window was handed, as data
+    public static string RailLang = "";      // the language it resolved to
 
     /// <summary>
     /// N5's ONE implementation. t goes 0..1 over durMs from the transition start; below 1 the core line
