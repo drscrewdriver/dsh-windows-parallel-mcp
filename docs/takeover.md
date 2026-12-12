@@ -53,6 +53,22 @@ HUD 的「半透明」曾经是整窗 `Opacity=0.94`。窗口级 opacity 会混�
 + `Background=FromArgb(238, r, g, b)`，`Opacity` 回到 1.0，`$tb.Foreground` 保持不透明。
 alpha 238/255 = 0.933，肉眼与原来的 0.94 是同一个观感，但**文字不再跟着变虚**。
 
+### HUD 不进模型的截图（0.32.0）
+
+HUD 说的是「正在用你的鼠标、中断键是哪个、已经多久」——它出现在模型自己的截图里，模型就会开始
+对着自己的 UI 推理，而不是对着它该操作的那个应用。0.32.0 给 HUD 加了 `WDA_EXCLUDEFROMCAPTURE`
+（Windows 10 2004 / build 19041 起），**在窗口创建后立刻施加，并把窗口读回来的值写进
+`[WpmCtl]::HudAffinity`**——`SetWindowDisplayAffinity` 会返回 true 却留着旧值，所以调用返回值
+不是证据，回读才是。
+
+三态，缺一不可：`-1` 从未尝试（老系统、或窗口没起来）、`0` 在截图里、`17` 已排除。`status` 把它们
+报成 `hudExcl=capture-excluded|visible-to-capture|not-attempted` 加两个原始回读字段，所以
+「我看得见的这块层，在模型拿到的图里吗」不需要先截一张图才能回答。
+
+**只排自家图层**：第三方窗口照旧出现在图里，这是刻意的——捕获语义没变（抓屏幕矩形、遮挡照旧出现），
+变的只有自家两块顶层退出合成。`screenshot` 的 `overlayExclusion` / `surfaces` 两个字段如实报告这一次
+测量到了什么、排除了什么，`wda-exclude` 与 `unsupported-build` 是两个不同的答案。
+
 ### 淡出是泵自己拥有的曲线（0.27.0）
 
 `FadeOpacity(elapsed, at, duration)`（`src/engine/win.ps1` 的 `[WpmCtl]` 静态方法）由

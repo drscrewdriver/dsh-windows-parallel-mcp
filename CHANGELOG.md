@@ -18,6 +18,89 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0 — 2026-12-13
+
+### This plugin's own layers are out of the model's screenshots
+
+`screenshot` captures a rectangle out of the screen. That is deliberate and it does not change: it is
+what makes its coordinates the same system a click uses, and it is what makes an occluding window
+appear honestly, as a user would see it. The cost of that honesty was that this plugin's own two top
+layers — the AI marker and the takeover HUD — landed in the model's pixels, and the marker landed on
+exactly the point the model was just discussing.
+
+Both layers now carry `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004 / build 19041 and later), applied once
+when the window is created and **read back from the window**, never trusted from the call's return
+value: `SetWindowDisplayAffinity` can return true and leave the previous affinity, so the readback is
+the only evidence. `-1` (never attempted), `0` (in the capture) and `17` (excluded) are three different
+facts and stay three different facts everywhere they are reported.
+
+Every screenshot now says which of three things happened, and says out loud that third-party windows
+are **not** excluded — a guardrail around this plugin's own UI is not a privacy filter, and a model that
+read "capture is clean" would misread a window it cannot see:
+
+| `overlayExclusion` | meaning |
+| --- | --- |
+| `wda-exclude` | every own layer overlapping this rectangle is out of the capture |
+| `unsupported-build` | the OS cannot do it, so an overlapping own layer **is** in the picture |
+| `none` | no own layer overlapped this rectangle |
+
+`surfaces` lists the own layers measured over the rectangle with the affinity read back from each
+window. `status` reports the HUD's standing state as
+`hudExcl=capture-excluded|visible-to-capture|not-attempted` plus both raw readbacks, so the question
+"is the layer I can see also in the pictures the model gets" is answerable without taking a picture.
+**No new refusal code**: the capture still succeeded, and a guardrail that became a refusal would break
+every caller on a machine that cannot exclude windows.
+
+### The two things that only a real run could teach
+
+**The build check has to be a static, not a file-scope function.** The marker and the HUD apply their
+affinity from inside their own runspaces, where a PowerShell function defined at `win.ps1` file scope
+does not exist. The first attempt threw `Test-WpmCaptureAffinitySupported is not recognized` inside the
+overlay body and took the whole overlay down — every arm red, including the three ex-style ones that
+have nothing to do with capture. `WpmWin.CaptureAffinitySupported()` is a static method, reachable from
+every thread, and there is exactly one answer to the question.
+
+**A dropped BOM looks like a broken feature.** Editing `hud.ps1` with a tool that normalises BOMs away
+took `hud-test.ps1` from `35 passed, 0 failed` to `17 passed, 12 failed`, with `Start-WpmHud` reporting
+`ready=false` and an **empty reason**: PowerShell 5.1 decodes a BOM-less file with the ANSI codepage, the
+Chinese literals in a here-string became mojibake, and the here-string is compiled inside the HUD's own
+runspace — so the body threw at compile time and the runspace died before it could say why. The
+repository's PowerShell-encoding gate catches exactly this and is the reason the failure was diagnosable
+at all.
+
+### Assertions
+
+Each rung carries the assertion that fails when it is reverted, and each was checked red-green:
+
+- the marker's affinity readback is `WDA_EXCLUDEFROMCAPTURE` (`WDA_NONE` substituted → red);
+- the screen read through the production `CaptureBitBlt` contains no sky-blue at five points over the
+  marker's own live rect, **with** the in-process `RenderTargetBitmap` arms as the control that
+  separates "excluded" from "not drawing";
+- the HUD's readback is `WDA_EXCLUDEFROMCAPTURE` (`WDA_NONE` substituted → red), and the pre-existing
+  C18 arms still prove it is painting;
+- the overlap measurement reports the marker when it covers the rectangle and **does not** report it
+  when parked off screen (intersection test disabled → red with `surfaces=overlay`), and costs under
+  5 ms per call;
+- `screenshot` carries both fields and the prose says what happened (summary neutralised → red);
+- `status` carries `hudExcl=` in one of its three spellings (same neutralisation → red).
+
+`overlay-test: 29 passed, 0 failed`; `hud-test: 39 passed, 0 failed`; `desktop-actions: 44 passed,
+0 failed`; `plugin-test: 191 passed, 0 failed`; `npm run check` is **GATE GREEN**.
+
+### One known-red arm, stated rather than hidden
+
+`Show() did not take the foreground` in `overlay-test.ps1` is red on this desktop, and it is red on the
+**previous release too** — verified by stashing this line's files and re-running at `HEAD`. Something
+else on this machine takes the foreground during the run, more than 1.2 s after the last physical input,
+which is outside the arm's own guard window. This release neither causes nor fixes it.
+
+### Release-order correction, visible in the ledger
+
+`0.32.0-rc.1` was published **before** its commit existed, so the packument has no `gitHead` for it and
+`docs/release-ledger.md` lists it with the other versions that lack one. From rc.2 on the order is
+commit → tag → push → publish, so the packument records what the code was. The rc.1 gap cannot be
+repaired without republishing the same version, and it is left visible rather than quietly backfilled.
+
 ## 0.32.0-rc.5 — 2026-12-13
 
 ### The three states reach the caller — and no refusal code was added

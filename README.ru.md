@@ -5,7 +5,7 @@
 > Плагин DSH, позволяющий агенту управлять **своими** окнами Windows — по умолчанию тихо, по запросу видимо. Когда окно принимает сообщения Windows, фокус никогда не перехватывается. Когда доступен только UI Automation, фокус претерпевает одну ограниченную вспышку и автоматически возвращается. При явном запросе режима takeover курсор перемещается в точку действия и всегда восстанавливается, а HUD предлагает три способа прерывания. Во всех остальных случаях действие отклоняется с кодом и причиной.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.32.0-rc.5** — this document describes the contract as of that version. What
+> **Current release: 0.32.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -46,7 +46,7 @@ One tool, nineteen actions:
 | `type` | write text into the target (a classic edit child, a named UIA element, or a `label`) |
 | `focus` | move keyboard focus to a named control inside the target, or to a `label` |
 | `snapshot` | the accessibility tree as a NUMBERED element table: continuous `label`, control type, name, automation id, screen rect, patterns |
-| `screenshot` | the window rect captured to a PNG, plus the coordinate mapping as data (`screenRect`, `imageSize`, `scale`, `identity`, `frame`, `dpiAware`) |
+| `screenshot` | the window rect captured to a PNG, plus the coordinate mapping as data (`screenRect`, `imageSize`, `scale`, `identity`, `frame`, `dpiAware`, `overlayExclusion`, `surfaces`) |
 | `preview` | the marker drawn at a point, and the element under it reported as TEXT — no picture needed |
 | `launch` | start a whitelisted program; reports the pid, and the window only once it really exists |
 | `clipboard` | read or write the system clipboard — a read reports lengths and never the payload |
@@ -154,6 +154,31 @@ byte-identical PNGs (8940 = 8940), with the comparator's self-check (two reads o
 `CopyFromScreen` yields `Format32bppArgb`. A gate keeps both halves honest — the fallback reachable and
 `captureBackend` produced, forwarded and printed (`scripts/check-shot-backend.mjs`, seven mutations each
 seen red).
+
+### What is in the picture, and what this plugin keeps out of it
+
+`screenshot` captures a rectangle out of the screen, which is what makes its coordinates the same system
+a click uses and what makes an occluding window appear — honestly, as a user would see it. The cost is
+that this plugin's own two top layers (the AI marker and the takeover HUD) would land in the model's
+pixels, and the marker lands on exactly the point the model was just discussing.
+
+Both layers now carry `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004 / build 19041 and later), applied once
+at window creation and **read back from the window** rather than trusted from the call's return value.
+Every screenshot reports what happened in `overlayExclusion`, in three states:
+
+| `overlayExclusion` | meaning |
+| --- | --- |
+| `wda-exclude` | every own layer overlapping this rectangle is out of the capture |
+| `unsupported-build` | the OS cannot do it, so an overlapping own layer **is** in the picture |
+| `none` | no own layer overlapped this rectangle, so there was nothing to exclude |
+
+`surfaces` lists the own layers that were measured over the rectangle, each with the affinity read back
+from its window. **Third-party windows are never excluded**: this is a guardrail around this plugin's
+own UI, not a privacy filter, and an occluding window still appears exactly as a user would see it.
+`status` reports the same facts for the HUD as `hudExcl=capture-excluded|visible-to-capture|not-attempted`
+plus the raw readbacks, so the answer is available without taking a picture. Three spellings on purpose:
+"never attempted" is not "visible", and collapsing them is how a guardrail reports success while doing
+nothing.
 
 ### Deciding outside the main context
 
