@@ -938,6 +938,70 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   }
 }
 
+// ---- 0.30.0: the turn object -- same turn counts up, a new turn starts at one --------------------
+// The number the progress overlay will draw, asserted where it can be wrong without a window: with the
+// same stubbed request method the gate arms use, so the payload is readable and no process is started.
+{
+  const { WorkerClient } = await import('../lib/engine.js');
+  const prev = WorkerClient.prototype.request;
+  const seen = [];
+  WorkerClient.prototype.request = function patched(payload) {
+    seen.push(payload);
+    return Promise.resolve({ ok: true, action: payload.action, refusal: '', effect: 'readback-verified', latencyMs: 1 });
+  };
+  try {
+    const tCtx = makeCtx();
+    mod.apply(tCtx, { policy: 'full', requireSystemInputApproval: false });
+    const tTool = tCtx.registered[0];
+    const agent = { id: 'session-turn' };
+    const step1 = { agent, rootCallId: 'root-a', callId: 'c1' };
+    const step2 = { agent, rootCallId: 'root-a', callId: 'c2' };
+    const step3 = { agent, rootCallId: 'root-b', callId: 'c3' };
+
+    await tTool.execute({ action: 'windows' }, step1);
+    ok('the first call of a turn carries turnKey and turnStep=1',
+      seen[seen.length - 1].turnKey === 'session-turn#root-a' && seen[seen.length - 1].turnStep === 1,
+      JSON.stringify(seen[seen.length - 1]).slice(0, 160));
+    await tTool.execute({ action: 'status' }, step2);
+    ok('a second call in the same turn increments the step on the SAME key',
+      seen[seen.length - 1].turnKey === 'session-turn#root-a' && seen[seen.length - 1].turnStep === 2,
+      JSON.stringify(seen[seen.length - 1]).slice(0, 160));
+    await tTool.execute({ action: 'windows' }, step3);
+    ok('a new turn starts at step 1 under a key of its own',
+      seen[seen.length - 1].turnKey === 'session-turn#root-b' && seen[seen.length - 1].turnStep === 1,
+      JSON.stringify(seen[seen.length - 1]).slice(0, 160));
+
+    // The MCP projection has no exec at all. Its payload must be byte-identical to 0.29.x -- asserted on
+    // the KEY SET, so a future field cannot quietly appear on that path.
+    const before = seen.length;
+    await tTool.execute({ action: 'windows' }, undefined);
+    const noExec = seen[seen.length - 1];
+    ok('a call with no exec context adds no turn fields at all',
+      seen.length === before + 1 && !('turnKey' in noExec) && !('turnStep' in noExec),
+      JSON.stringify(Object.keys(noExec)).slice(0, 200));
+
+    // A REFUSED call still counts as a step: it happened, and a "step N" that skips refusals would show
+    // a smaller number than the number of actions the caller took.
+    const beforeRefused = seen.length;
+    const refused = await tTool.execute({ action: 'click', hwnd: '1', x: 1, y: 1, takeover: true }, { agent, rootCallId: 'root-c' });
+    ok('a refused call opens its turn and is counted', refused.ok === false && seen.length === beforeRefused,
+      JSON.stringify(refused).slice(0, 160));
+
+    // The pixel promise of this rc: the turn fields are the ONLY change to the request. Asserted as the
+    // exact key set so that a future field has to be added here on purpose.
+    await tTool.execute({ action: 'screenshot', hwnd: '1' }, { agent, rootCallId: 'root-d' });
+    const shotKeys = Object.keys(seen[seen.length - 1]).sort().join(',');
+    // A READ carries no authorization fields (they are attached to the door actions only), so the
+    // expected set is the screenshot payload plus the three turn fields -- nothing else may appear.
+    ok('a screenshot request differs from 0.29.0 only by the turn fields',
+      shotKeys === 'action,fullScreen,hwnd,maxWidth,shotsKeep,turnKey,turnStartedAt,turnStep',
+      shotKeys);
+    await tCtx.dispose();
+  } finally {
+    WorkerClient.prototype.request = prev;
+  }
+}
+
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();

@@ -24,6 +24,7 @@
     "lib/peers-schemastery.js",
     "lib/peers-tools.js",
     "lib/policy.js",
-    "lib/proof-window.mjs"
+    "lib/proof-window.mjs",
+    "lib/turn.js"
   ]
 }

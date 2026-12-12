@@ -463,6 +463,34 @@ pass = run('hud language is resolved once, and the MCP half inherits it', () => 
   };
 }) && pass;
 
+// 0.30.0-rc.0. The turn object is INTERNAL in this rc: it is recorded and forwarded, and the engine
+// ignores it. That is the whole pixel promise -- "the HUD is byte-identical to 0.29.0" is only true
+// while nothing on the engine side reads the new fields, so the promise is pinned as text rather than
+// left to a reviewer to notice. 0.30.0-rc.1 flips this deliberately (Start-WpmHud starts reading
+// turnKey); the arm failing at that point is the signal to update it, not a bug.
+pass = run('the turn object is internal: no engine file reads it yet', () => {
+  const engineFiles = ['hud.ps1', 'overlay.ps1', 'worker.ps1', 'engine.ps1'];
+  const readers = [];
+  for (const f of engineFiles) {
+    const src = readFileSync(new URL('../src/engine/' + f, import.meta.url), 'utf8');
+    // A comment may name the field (the engine's own notes do); a READ is what would change pixels.
+    for (const line of src.split('\n')) {
+      if (/^\s*#/.test(line)) continue;
+      if (/turnKey|turnStep|turnStartedAt/.test(line)) readers.push(f + ': ' + line.trim().slice(0, 90));
+    }
+  }
+  const host = readFileSync(new URL('../lib/turn.js', import.meta.url), 'utf8');
+  const wired = /TurnTracker/.test(readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8'));
+  const problems = [];
+  if (readers.length) problems.push('an engine file already reads the turn fields: ' + readers.join(' | '));
+  if (!wired) problems.push('lib/index.js does not use TurnTracker -- the object is not actually recorded');
+  if (!/export function turnFields/.test(host)) problems.push('lib/turn.js no longer exports turnFields');
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : 'recorded in the host half, forwarded, and read by nothing on the engine side',
+  };
+}) && pass;
+
 // 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
 // server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.

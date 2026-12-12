@@ -99,10 +99,10 @@ nobody wrote.
 | 87 | `0.27.0` | 2026-12-12 |  | `v0.27.0` f2d6f83 | `f2d6f83` | success #48941142918 | yes |
 | 88 | `0.27.1` | 2026-12-12 |  | `v0.27.1` 4545e83 | `4545e83` | success #48965474621 | yes |
 | 89 | `0.27.2` | 2026-12-12 | next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | yes |
-| 90 | `0.28.0` | 2026-12-12 |  | `v0.28.0` 9e75505 | **missing** | failure #48977815141 | Latest |
+| 90 | `0.28.0` | 2026-12-12 |  | `v0.28.0` 9e75505 | **missing** | failure #48977815141 | yes |
 | 91 | `0.28.0-rc.0` | 2026-12-12 |  | `v0.28.0-rc.0` 041be2b | **missing** | failure #48977064106 | prerelease |
 | 92 | `0.28.0-rc.1` | 2026-12-12 |  | `v0.28.0-rc.1` e7ad619 | **missing** | failure #48977550861 | prerelease |
-| 93 | `0.29.0` | 2026-12-12 | latest | `v0.29.0` 5dc0e63 | **missing** | failure #48987692429 | **missing** |
+| 93 | `0.29.0` | 2026-12-12 | latest | `v0.29.0` 5dc0e63 | **missing** | failure #48987692429 | Latest |
 | 94 | `0.29.0-rc.0` | 2026-12-12 |  | `v0.29.0-rc.0` d99709c | **missing** | failure #48978931871 | prerelease |
 | 95 | `0.29.0-rc.1` | 2026-12-12 |  | `v0.29.0-rc.1` aa7046f | **missing** | failure #48979946036 | prerelease |
 | 96 | `0.29.0-rc.2` | 2026-12-12 |  | `v0.29.0-rc.2` 192a103 | **missing** | failure #48982207057 | prerelease |
@@ -120,11 +120,11 @@ nobody wrote.
 |---|---|
 | npm versions | 103 |
 | git tags (`v*`) | 105 |
-| GitHub Releases | 100 |
+| GitHub Releases | 101 |
 | dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.29.0, `rc`=0.29.0-rc.3 |
 | versions with no `gitHead` | 22: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
-| versions with no Release | 3: `0.0.0-stage`, `0.0.1`, `0.29.0` |
+| versions with no Release | 2: `0.0.0-stage`, `0.0.1` |
 | versions whose CI run is red | 27: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` |
 | versions with no CI run at all | 19: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2` -- hand-published, or tagged before the workflow existed |
 
