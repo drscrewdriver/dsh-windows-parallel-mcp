@@ -18,6 +18,7 @@
 | `elevated_target` | 目标完整性级别更高（管理员窗） | 让所有者用非提权方式重开 | ❌ 不要提权重试 |
 | `unreachable` | 树活着，但那个点/名字上没有可用 pattern | 换坐标、换元素名、换目标 | 换目标后 |
 | `uia_tree_empty` | 目标树里一个内容元素都没有（应用没开无障碍） | 换目标；Chromium 需 `--force-renderer-accessibility` 重启 | ❌ 等不出来 |
+| `ambiguous_target` | 给的名字对应**多个**控件（同名双按钮等） | 换 `automationId`、改坐标、或收窄名字 | 换标识后 |
 | `uia_probe_failed` | 探针本身抛异常（元素中途销毁等） | 读 reason 里 `[uia: …]` 原文再判断 | ❌ |
 | `terminal_no_door` | 终端文字面三子窗无一可写（实测注入也不生效） | **换目标**（浏览器地址栏/编辑框） | ❌ |
 | `invalid_argument` | 数值越界或该整数处给了小数（**不取整不夹取**） | 按声明区间重发 | 改值后 |

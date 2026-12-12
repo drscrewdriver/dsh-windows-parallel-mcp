@@ -44,6 +44,7 @@ $script:WpmRefusals = @{
   unreachable          = 'no message door and no usable UIA pattern; this target cannot be driven without physical input'
   uia_tree_empty       = 'the accessibility tree holds no content element at all: no pattern can ever appear here, and re-querying has nothing to wait for'
   uia_probe_failed     = 'the accessibility probe itself threw before it could measure this target; whether a usable pattern exists was never learned'
+  ambiguous_target     = 'more than one element answered to the name you gave, so the request addresses several controls and picking one is not ours to make. Next step: pass the AutomationId of the control you mean (it is unique within a window), or click by coordinate, or narrow the name'
   terminal_no_door     = 'terminal text surface has child windows but none of them is writable: no WM_CHAR/WM_SETTEXT door and no UIA pattern. Keyboard injection into this host''s terminal was MEASURED not to work (findings §G3: Unicode and scan-code arms both accepted by SendInput, neither executed), so it is not offered as a next step. Next step: pick a target with a real door (an address bar, a text field, a WinForms edit) -- the terminal family remains read-blocked and, on this desktop, write-blocked too'
   needs_facts          = 'the caller supplied no measured facts for this target; refusing instead of assuming quiet'
   takeover_unavailable = 'takeover was requested but cannot run safely right now: the HUD is not up, or the takeover gate is off. Next step: enable takeoverAllowed in settings (the HUD is a hard precondition, not a decoration) or call without takeover:true'
@@ -128,6 +129,8 @@ function New-WpmFacts {
     [bool]$FactsMeasured = $false,
     [bool]$UiaTreeEmpty = $false,       # the walked tree contained zero content elements (win.ps1 Test-WpmUiaTreeHasContent)
     [bool]$UiaProbeFailed = $false,     # the UIA probe threw; uiaErr carries the exception text (win.ps1)
+    [bool]$AmbiguousTarget = $false,    # two+ elements answered to the same Name (win.ps1 name scan)
+    [int]$AmbiguousCount = 0,           # how many; 0 when the request was not ambiguous
     [bool]$TakeoverRequested = $false,  # caller asked for the takeover tier (takeover:true)
     [bool]$KeyInjectRequested = $false, # caller asked for keyboard injection (keyInput:'inject')
     [bool]$KeyInjectAllowed = $false,   # the host gate (keyInjectAllowed) let the request through
@@ -158,6 +161,7 @@ function New-WpmFacts {
     messageDoor = $MessageDoor; hasPattern = $HasPattern; patternKind = $PatternKind
     action = $Action; factsMeasured = $FactsMeasured
     uiaTreeEmpty = $UiaTreeEmpty; uiaProbeFailed = $UiaProbeFailed
+    ambiguousTarget = $AmbiguousTarget; ambiguousCount = $AmbiguousCount
     takeoverRequested = $TakeoverRequested; keyInjectRequested = $KeyInjectRequested
     keyInjectAllowed = $KeyInjectAllowed; hudReady = $HudReady; foregroundIsTarget = $ForegroundIsTarget
     policy = $Policy; requiredLevel = $RequiredLevel
@@ -397,6 +401,14 @@ function Get-WpmChannelDecision {
   # means the measurement itself failed, so no conclusion about the target is licensed -- the exception
   # text rides the reason (engine.ps1 appends it). Probe failure outranks tree-empty: a measurement that
   # threw cannot also certify emptiness. And a usable door still outranks every diagnosis.
+  # A NAME THAT MATCHES SEVERAL CONTROLS IS NOT A CAPABILITY QUESTION, so it is answered before the
+  # tree diagnoses: the window is perfectly drivable, the request simply does not identify one control.
+  # Until 0.26.0 the scan took the first match in tree order and answered ok:true, which meant a caller
+  # naming "OK" on a dialog with two OK buttons acted on whichever one UIA yielded first.
+  if ($Facts.ambiguousTarget) {
+    return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
+      refusal = 'ambiguous_target'; reason = $script:WpmRefusals.ambiguous_target }
+  }
   if ($Facts.uiaProbeFailed) {
     return @{ channel = 'refuse'; tier = 'none'; needsRestore = $false
       refusal = 'uia_probe_failed'; reason = $script:WpmRefusals.uia_probe_failed }

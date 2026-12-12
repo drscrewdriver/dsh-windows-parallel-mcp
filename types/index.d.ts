@@ -4,6 +4,11 @@
 export type WpmAction =
   | 'windows' | 'click' | 'type' | 'focus' | 'status'
   | 'snapshot' | 'screenshot' | 'preview'
+  // 0.26.0: two READS that answer a question the table answers expensively. `get` returns one
+  // property of one element (~30 chars) instead of a 3.2k-character frame; `wait` polls a condition
+  // instead of a caller sleeping a guessed interval or retrying the action that preceded it. Both are
+  // L4: neither touches a door, takes focus, or sends input.
+  | 'get' | 'wait'
   // 0.7.0: three desktop actions. They are gated by SETTINGS, not by the target's doors -- which is why
   // they take no channel, cost no tier of their own, and produce no proof window.
   | 'launch' | 'clipboard' | 'window'
@@ -137,6 +142,24 @@ export interface WpmArgs {
   maxElements?: number;
   interactableOnly?: boolean;
   sinceSnapId?: string;
+  /** snapshot only: re-walk from the element behind this label (0 = the window). */
+  root?: number;
+  /** snapshot only: stop this many levels below `root` (0 = no bound). */
+  depth?: number;
+  /** snapshot only: keep only elements whose Name, AutomationId or ControlType contains this (case-insensitive). */
+  find?: string;
+  /** get only (default value): which property to read. Closed set; an unknown name is invalid_argument. */
+  property?: 'value' | 'bounds' | 'name' | 'enabled' | 'patterns' | 'automationId' | 'offscreen' | 'controlType';
+  /** wait only (default element): what to wait for. */
+  condition?: 'element' | 'window' | 'idle';
+  /** wait+element only (default exists): wait until it exists, or until it is enabled. */
+  state?: 'exists' | 'enabled';
+  /** wait+window only: case-insensitive substring the window title must contain. */
+  titleContains?: string;
+  /** wait+idle only: how long the owner must have been away. Unknown input age never counts as idle. */
+  idleMs?: number;
+  /** wait only (default 3000, 0-30000): give up after this long and answer detail=timeout. */
+  timeoutMs?: number;
   intent?: string;
   fullScreen?: boolean;
   maxWidth?: number;

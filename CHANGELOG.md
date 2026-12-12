@@ -18,6 +18,176 @@ one is a promise to anyone installing it.
 
 
 
+## 0.26.0 — 2026-12-12
+
+**Promotes the `0.26.0-rc.3` line unchanged.**
+
+Nothing in the tree moves: `git diff v0.26.0-rc.3 -- . ':!CHANGELOG*' ':!README*' ':!package.json'
+':!dsh.plugin.json' ':!server.json' ':!client.js'` is empty, so the only changes are the version
+stamps in the five written places plus this block. What ships is exactly what three release
+candidates measured.
+
+### The release in one paragraph
+
+`snapshot` was the right first move and the wrong second one: reading a 71-element frame to learn
+whether a Save button is enabled costs ~3.2k characters for a word, and the alternative a caller
+reaches for -- retrying the action that preceded it -- is the retry loop this product exists to stop.
+0.26.0 adds the two reads that close that gap (`get`: one property of one element, from a closed set;
+`wait`: poll a condition instead of sleeping a guess, with `detail=timeout` as an ANSWER rather than
+a refusal), one parameter that makes the table narrowable (`snapshot.find`, whose reply echoes
+`N of M` so "no such control" cannot be confused with "the filter matched everything"), and one
+refusal that ends a silent substitution: a name matching several controls is now `ambiguous_target`
+instead of a first-match pick that answered `ok:true` for the wrong control.
+
+### What the three candidates cost, stated plainly
+
+- **rc.1** shipped the drill-down (`root`/`depth`, the `drill` next-step hint, and `retry=` on the
+  status line) and hit the description budget on the first CI run. The fix moved the drill prose to
+  where every other description lives rather than raising the cap.
+- **rc.2** added `get`, `wait` and `find`, and raised the description cap from 8,200c to 8,660c.
+  That rise is argued in `scripts/check-description-budget.mjs` and it is the second and last one:
+  every parameter description was cut a second time (4,057c -> 3,798c) before the cap moved, and the
+  alternative -- moving the refusal-code list into the bundled skill -- was rejected because a caller
+  branches on a code before it has any reason to load a skill.
+- **rc.3** fixed two defects that rc.2 shipped and only a live window found: `get` and `wait`
+  rendered as actions (printing `channel=? level=? door=?` for a call with no channel), and a refused
+  read answered as an empty one (`get value = null` for a label that never existed, which reads as
+  "the field is empty").
+
+### Contract surface
+
+19 actions, 32 refusal codes, 63 declared refusal cases. `ACTIONS.length` is asserted at nineteen in
+`test/schema-test.mjs`, and `scripts/check-action-count.mjs` -- added in 0.25.2 -- derives that number
+from `ACTIONS` and the refusal-layer counts from the contract file, so this release's own prose drift
+was caught by a gate rather than by a reader.
+
+## 0.26.0-rc.3 — 2026-12-12
+
+### Two defects the rc.2 release shipped, both found by running it
+
+Both were measured on a live window (Everything, hwnd 43048) rather than reasoned about, and both are
+the same failure class the rest of this product exists to remove: a call that did not do what the
+caller asked, answering as though it had.
+
+**1. `get` and `wait` rendered as ACTIONS.** Neither had a formatter, so both fell through to the
+generic tail and printed a capability line for a call that has no channel:
+
+```text
+get ok channel=? level=? door=? effect=unverified focusTaken=false proof=insufficient(...)
+```
+
+Nothing there is false about the read, and none of it is a question the caller asked. They now render
+as reads: `get name = OK` plus the element that was read (`label=3 Button "OK"`), and
+`wait element: held after 412ms` plus the observation and the poll count.
+
+**2. A refused read answered as an EMPTY read.** The worker returns `{ok:false, code, reason}` for a
+stale label, an unknown property or an ambiguous name, and the renderer ignored `ok` -- so a label
+that never existed came back as:
+
+```text
+get value = null
+```
+
+which reads as "the field is empty". A read that did not happen must not look like a read that found
+nothing. Both renderers now check `ok` first and return the refusal code and reason; `wait` keeps its
+one deliberate exception -- `detail=timeout` is still `ok:true`, because "it has not happened yet" is
+an answer about the world, not a refusal.
+
+Assertions: `test/plugin-test.mjs` gains nine cases across the two defects -- the property and value
+are printed, the element is named, NO capability line appears, a refused get is a refusal and never
+`value = null`, a held wait reports its elapsed time and polls, a timed-out wait stays `ok:true` with
+`detail=timeout`, and an impossible wait is a refusal rather than a timeout. Reverting either renderer
+turns its half red.
+
+No action was added or removed: `ACTIONS.length` stays 19 and `check-action-count` confirms all seven
+prose faces still say nineteen.
+
+## 0.26.0-rc.2 — 2026-12-12
+
+### Two reads that answer a question the table answers expensively
+
+`snapshot` is the right first move and the wrong second one. Reading a 71-element frame to learn
+whether a Save button is enabled costs ~3.2k characters for a word, and the alternative a caller
+reaches for -- retrying the action that preceded it -- is the retry loop this product exists to stop.
+This release adds the two actions that close that gap, plus one parameter that makes the table
+narrowable, and it fixes a silent substitution in the UIA name scan.
+
+**`get` — one property of one element.** Address the element by `label` (from a frame this worker
+printed) or by `elementName`, and read one of a closed set: `value`, `bounds`, `name`, `enabled`,
+`patterns`, `automationId`, `offscreen`, `controlType`. A control with no `ValuePattern` answers
+`value: null` with a note rather than a refusal code -- the read succeeded, the control simply has no
+value, and saying so is the answer. `patterns` is the fact a caller needs before choosing an action:
+it reports which of the five drivable patterns the element actually exposes, measured rather than
+inferred from `ControlType`.
+
+**`wait` — poll a condition instead of sleeping a guess.** Three conditions, all read-only:
+`element` (present, and with `state: enabled` also enabled), `window` (title contains a substring),
+`idle` (no physical input for `idleMs`). 100ms poll, no backoff, bounded by `timeoutMs` (0-30000).
+A condition that never holds is `ok: false` with `detail: timeout` and the elapsed time -- an ANSWER,
+not a refusal code, because every refusal in this product names a next step the caller can take and
+"it has not happened yet" is a fact about the world. Unknown input age never counts as idle, the same
+rule `user_active` uses, so a wait cannot report idle where an action would refuse.
+
+**`snapshot.find` — narrow the table instead of reading it.** A case-insensitive substring over
+`Name`, `AutomationId` and `ControlType`. Labels are assigned AFTER the filter, so a number from a
+find result still resolves. The reply echoes `find=<needle> (N of M)` because the count is what
+distinguishes "no such control" from "the filter matched everything" -- opposite next steps.
+
+**`ambiguous_target` — a name that matches several controls is now refused.** Until this release the
+UIA name scan took the FIRST element carrying the requested name and a pattern, then stopped. On a
+window with two "OK" buttons that acted on whichever one the accessibility tree yielded first and
+answered `ok:true`: a caller that named a control got a different control, with no signal. The scan
+is now two passes (collect every match, then decide), the ambiguity is measured on the `Name` arm
+only (`AutomationId` is unique by contract), and the answer is a refusal that names the next step --
+send the `automationId`, or click by coordinate. The decision table asserts both halves: ambiguity
+refuses, a unique match still works.
+
+Assertions: `test/decide-test.ps1` gains three cases (ambiguity, unique match, ambiguity outranks
+tree-empty); `test/snapshot-test.mjs` gains two (`find=save (2 of 71)`, and an unfiltered frame
+prints no find line); `test/schema-test.mjs` pins the surface at nineteen tools. `check-action-count`
+now derives its number from `ACTIONS` and its refusal-layer counts from the contract file, so it
+caught this release's own drift before the prose was updated.
+
+Prompt cost: the registered description + schema is 8,462c (~2,351 tokens), up 460c from rc.1. The
+cap was raised once for this and the reason is in `scripts/check-description-budget.mjs`: the enum of
+nineteen action names is ~250c of registered JSON that cannot be cut, every parameter description was
+cut a second time (4,057c -> 3,798c) before the cap moved, and the alternative -- moving the refusal
+code list into the bundled skill -- was rejected because a caller branches on a code before it has any
+reason to load a skill.
+
+## 0.26.0-rc.1 — 2026-12-12
+
+### Drill into a subtree, and one word that answers "may I retry?"
+
+Two additions, both aimed at the same cost: a caller that has just read a 71-row frame or just been
+refused should not have to spend another turn working out what to do next.
+
+**snapshot root=/depth= (drill-down).** A frame can now be rooted at the element behind a label
+instead of the whole window, optionally bounded by depth. The subtree walk is a real second walk, not
+a filter over the full one -- measured equivalent first (`scripts/probe-subtree-findall.ps1`:
+`FindAll(Descendants)` from a subtree root returns exactly the set strictly below it, 34/34
+RuntimeId-equal on a static window, and the subtree root never returns itself). Measured saving on a
+71-row frame: **7105 chars → 840 chars at depth=1, −88%**. When the cap cuts a walk, the result now
+names where to drill next (`drill next: root=7,12`) instead of stopping at "truncated".
+
+**status retry=.** The status line now carries `retry=safe|unsafe|unknown`, computed from the action's
+own contract in `lib/disposition.js` rather than guessed from prose. It is about REPEATABILITY, not
+permission: a `safe` action can still be refused, and a `click` is `unsafe` because a repeat fires a
+second effect -- retrying it is the bug, not the recovery.
+
+Two defects found while building this, both fixed:
+
+- `test/snapshot-test.mjs` still asserted `stale_ref` for three cases; the engine has emitted
+  `stale_snapshot` since 0.25.0. Those three arms were red on master and nobody had run them.
+  `snapshot-test` is now 32 passed, 0 failed.
+- The window walk in `Get-WpmSnapshotTree` now delegates to `Get-WpmSubtreeRows` for BOTH the drilled
+  and the un-drilled path. Two walkers would drift: the drill would keep a frame-overlap rule the full
+  snapshot had already changed, and only a window with offscreen-but-on-frame elements would show it.
+
+Assertions: `test/disposition-test.mjs` (35 assertions, one per rule plus a coverage arm that fails if
+a new action ships without a rule); six new arms in `test/snapshot-test.mjs` pinning the drill
+contract at the text layer, so a live-tree drift cannot be mistaken for a regression.
+
 ## 0.25.2 — 2026-12-12
 
 ### The gate that could not run, and the prose that stopped describing the tool

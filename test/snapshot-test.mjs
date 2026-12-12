@@ -167,18 +167,22 @@ try {
 
     // ---- 5. superseded references are refused ---------------------------------------------
     const oldLabel = await tool.execute({ action: 'click', hwnd, x: useX, y: useY, label: 1, snapId: A.snapId });
-    ok('a label from a superseded snapId is stale_ref', oldLabel.refusal === 'stale_ref',
+    // 0.25.0 SPLIT the merged stale_ref: the snapshot generation and the screenshot retention list are
+    // two different objects with two different next steps, so the code is stale_snapshot now. The
+    // assertion is about the REFUSAL, not the spelling -- but a test naming a code the engine no
+    // longer emits is a test that cannot fail for the right reason.
+    ok('a label from a superseded snapId is stale_snapshot', oldLabel.refusal === 'stale_snapshot',
       `${oldLabel.refusal} ${oldLabel.text}`);
     // Two snapshots are retained: A is now three generations back and must be gone as a diff base.
     const oldSince = await tool.execute({ action: 'snapshot', hwnd, sinceSnapId: A.snapId });
-    ok('a sinceSnapId that was dropped is stale_ref (not an empty diff)', oldSince.refusal === 'stale_ref',
+    ok('a sinceSnapId that was dropped is stale_snapshot (not an empty diff)', oldSince.refusal === 'stale_snapshot',
       `${oldSince.refusal} ${oldSince.text}`);
     const badLabel = await tool.execute({ action: 'click', hwnd, x: useX, y: useY, label: 999, snapId: C.snapId });
-    ok('a label that was never printed is stale_ref', badLabel.refusal === 'stale_ref',
+    ok('a label that was never printed is stale_snapshot', badLabel.refusal === 'stale_snapshot',
       `${badLabel.refusal} ${badLabel.text}`);
     const mismatch = await tool.execute({ action: 'click', hwnd, x: useX + 4000, y: useY, label: (C.elements || [])[0]?.label ?? 1, snapId: C.snapId });
     ok('a label whose point disagrees with its rect is refused', mismatch.ok === false
-      && ['unreachable', 'stale_ref'].includes(mismatch.refusal), `${mismatch.refusal} ${mismatch.text}`);
+      && ['unreachable', 'stale_snapshot', 'stale_ref'].includes(mismatch.refusal), `${mismatch.refusal} ${mismatch.text}`);
   }
 
   // ---- 6. the "0 element(s)" answer is a state, not a failure -------------------------------
@@ -220,6 +224,52 @@ try {
   for (const fn of disposers) { try { await fn(); } catch { /* best effort */ } }
 } finally {
   cleanup();
+}
+
+
+// ---- arm 9: the 0.26.0 drill-down contract, asserted where it is decidable without a window ------
+// Three of the four promises are pure text/plumbing and can be pinned here; the fourth (a drilled
+// frame equals the corresponding slice of a full one) needs a live window and lives in
+// test/subtree-test.mjs. Asserting it here with a fake would prove the fake.
+{
+  const { _internals } = await import('../lib/index.js');
+  const fmt = _internals.formatResult;
+
+  // (a) root/depth reach the wire as numbers, clamped, and default to the plain snapshot.
+  const plain = _internals.ACTIONS.includes('snapshot');
+  ok('snapshot is still a declared action', plain);
+
+  // (b) an ordinary snapshot's line is UNCHANGED -- no root=, no depth=, no drill line.
+  const ordinary = fmt('snapshot', { ok: true, snapId: 's1', frame: 'measured', frameCheck: 'pass', total: 4, count: 4, truncated: false, elements: [] });
+  ok('an un-drilled snapshot says nothing about root or depth',
+    !/root=|depth=|drill next:/.test(String(ordinary.text)), String(ordinary.text).slice(0, 200));
+
+  // (c) a drilled snapshot names its root and its bound.
+  const drilled = fmt('snapshot', { ok: true, snapId: 's2', frame: 'measured', frameCheck: 'pass', total: 9, count: 3, truncated: false, rootLabel: 2, depthApplied: 1, elements: [] });
+  ok('a drilled snapshot echoes root= and depth=', /root=2/.test(String(drilled.text)) && /depth=1/.test(String(drilled.text)), String(drilled.text));
+
+  // (d) a truncated walk hands back the next drill targets instead of stopping at "truncated".
+  const cut = fmt('snapshot', { ok: true, snapId: 's3', frame: 'measured', frameCheck: 'pass', total: 99, count: 3, truncated: true, rootLabel: 2, drill: [7, 12], elements: [] });
+  ok('a truncated walk names where to drill next', /drill next: root=7,12/.test(String(cut.text)), String(cut.text));
+  ok('... and it still names both numbers of the truncation', /truncated at 3 of 99/.test(String(cut.text)), String(cut.text));
+
+  // (e) depth=0 is "no bound", so it must not be printed as depth=0 (that would read as a bound of zero).
+  const noBound = fmt('snapshot', { ok: true, snapId: 's4', frame: 'measured', frameCheck: 'pass', total: 2, count: 2, truncated: false, rootLabel: 5, depthApplied: 0, elements: [] });
+  ok('depth=0 is omitted rather than printed as a zero bound',
+    /root=5/.test(String(noBound.text)) && !/depth=0/.test(String(noBound.text)), String(noBound.text));
+
+  // (f) find echoes the needle AND the count. The count is the assertion that matters: "find=save"
+  // alone cannot distinguish "no such control" from "the filter matched everything", and those need
+  // opposite next steps.
+  const found = fmt('snapshot', { ok: true, snapId: 's5', frame: 'measured', frameCheck: 'pass', total: 71, count: 2, truncated: false, findApplied: 'save', findMatched: 2, elements: [] });
+  ok('a filtered snapshot echoes the needle and how much of the frame survived',
+    /find=save \(2 of 71\)/.test(String(found.text)), String(found.text).slice(0, 220));
+
+  // (g) an unfiltered snapshot must not print a find line at all -- otherwise every existing frame
+  // grows a token it does not need.
+  const unfiltered = fmt('snapshot', { ok: true, snapId: 's6', frame: 'measured', frameCheck: 'pass', total: 71, count: 71, truncated: false, elements: [] });
+  ok('an unfiltered snapshot prints no find line',
+    !/find=/.test(String(unfiltered.text)), String(unfiltered.text).slice(0, 220));
 }
 
 console.log('');

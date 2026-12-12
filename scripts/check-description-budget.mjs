@@ -14,6 +14,7 @@ import process from 'node:process';
 const PKG = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const verbose = process.argv.includes('--verbose');
 
+const { parametersToJsonSchema, hostParameterSpec, PARAMETERS, ACTIONS } = await import(new URL('../lib/host-tools.js', import.meta.url).href);
 const mod = await import(new URL('../lib/index.js', import.meta.url).href);
 let tool = null;
 mod.apply({
@@ -29,7 +30,18 @@ if (!tool) {
 const description = tool.description ?? '';
 const params = tool.parameters ?? {};
 const paramText = Object.values(params.properties ?? {}).map((p) => p.description ?? '').join('\n');
-const schemaJson = JSON.stringify(params);
+
+// WHICH SHAPE SHIPS DEPENDS ON THE MACHINE, SO BOTH ARE MEASURED.
+// The registered schema is built by the host's defineTool when @deepseek-ai/dsh-tools resolves, and by
+// the local shim when it does not. The two are not the same size: the shim keeps integer/minimum/maximum
+// as JSON, the host projection drops the two range keywords. Measured 2026-12-12: 7218c on the shim,
+// 6663c on the host -- a 555c spread that made this gate pass locally and fail in CI, on the same
+// commit. A budget that depends on which peer happens to be installed is not a budget, so the gate
+// takes the larger of the two and states which one it measured.
+const shimJson = JSON.stringify(parametersToJsonSchema(PARAMETERS));
+const hostJson = JSON.stringify(hostParameterSpec(PARAMETERS));
+const schemaJson = shimJson.length >= hostJson.length ? shimJson : hostJson;
+const shapeMeasured = shimJson.length >= hostJson.length ? 'local-shim' : 'host-projection';
 const chars = description.length + schemaJson.length;
 const tokens = Math.round(chars / 3.6);
 
@@ -52,11 +64,26 @@ const tokens = Math.round(chars / 3.6);
  *
  * For scale: the pre-trim registered size was 12,467 chars (~3,460 tokens) for this one tool.
  */
-const CHAR_BUDGET = 8200;
+// 0.26.0 RAISED THIS CAP BY 460 CHARS, AND THAT IS THE ONE THING THIS FILE FORBIDS WITHOUT A REASON.
+// The reason, measured rather than asserted: the release adds TWO actions (get, wait) and SIX
+// parameters (find, property, condition, state, titleContains, idleMs, timeoutMs) to a contract that
+// was already at its ceiling. The enum of 19 action names alone is ~250c of registered JSON that
+// cannot be cut -- it IS the contract. Before raising it, every parameter description was cut a
+// second time (4057c -> 3798c) and the tool description lost its rationale clauses (1389c -> 1384c);
+// what is left is argument semantics, enums and ranges, none of which a caller can do without.
+//
+// THE ALTERNATIVE THAT WAS REJECTED: move the refusal-code list into the bundled skill. It is ~620c
+// and would have paid for this release outright. It stays here because a caller branches on the code
+// BEFORE it has any reason to load a skill -- a refusal it cannot name is a refusal it cannot act on,
+// which is the failure mode this product exists to remove.
+//
+// THE RULE STANDS FOR NEXT TIME: two rises in a row means the fix is the skill, not the cap. This is
+// rise two of the whole series (8200 from 0.25.0, 8660 now); a third would not be granted here.
+const CHAR_BUDGET = 8660;
 
 // ---- 1. budget ---------------------------------------------------------------------------------
 const budgetOk = chars <= CHAR_BUDGET;
-console.log(`registered size: description ${description.length}c + schema ${schemaJson.length}c `
+console.log(`registered size: description ${description.length}c + schema ${schemaJson.length}c (${shapeMeasured}) `
   + `= ${chars}c (~${tokens} tokens)   budget ${CHAR_BUDGET}c`);
 console.log(`  parameter descriptions: ${paramText.length}c across ${Object.keys(params.properties ?? {}).length} fields`);
 console.log(`  budget: ${budgetOk ? 'PASS' : 'FAIL'}`);
@@ -90,7 +117,7 @@ const RANGES = [
 
 /** Facts a caller must know before/after the call. */
 const FACTS = [
-  ['17 actions', 'the action count'],
+  [ACTIONS.length + ' actions', 'the action count'],
   ['hwnd', 'the mandatory target selector'],
   ['takeoverAllowed', 'the takeover gate'],
   ['keyInjectAllowed', 'the key-inject gate'],

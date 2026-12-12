@@ -18,6 +18,8 @@
       "wpm_snapshot": "snapshot",
       "wpm_screenshot": "screenshot",
       "wpm_preview": "preview",
+      "wpm_get": "get",
+      "wpm_wait": "wait",
       "wpm_launch": "launch",
       "wpm_clipboard": "clipboard",
       "wpm_window": "window",
@@ -106,6 +108,11 @@
       "code": "uia_probe_failed",
       "layer": "decision",
       "summary": "the accessibility probe threw before it could measure this target; the exception text rides the reason"
+    },
+    {
+      "code": "ambiguous_target",
+      "layer": "decision",
+      "summary": "several elements answered to the requested name; choosing one is the caller's decision"
     },
     {
       "code": "terminal_no_door",
@@ -474,6 +481,7 @@
         "unreachable",
         "uia_tree_empty",
         "uia_probe_failed",
+        "ambiguous_target",
         "terminal_no_door",
         "action_failed",
         "restore_failed",
@@ -561,6 +569,7 @@
         "unreachable",
         "uia_tree_empty",
         "uia_probe_failed",
+        "ambiguous_target",
         "terminal_no_door",
         "action_failed",
         "restore_failed",
@@ -626,9 +635,29 @@
             "type": "string",
             "description": "Report an incremental diff against this earlier snapId instead of re-describing every element: added / removed / changed, keyed by UIA RuntimeId. An unchanged tree produces an empty delta, which is the point -- repeating an unchanged table is the main token cost of a multi-step flow."
           },
+          "root": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 5000,
+            "default": 0,
+            "description": "snapshot only (default 0 = the window): re-walk from the element behind this label instead of the whole window. A drilled frame is the same kind of table as a full one, so its labels act the same way."
+          },
+          "depth": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 64,
+            "default": 0,
+            "description": "snapshot only (default 0 = no bound): with root, stop after this many levels below it. Depth is what FindAll cannot answer, so it is computed by walking parents."
+          },
           "intent": {
             "type": "string",
             "description": "What this frame is FOR (e.g. 'close the settings dialog'). It travels with the frame so a clean deciding subagent gets the goal and the numbered table together and answers with one label."
+          },
+          "find": {
+            "type": "string",
+            "description": "snapshot only: keep elements whose Name, AutomationId or ControlType contains this (case-insensitive). Labels number after the filter."
           }
         },
         "required": [
@@ -726,6 +755,148 @@
         "policy_denied",
         "worker_wedged",
         "engine_busy"
+      ]
+    },
+    {
+      "name": "wpm_get",
+      "action": "get",
+      "engine": "Get-WpmElementProperty",
+      "level": 4,
+      "worstLevel": 4,
+      "description": "Read ONE property of ONE element: a word, a rect or a list, instead of a 3.2k-character table. Address the element by label (from a snapshot this worker printed) or by elementName, and the same ambiguity rule applies: two controls answering to one name is ambiguous_target, never a first-match pick. The property set is closed (value|bounds|name|enabled|patterns|automationId|offscreen|controlType); an unknown name is invalid_argument rather than a guess. A control with no ValuePattern answers value=null with a note -- the read succeeded, the control simply has no value, so it is not a refusal. Use it before choosing an action: patterns says which of the five drivable patterns the element actually exposes, and enabled answers \"can I click this now\" without a click.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle from wpm_windows."
+          },
+          "label": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "description": "Element label from a snapshot this worker printed. The cheap path: it resolves back to the element you were looking at."
+          },
+          "elementName": {
+            "type": "string",
+            "description": "Match by Name or AutomationId instead of a label. Two elements answering to one name is ambiguous_target."
+          },
+          "snapId": {
+            "type": "string",
+            "description": "With label: the frame the label came from. A superseded frame is stale_snapshot, not a guess."
+          },
+          "property": {
+            "type": "string",
+            "enum": [
+              "value",
+              "bounds",
+              "name",
+              "enabled",
+              "patterns",
+              "automationId",
+              "offscreen",
+              "controlType"
+            ],
+            "default": "value",
+            "description": "Which property to read. Closed set: an unknown name is invalid_argument."
+          }
+        },
+        "required": [
+          "hwnd"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "stale_snapshot",
+        "ambiguous_target",
+        "unreachable",
+        "invalid_argument",
+        "uia_probe_failed",
+        "policy_denied",
+        "worker_wedged",
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable"
+      ]
+    },
+    {
+      "name": "wpm_wait",
+      "action": "wait",
+      "engine": "Wait-WpmCondition",
+      "level": 4,
+      "worstLevel": 4,
+      "description": "Wait for a condition instead of sleeping a guessed interval: element present (and optionally enabled), a window title containing a substring, or the owner going idle. Polls every 100ms, bounded by timeoutMs (0-30000, default 3000), and returns as soon as the condition holds -- a condition that never holds is ok:false with detail=timeout and the elapsed time, which is an ANSWER, not a refusal code. Read-only: it polls and never acts, so it costs no door, no focus and no input. Use it after an action that opens a dialog or enables a button, instead of retrying the action.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hwnd": {
+            "type": "string",
+            "description": "Target top-level window handle from wpm_windows."
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "element",
+              "window",
+              "idle"
+            ],
+            "default": "element",
+            "description": "What to wait for. Closed set: an unknown name is invalid_argument."
+          },
+          "elementName": {
+            "type": "string",
+            "description": "condition=element: Name or AutomationId to wait for. Ambiguity is ambiguous_target, not a coin flip."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "exists",
+              "enabled"
+            ],
+            "default": "exists",
+            "description": "condition=element: wait until it merely exists, or until it is enabled."
+          },
+          "titleContains": {
+            "type": "string",
+            "description": "condition=window: case-insensitive substring the window title must contain."
+          },
+          "idleMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 1,
+            "maximum": 600000,
+            "description": "condition=idle: how long the owner must have been away. Unknown input age never counts as idle."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 30000,
+            "default": 3000,
+            "description": "Give up after this long (0 = one measurement, no waiting) and answer detail=timeout."
+          }
+        },
+        "required": [
+          "hwnd",
+          "condition"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "no_hwnd",
+        "paused",
+        "ambiguous_target",
+        "invalid_argument",
+        "uia_probe_failed",
+        "policy_denied",
+        "worker_wedged",
+        "engine_busy",
+        "subagent_denied",
+        "approval_denied",
+        "approval_unavailable"
       ]
     },
     {
@@ -2004,6 +2175,66 @@
       },
       "expect": "policy_denied",
       "note": "Decision-table instance for mouse injection: L1 unconditionally, so balanced refuses it before the host three-condition gate is even reached. The host gate itself is asserted in test/plugin-test.mjs."
+    },
+    {
+      "id": "type-ambiguous-name",
+      "mode": "decision",
+      "tool": "wpm_type",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "ambiguousTarget": true,
+        "ambiguousCount": 2,
+        "requiredLevel": 2
+      },
+      "expect": "ambiguous_target",
+      "note": "Decision-table instance. Two elements answered to the requested Name, so the request does not identify one control. Until 0.26.0 the UIA name scan took the first match in tree order and answered ok:true, which meant a caller naming 'OK' on a window with two OK buttons acted on whichever one UIA yielded first. The branch is asserted here as a pure function of the measured count; the engine-side measurement (win.ps1 two-pass scan) is exercised by the same probe that feeds it."
+    },
+    {
+      "id": "get-no-selector",
+      "mode": "decision",
+      "tool": "wpm_get",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "requiredLevel": 4
+      },
+      "expect": "invalid_argument",
+      "note": "get needs a label or an elementName; without either the request does not identify an element. The branch is asserted here as a pure function of the request, which is where the check lives (lib/index.js and element.ps1 both refuse it before any read)."
+    },
+    {
+      "id": "get-stale-label",
+      "mode": "engine",
+      "tool": "wpm_get",
+      "args": {
+        "hwnd": "$liveHwnd",
+        "label": 999,
+        "property": "name"
+      },
+      "expect": "stale_snapshot",
+      "note": "A label this worker never printed. Measured: the call is refused with stale_snapshot instead of reading some other element -- a label only means something inside the frame that printed it."
+    },
+    {
+      "id": "wait-bad-condition",
+      "mode": "decision",
+      "tool": "wpm_wait",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "requiredLevel": 4
+      },
+      "expect": "invalid_argument",
+      "note": "An unknown condition name is invalid_argument, never a default: silently waiting for something else would burn the whole timeout and answer a question nobody asked."
+    },
+    {
+      "id": "wait-ambiguous-name",
+      "mode": "decision",
+      "tool": "wpm_wait",
+      "facts": {
+        "hwnd": "$liveHwnd",
+        "ambiguousTarget": true,
+        "ambiguousCount": 2,
+        "requiredLevel": 4
+      },
+      "expect": "ambiguous_target",
+      "note": "Two elements answering to the name being waited on. Waiting cannot resolve that, so it is refused immediately instead of polling for 3 seconds and then timing out."
     }
   ]
 }

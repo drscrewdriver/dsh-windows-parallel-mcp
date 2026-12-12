@@ -67,11 +67,12 @@ function validate(sch, value, path, allowBoundsViolation = false) {
 if (!schema.stance || !schema.stance.inputQueue || !schema.stance.cursor) fail('schema.stance must state what the engine does not do');
 
 // Grown with the contract, and the growth is the point of listing it here at all: 0.5.0 added three read
-// actions, 0.7.0 added three desktop actions, and 0.25.0 added the six level-admitted primitives, so the
-// set a model can reach is seventeen. An extra name here is a contract change; a missing one is a tool
-// nothing can call.
+// actions, 0.7.0 added three desktop actions, 0.25.0 added the six level-admitted primitives, and
+// 0.26.0 added two reads that answer a question the table answers expensively (get: one property of one
+// element; wait: poll a condition instead of sleeping a guess). The set a model can reach is nineteen.
+// An extra name here is a contract change; a missing one is a tool nothing can call.
 const EXPECTED = ['wpm_windows', 'wpm_click', 'wpm_type', 'wpm_focus', 'wpm_status', 'wpm_snapshot',
-  'wpm_screenshot', 'wpm_preview', 'wpm_launch', 'wpm_clipboard', 'wpm_window',
+  'wpm_screenshot', 'wpm_preview', 'wpm_get', 'wpm_wait', 'wpm_launch', 'wpm_clipboard', 'wpm_window',
   'wpm_scroll', 'wpm_hover', 'wpm_key', 'wpm_drag', 'wpm_mouse', 'wpm_sequence'];
 const names = schema.tools.map((t) => t.name);
 for (const n of EXPECTED) if (!names.includes(n)) fail(`missing tool '${n}'`);

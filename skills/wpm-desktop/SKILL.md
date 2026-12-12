@@ -1,12 +1,12 @@
 ---
 name: wpm-desktop
-description: Drive one Windows desktop window with the single `wpm` tool (seventeen actions: windows, status, click, type, focus, snapshot, screenshot, preview, launch, clipboard, window, key, scroll, hover, drag, mouse, sequence) — read the target as a numbered element table, convert screenshot pixels to screen coordinates, click/type through the cheapest door, and verify every write by reading the app's own value back. Load before any desktop-automation work.
+description: Drive one Windows desktop window with the single `wpm` tool (nineteen actions: windows, status, click, type, focus, snapshot, screenshot, preview, get, wait, launch, clipboard, window, key, scroll, hover, drag, mouse, sequence) — read the target as a numbered element table, convert screenshot pixels to screen coordinates, click/type through the cheapest door, and verify every write by reading the app's own value back. Load before any desktop-automation work.
 whenToUse: The user asks you to operate a real Windows window — open an app and click through it, type into a field, screenshot what is on screen, find which window is in front, or demonstrate a calculation in Calculator.
 ---
 
 # wpm-desktop
 
-宿主已注册**一个**工具 `wpm`（十七个 action），随插件 `dsh-windows-parallel-mcp` 分发。本 skill 是它的操作手册：**流程、坐标契约、代价、坑**。参数与返回值的权威定义在工具 description 里，这里不重复抄。
+宿主已注册**一个**工具 `wpm`（十九个 action），随插件 `dsh-windows-parallel-mcp` 分发。本 skill 是它的操作手册：**流程、坐标契约、代价、坑**。参数与返回值的权威定义在工具 description 里，这里不重复抄。
 
 ## 0. 三秒判断：该不该用我
 
@@ -135,7 +135,7 @@ DSH 设置 → 插件 → windows-parallel：
 - `policyIdleMs`（默认 3000ms，用户在场则拒 takeover 类动作，不弹窗打扰）
 - `overlay`（每次动作在落点画标记，不抢焦点）、`settleMs`、`snapshotMaxElements`
 
-同一引擎的第二种形态是 MCP stdio server（`bin: wpm-mcp`），配置改从环境变量 `WPM_*` 读（`WPM_POLICY`/`WPM_TAKEOVER_ALLOWED`/`WPM_POLICY_IDLE_MS`…）。两者能力一致，工具名不同（本形态一个 `wpm`；MCP 形态 `wpm_windows`/`wpm_click`… 十七个）。
+同一引擎的第二种形态是 MCP stdio server（`bin: wpm-mcp`），配置改从环境变量 `WPM_*` 读（`WPM_POLICY`/`WPM_TAKEOVER_ALLOWED`/`WPM_POLICY_IDLE_MS`…）。两者能力一致，工具名不同（本形态一个 `wpm`；MCP 形态 `wpm_windows`/`wpm_click`… 十九个）。
 
 ## 8. 装不上的已知问题（会伪装成“插件异常”）
 

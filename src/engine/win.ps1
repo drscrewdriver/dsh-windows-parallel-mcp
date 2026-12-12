@@ -884,6 +884,11 @@ function Get-WpmFacts {
   $hasPattern = $false
   $patKind = 'none'
   $uiaElement = $null
+  # Ambiguity is a measured fact, like every other fact this probe returns: two elements answered to
+  # the same Name, so the caller's request addresses more than one control and no choice between them
+  # is ours to make. Initialised here so the return object always carries it.
+  $ambiguousTarget = $false
+  $ambiguousCount = 0
   $uiaErr = ''
   $uiaReason = ''
   $scanProbed = $false
@@ -913,6 +918,14 @@ function Get-WpmFacts {
       $found = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
       $pats = Get-WpmUiaCached
       $limit = [Math]::Min($found.Count, 200)
+      # TWO PASSES, and the split is the whole point of this block. Until 0.26.0 the loop below took
+      # the FIRST element that matched the name and carried a pattern, then stopped. On a window with
+      # two controls sharing a label ("OK" in a dialog and "OK" in its footer, or two "Save" buttons on
+      # a ribbon) that acted on whichever one the accessibility tree happened to yield first and
+      # answered ok:true -- a caller that named a control got a different control, with no signal.
+      # Pass 1 collects every match; pass 2 decides. Ambiguity is now a refusal that names the
+      # problem, because "pick one" is a decision only the caller can make.
+      $matches = New-Object System.Collections.ArrayList
       for ($i = 0; $i -lt $limit; $i++) {
         $el = $found[$i]
         if ($ElementName) {
@@ -924,13 +937,34 @@ function Get-WpmFacts {
           try { $aid = [string]$el.Current.AutomationId } catch { }
           if ($nm -ne $ElementName -and $aid -ne $ElementName) { continue }
         }
-        foreach ($k in @('invoke', 'value', 'toggle', 'select', 'legacy')) {
-          if (-not $pats.ContainsKey($k)) { continue }
-          $obj = $null
-          try { if ($el.TryGetCurrentPattern($pats[$k], [ref]$obj)) { } } catch { continue }
-          if ($obj) { $hasPattern = $true; $patKind = $k; $uiaElement = $el; break }
+        [void]$matches.Add($el)
+      }
+      # An AutomationId is the developer's own identifier and is unique within a window by contract;
+      # a Name is a visible label and is not. So the ambiguity test runs on the NAME arm only: two
+      # elements matched by the same AutomationId are the same control reported twice (a UIA bridge
+      # artefact), not a choice the caller has to make.
+      if ($ElementName -and $matches.Count -gt 1) {
+        $byName = 0
+        foreach ($cand in $matches) {
+          $cn = ''
+          try { $cn = [string]$cand.Current.Name } catch { }
+          if ($cn -eq $ElementName) { $byName++ }
         }
-        if ($hasPattern) { break }
+        if ($byName -gt 1) {
+          $ambiguousCount = $byName
+          $ambiguousTarget = $true
+        }
+      }
+      if (-not $ambiguousTarget) {
+        foreach ($el in $matches) {
+          foreach ($k in @('invoke', 'value', 'toggle', 'select', 'legacy')) {
+            if (-not $pats.ContainsKey($k)) { continue }
+            $obj = $null
+            try { if ($el.TryGetCurrentPattern($pats[$k], [ref]$obj)) { } } catch { continue }
+            if ($obj) { $hasPattern = $true; $patKind = $k; $uiaElement = $el; break }
+          }
+          if ($hasPattern) { break }
+        }
       }
     } catch {
       # NOT swallowed. A silent catch here made the probe report 'no pattern' on a target that
@@ -993,6 +1027,10 @@ function Get-WpmFacts {
     # whose tree cannot be walked at all reached the caller as the same sentence: 'no message door
     # and no usable UIA pattern'. Two different worlds, one string -- and the fixes differ.
     uiaReason = $uiaReason
+    # The count, not just the flag: "2 elements are named OK" is a next step ("use an automationId or
+    # a coordinate"), "ambiguous" alone is not.
+    ambiguousTarget = $ambiguousTarget
+    ambiguousCount = $ambiguousCount
     # The two booleans that decide.ps1 splits 'unreachable' on travel INSIDE $facts, built through
     # the typed constructor above -- deliberately NOT duplicated here. A second copy of a measured
     # value in the same return object is the two-copies-drift bug this repo keeps meeting; the
@@ -1452,7 +1490,16 @@ function Get-WpmSnapshotTree {
     [int]$MaxElements = 300,
     [bool]$InteractableOnly = $true,
     [string]$Intent = '',
-    [string]$SinceSnapId = ''
+    [string]$SinceSnapId = '',
+    # 0.26.0 drill-down: re-walk from the element behind this label instead of the window, bounded by
+    # Depth (0 = no bound). Both default to the pre-0.26 behaviour, which is why root=0/depth=0 must
+    # stay byte-identical to the old walk.
+    [int]$RootLabel = 0,
+    [int]$Depth = 0,
+    # 0.26.0 find: a case-insensitive substring over Name / AutomationId / ControlType. A filter, not
+    # an action and not a second walker -- the same rows come back, just fewer of them, and labels are
+    # assigned after the filter so a number from a find result still resolves.
+    [string]$Find = ''
   )
   $cap = [Math]::Max(1, [Math]::Min(5000, $MaxElements))
 
@@ -1510,69 +1557,34 @@ function Get-WpmSnapshotTree {
     $frameCheck = 'unknown'
   }
 
-  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.Condition]::TrueCondition)
-  $total = $all.Count
-  $pats = Get-WpmUiaCached
-  $order = @('invoke', 'value', 'toggle', 'select', 'legacy')
-  $rows = @()
-  $truncated = $false
-  $outsideFrame = 0
-
-  for ($i = 0; $i -lt $total; $i++) {
-    $el = $all[$i]
-    $off = $false
-    try { $off = [bool]$el.Current.IsOffscreen } catch { continue }
-    if ($off) { continue }
-
-    $ct = ''; $nm = ''; $aid = ''
-    try { $ct = ([string]$el.Current.ControlType.ProgrammaticName) -replace '^ControlType\.', '' } catch { continue }
-    try { $nm = [string]$el.Current.Name } catch { }
-    try { $aid = [string]$el.Current.AutomationId } catch { }
-
-    # Sub-element rects are in the DWM/real space (measured); the ROOT element is the one that reports
-    # the shadow-inclusive rect, and FindAll(Descendants) never returns the root -- so nothing here
-    # mixes the two spaces.
-    $rc = @{ left = 0; top = 0; right = 0; bottom = 0 }
-    try {
-      $b = $el.Current.BoundingRectangle
-      $rc = @{
-        left = [int][Math]::Round($b.Left); top = [int][Math]::Round($b.Top)
-        right = [int][Math]::Round($b.Right); bottom = [int][Math]::Round($b.Bottom)
-      }
-    } catch { }
-
-    # A label exists to be POINTED AT inside the capture. An element with no overlap with the frame
-    # cannot be clicked within it (the point-ownership assertion would refuse), so handing out a
-    # number for it would hand out a trap. It is excluded and COUNTED, never silently dropped.
-    $overlaps = ($rc.right -gt $frame.left) -and ($rc.left -lt $frame.right) -and
-                ($rc.bottom -gt $frame.top) -and ($rc.top -lt $frame.bottom)
-    if (-not $overlaps) { $outsideFrame++; continue }
-
-    $kinds = @()
-    foreach ($k in $order) {
-      if (-not $pats.ContainsKey($k)) { continue }
-      $obj = $null
-      try { if ($el.TryGetCurrentPattern($pats[$k], [ref]$obj)) { } } catch { continue }
-      if ($obj) { $kinds += $k }
+  # ---- the walk: window root, or a chosen subtree (0.26.0) -----------------------------------
+  # Both paths go through Get-WpmSubtreeRows, including the un-drilled one. Two walkers would drift --
+  # the drill would keep a frame-overlap rule the full snapshot had already changed, and the difference
+  # would only show on a window with offscreen-but-on-frame elements. One walker, one rule.
+  $walkRoot = $root
+  $walkRootRid = ''
+  $rootLabelApplied = 0
+  if ($RootLabel -gt 0) {
+    $resolved = Resolve-WpmSnapshotLabel -Hwnd $Hwnd -Label $RootLabel -SnapId ''
+    if (-not $resolved.ok) {
+      return @{ ok = $false; stale = $true
+        reason = "root=$RootLabel could not be resolved: " + [string]$resolved.reason }
     }
-    if ($InteractableOnly -and $kinds.Count -eq 0) { continue }
-
-    if ($rows.Count -ge $cap) { $truncated = $true; break }
-
-    $rid = ''
-    try { $rid = (@($el.GetRuntimeId()) -join '.') } catch { $rid = '' }
-
-    $rows += @{
-      label = ($rows.Count + 1)
-      controlType = $ct
-      name = $nm
-      automationId = $aid
-      runtimeId = $rid
-      rect = $rc
-      patterns = @($kinds)
-    }
+    $walkRoot = $resolved.element
+    $walkRootRid = [string]$resolved.runtimeId
+    $rootLabelApplied = $RootLabel
   }
+  $walk = Get-WpmSubtreeRows -Hwnd $Hwnd -RootElement $walkRoot -RootRuntimeId $walkRootRid `
+    -Depth $Depth -MaxElements $cap -InteractableOnly $InteractableOnly -Frame $frame -RootLabel $rootLabelApplied -Find $Find
+  if (-not $walk.ok) {
+    return @{ ok = $false; stale = $true; reason = [string]$walk.reason }
+  }
+  $rows = @($walk.rows)
+  $total = [int]$walk.total
+  $truncated = [bool]$walk.truncated
+  $outsideFrame = [int]$walk.outsideFrame
+  $drill = @($walk.drill)
+  $depthApplied = [int]$walk.depthApplied
 
   # ---- the delta, by UIA RuntimeId (measured stable across queries, 71/71) --------------------
   $delta = $null
@@ -1652,7 +1664,14 @@ function Get-WpmSnapshotTree {
   return @{ ok = $true; stale = $false; snapId = $snapId; frame = $frame.frame; frameCheck = $frameCheck
     frameInset = @{ left = $insetL; top = $insetT; right = $insetR; bottom = $insetB }
     intent = $Intent; total = $total; count = $rows.Count; outsideFrame = $outsideFrame
-    truncated = $truncated; elements = @($rows); delta = $delta }
+    truncated = $truncated; elements = @($rows); delta = $delta
+    # 0.26.0 drill-down echo: what the walk was rooted at, how deep it was allowed to go, and -- when
+    # the cap cut it -- which labels to drill into next. Absent values stay absent: rootLabel is 0 and
+    # drill is empty on an ordinary snapshot, so the pre-0.26 output shape is unchanged.
+    rootLabel = $rootLabelApplied; depthApplied = $depthApplied; drill = @($drill)
+    # 0.26.0 find echo: the needle that ran and how many of the walked elements it kept. Empty needle
+    # stays empty so an unfiltered frame prints exactly what it printed before.
+    findApplied = $Find; findMatched = $rows.Count }
 }
 
 function Get-WpmWindowOwner {

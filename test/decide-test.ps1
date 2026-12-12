@@ -79,6 +79,27 @@ Assert-Case 'a probe that threw is uia_probe_failed, not unreachable' (Get-WpmCh
 Assert-Case 'probe failure outranks tree-empty when both are set' (Get-WpmChannelDecision (New-WpmFacts `
   -Hwnd '0xc' -Family 'chromium' -RequiredLevel 2 -FactsMeasured $true -UiaProbeFailed $true -UiaTreeEmpty $true)) @{ channel = 'refuse'; refusal = 'uia_probe_failed' }
 
+# A NAME THAT MATCHES SEVERAL CONTROLS (0.26.0). Until this code existed the UIA name scan took the
+# FIRST element carrying the requested name and a pattern, then stopped -- so naming "OK" on a window
+# with two OK buttons acted on whichever one the tree yielded first and answered ok:true. The caller
+# asked for one control and got another, silently. Ambiguity is now measured in win.ps1 (two passes:
+# collect, then decide) and refused here, because choosing between two identically-named controls is
+# the caller's decision, not the engine's.
+Assert-Case 'two elements named the same is ambiguous_target, not a first-match guess' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0xd' -Family 'win32-classic' -RequiredLevel 2 -FactsMeasured $true -AmbiguousTarget $true -AmbiguousCount 2)) @{ channel = 'refuse'; refusal = 'ambiguous_target' }
+
+# ...and the unique match must still work. This is the half that a careless "refuse on any name" change
+# would break, so it is asserted explicitly: a single match falls through to the ordinary capability
+# table and the target's message door is still chosen.
+Assert-Case 'a name that matches exactly one element is NOT refused' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0xe' -Family 'win32-classic' -RequiredLevel 4 -Policy 'full' -FactsMeasured $true -MessageDoor $true -AmbiguousTarget $false -AmbiguousCount 0)) @{ channel = 'message'; refusal = '' }
+
+# Ambiguity outranks the tree diagnoses for the same reason probe failure does: the window may be
+# perfectly drivable, the request simply does not identify one control, and the fix (send an
+# automationId) is different from "relaunch with a11y on".
+Assert-Case 'ambiguity outranks tree-empty' (Get-WpmChannelDecision (New-WpmFacts `
+  -Hwnd '0xf' -Family 'chromium' -RequiredLevel 2 -FactsMeasured $true -AmbiguousTarget $true -AmbiguousCount 3 -UiaTreeEmpty $true)) @{ channel = 'refuse'; refusal = 'ambiguous_target' }
+
 # And a usable door still outranks every diagnosis: these codes only replace the terminal
 # refusal, never a working channel.
 Assert-Case 'message door outranks a thrown probe' (Get-WpmChannelDecision (New-WpmFacts `
