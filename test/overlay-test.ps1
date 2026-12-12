@@ -1,4 +1,4 @@
-# overlay-test.ps1 -- measure the task_54 promises, not eyeball them.
+﻿# overlay-test.ps1 -- measure the task_54 promises, not eyeball them.
 #
 # THE PROMISES, each one a syscall answer rather than a screenshot:
 #   1. the trio is ON the window (ex-style read-back: TOPMOST|NOACTIVATE|TRANSPARENT)
@@ -204,6 +204,55 @@ if (-not (Test-WpmPixelReady)) {
         } finally { [void][WpmWin]::FreeHbitmap($hbmp) }
       }
     }
+  }
+}
+
+# 2d: THE OVERLAP MEASUREMENT, in all three of its states. The point of this arm is the one that is
+# easy to get wrong: a surface that is NOT over the rectangle must not be reported. The marker spends
+# most of its life parked at (-2000,-2000), so "the hwnd exists" is not the same question as "it is in
+# the picture", and a check that answered the first would teach the model to distrust its screenshots.
+$mkNow = Get-WpmOverlayMarker
+if (-not $mkNow.ok -or $mkNow.offscreen) {
+  $skip++
+  "  SKIP  surface overlap: the marker is not on screen to overlap anything ($($mkNow.reason))"
+} else {
+  $ovOn = Get-WpmSurfaceOverlap -Left ([int]$mkNow.left) -Top ([int]$mkNow.top) `
+    -Right ([int]($mkNow.left + $mkNow.width)) -Bottom ([int]($mkNow.top + $mkNow.height))
+  $ovNames = @($ovOn.surfaces | ForEach-Object { [string]$_.surface })
+  Assert-Ov 'surface overlap: the marker IS reported when it covers the rectangle' ($ovNames -contains 'overlay') ("surfaces=" + ($ovNames -join ','))
+  Assert-Ov 'surface overlap: the affinity state says the overlapped surface is excluded' `
+    ([string]$ovOn.affinity -eq 'wda-exclude') ("affinity=" + $ovOn.affinity)
+
+  # ... and the same rectangle while the marker is parked off screen reports NOTHING. This is the
+  # negative half; without it the arm above would pass for a "window exists" implementation.
+  [void](Set-WpmOverlayMarker -X -2000 -Y -2000 -Hide)
+  Start-Sleep -Milliseconds 400
+  $ovOff = Get-WpmSurfaceOverlap -Left ([int]$mkNow.left) -Top ([int]$mkNow.top) `
+    -Right ([int]($mkNow.left + $mkNow.width)) -Bottom ([int]($mkNow.top + $mkNow.height))
+  Assert-Ov 'surface overlap: a marker parked off screen is NOT reported (presence is not overlap)' `
+    (@($ovOff.surfaces).Count -eq 0) ("surfaces=" + (@($ovOff.surfaces | ForEach-Object { $_.surface }) -join ',') + " affinity=" + $ovOff.affinity)
+
+  # The measurement must be cheap enough to sit in the capture path on every screenshot. Three syscalls
+  # per live surface is the whole budget; if this ever grows a tree walk, the arm below is what says so.
+  $ovSw = [System.Diagnostics.Stopwatch]::StartNew()
+  for ($i = 0; $i -lt 20; $i++) {
+    [void](Get-WpmSurfaceOverlap -Left 0 -Top 0 -Right 100 -Bottom 100)
+  }
+  $ovSw.Stop()
+  $ovMs = [Math]::Round($ovSw.Elapsed.TotalMilliseconds / 20.0, 3)
+  Assert-Ov 'surface overlap: the measurement costs under 5ms per call' ($ovMs -lt 5.0) ("avgMs=$ovMs")
+
+  # The screenshot result must carry the measurement, not only the helper: this is the field the model
+  # reads, and a helper nobody calls is not a feature.
+  $shotRes = Get-WpmScreenshot -Hwnd $base -Keep 3
+  if (-not $shotRes.ok) {
+    $skip++
+    "  SKIP  screenshot: the capture refused ($($shotRes.reason))"
+  } else {
+    Assert-Ov 'screenshot: the result carries overlayExclusion' ($null -ne $shotRes.overlayExclusion) ("overlayExclusion=" + $shotRes.overlayExclusion)
+    Assert-Ov 'screenshot: the result carries the surfaces list' ($null -ne $shotRes.surfaces) ("surfaces=" + (@($shotRes.surfaces).Count))
+    Assert-Ov 'screenshot: overlayExclusion is one of the three documented states' `
+      (@('wda-exclude', 'unsupported-build', 'none') -contains [string]$shotRes.overlayExclusion) ([string]$shotRes.overlayExclusion)
   }
 }
 

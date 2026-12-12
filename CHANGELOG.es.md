@@ -21,6 +21,41 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0-rc.4 — 2026-12-13
+
+### "Is one of my layers on top of this capture?" — asked of the window, at capture time
+
+`Get-WpmSurfaceOverlap` walks this plugin's own two live surfaces and answers which of them intersect a
+rectangle, plus what the OS says about their affinity. It runs inside `Get-WpmScreenshot`, **before** the
+BitBlt, and both facts ride back on the result as `overlayExclusion` and `surfaces`.
+
+The distinction the helper exists for: **a window existing is not a window overlapping.** The marker
+spends most of its life parked at `(-2000,-2000)` and the HUD is destroyed between calls, so a check
+that only asked "is the hwnd non-zero" would report an overlap that is not in the picture and teach the
+model to distrust its own screenshots. Every condition is a syscall answer — the hwnd is non-zero, the
+window still exists, `GetWindowRect` succeeds, and the rect strictly intersects (an edge exactly on the
+capture edge contributes no pixel).
+
+`overlayExclusion` carries the three states this feature keeps apart everywhere else:
+
+| value | meaning |
+| --- | --- |
+| `wda-exclude` | every overlapping surface of ours is out of the capture |
+| `unsupported-build` | the OS cannot do it at all, so an overlapping surface IS in the picture |
+| `none` | the surfaces are in the capture, or nothing of ours overlaps this rectangle |
+
+The measurement sits on the capture path, so it was given a budget rather than a promise: three syscalls
+per live surface, asserted under 5 ms per call.
+
+### Assertions
+
+`test/overlay-test.ps1` grows five arms and the negative half is the one that matters: the marker is
+reported when it covers the rectangle; the affinity state says `wda-exclude`; **a marker parked off
+screen is not reported** (this is the arm that fails for a "window exists" implementation — verified by
+disabling the intersection test, which turns it red with `surfaces=overlay`); the measurement costs
+under 5 ms; and the screenshot result carries both fields with `overlayExclusion` in the documented set.
+`29 passed, 0 failed, 0 skipped`; `npm run check` is **GATE GREEN**.
+
 ## 0.32.0-rc.3 — 2026-12-13
 
 ### The HUD leaves the capture too, and the BOM lesson that came with it

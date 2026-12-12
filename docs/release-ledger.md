@@ -107,8 +107,8 @@ nobody wrote.
 | check | result |
 |---|---|
 | npm versions | 91 |
-| git tags (`v*`) | 93 |
-| GitHub Releases | 89 |
+| git tags (`v*`) | 94 |
+| GitHub Releases | 90 |
 | dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `latest`=0.27.2, `next`=0.27.2, `rc`=0.32.0-rc.2 |
 | versions with no `gitHead` | 10: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |

@@ -2076,6 +2076,49 @@ function Resolve-WpmSnapshotLabel {
   return @{ ok = $true; stale = $false; element = $el; patternKind = $kind; row = $row; snapId = $snap.snapId }
 }
 
+# 0.32.0: WHICH OF THIS PLUGIN'S OWN SURFACES ARE ON TOP OF A RECTANGLE -- measured at the moment of
+# the capture, not inferred from "a window exists". The distinction is the whole point of the action:
+# the marker spends most of its life parked at (-2000,-2000) and the HUD is destroyed between calls,
+# so a check that only asks "is the hwnd non-zero" would report an overlap that is not there and make
+# the model distrust its own picture. Every condition below is a syscall answer: the hwnd is non-zero,
+# the window still exists, GetWindowRect succeeds, and the rect INTERSECTS.
+#
+# affinity reports what the OS says, in the three states the rest of this feature keeps apart:
+#   'wda-exclude'       both live surfaces are out of the capture (nothing of ours can be in the pixels)
+#   'unsupported-build' the OS cannot do it at all, so any overlapping surface IS in the picture
+#   'none'              the surfaces are in the capture (either never applied, or readback failed)
+# When no surface overlaps, the affinity of an absent window is not a fact about the picture, so the
+# field stays 'none' and `surfaces` being empty is the answer the caller reads.
+function Get-WpmSurfaceOverlap {
+  param([int]$Left, [int]$Top, [int]$Right, [int]$Bottom)
+  $found = @()
+  $pairs = @(
+    @{ name = 'overlay'; hwnd = [int64][WpmCtl]::OverlayHwnd; affinity = [int][WpmCtl]::OverlayAffinity },
+    @{ name = 'hud';     hwnd = [int64][WpmCtl]::HudHwnd;     affinity = [int][WpmCtl]::HudAffinity }
+  )
+  foreach ($p in $pairs) {
+    $h = [IntPtr]$p.hwnd
+    if ($p.hwnd -eq 0 -or -not [WpmWin]::IsWindow($h)) { continue }
+    $rc = New-Object 'WpmWin+RECT'
+    if (-not [WpmWin]::GetWindowRect($h, [ref]$rc)) { continue }
+    # Intersection is strict: a window whose edge is exactly on the capture edge contributes no pixel.
+    if ($rc.Right -le $Left -or $rc.Left -ge $Right -or $rc.Bottom -le $Top -or $rc.Top -ge $Bottom) { continue }
+    $found += @{
+      surface = $p.name
+      left = [int]$rc.Left; top = [int]$rc.Top; right = [int]$rc.Right; bottom = [int]$rc.Bottom
+      affinity = $p.affinity
+    }
+  }
+  $state = 'none'
+  if ($found.Count -gt 0) {
+    $allExcluded = $true
+    foreach ($f in $found) { if ($f.affinity -ne [int][WpmWin]::WDA_EXCLUDEFROMCAPTURE) { $allExcluded = $false } }
+    if ($allExcluded) { $state = 'wda-exclude' }
+    elseif (-not [WpmWin]::CaptureAffinitySupported()) { $state = 'unsupported-build' }
+  }
+  return @{ surfaces = $found; affinity = $state }
+}
+
 function Get-WpmScreenshot {
   <#
     CopyFromScreen over the DWM frame (or the virtual screen on explicit request) and return the
@@ -2110,6 +2153,11 @@ function Get-WpmScreenshot {
   $bmp = $null
   $resized = $null
   $hbmp = [IntPtr]::Zero
+  # THE OVERLAP IS MEASURED AT THE MOMENT OF THE CAPTURE, before the BitBlt and not after: a surface
+  # that appears between the read and the capture would be reported as absent while being in the
+  # picture, and the marker's auto-hide moves it on a 16ms pump. The call is three syscalls per live
+  # surface (IsWindow + GetWindowRect) and is folded into latencyMs like everything else.
+  $overlap = Get-WpmSurfaceOverlap -Left ([int]$frame.left) -Top ([int]$frame.top) -Right ([int]$frame.right) -Bottom ([int]$frame.bottom)
   # THE PATH IS REPORTED, NEVER SWAPPED SILENTLY. Same discipline as `frame`: 'dwm' versus 'win32' is a
   # coordinate fact, and 'bitblt' versus 'gdiplus' is a content fact (a 32bppRgb surface instead of
   # 32bppArgb, and any difference in what an occluded window paints). A caller comparing two screenshots
@@ -2198,6 +2246,7 @@ function Get-WpmScreenshot {
       imageSize = @{ width = [int]$imgW; height = [int]$imgH }
       scale = $scale; identity = ($scale -eq 1.0); frame = $frame.frame
       captureBackend = $captureBackend; captureNote = $captureNote
+      overlayExclusion = [string]$overlap.affinity; surfaces = @($overlap.surfaces)
       dpiAware = [bool]$script:WpmDpiAware; bytes = [long]$bytes; shotsKeep = $keepN
       capturedAtUtcMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
   } finally {
