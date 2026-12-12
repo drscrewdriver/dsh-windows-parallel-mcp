@@ -18,6 +18,33 @@ one is a promise to anyone installing it.
 
 
 
+## 0.27.2 — 2026-12-13
+
+### A ledger for the four places a release lives
+
+Every version in this repository is real in four independent places: the npm packument (what people
+install), the git tag (what the code was), the release-workflow run (what was verified), and the
+GitHub Release (what a human reads). Nothing compared them. That is how `0.25.1` shipped with no
+`gitHead` and a red tag run, and how 46 Releases carried an auto-generated `**Full Changelog**` body
+that no gate could see.
+
+`docs/release-ledger.md` is now generated from those four sources by `scripts/release-ledger.mjs`
+(`npm run ledger`), one row per published version, and `npm run ledger:check` fails when the file
+and the sources disagree. The registry is required to build it, so the check arm reports a **named
+skip** rather than a failure when the machine is offline — a gate that reddens on a plane is a gate
+people learn to ignore.
+
+### What the first run found, stated rather than fixed
+
+- **8 versions carry no `gitHead`**: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`,
+  `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`. They were published from outside git; the registry cannot
+  say which commit they were, and that is permanent.
+- **19 versions have no CI run at all** (hand-published, or tagged before the workflow existed) and
+  **13 have a red one**. Those are history; the ledger's job is to stop the next one being invisible.
+
+No contract change: `ACTIONS` is still nineteen, the refusal vocabulary is unchanged, and the
+shipped tool surface is byte-identical. This is a measurement release.
+
 ## 0.27.1 — 2026-12-12
 
 ### The fade and the translucency shipped in 0.27.0; nothing asserted them
