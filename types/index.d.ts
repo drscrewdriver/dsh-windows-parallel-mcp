@@ -187,6 +187,8 @@ export interface WpmArgs {
   intent?: string;
   fullScreen?: boolean;
   maxWidth?: number;
+  /** screenshot only (default false): outline the captured rectangle for ~400ms. Opt-in, and excluded from the capture it outlines. */
+  markRegion?: boolean;
   // ---- 0.7.0: launch / clipboard / window ----
   target?: string;
   args?: string;

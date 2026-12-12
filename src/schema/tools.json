@@ -702,6 +702,11 @@
             "maximum": 7680,
             "default": 0,
             "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest."
+          },
+          "markRegion": {
+            "type": "boolean",
+            "default": false,
+            "description": "screenshot only (default false): outline the captured rectangle for ~400ms, so which part of the desktop the image covers is answerable by looking. Clamped to the capture; too thin (<8px) or outside falls back to the whole capture (fellBack). Excluded from that capture."
           }
         },
         "required": [],

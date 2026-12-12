@@ -979,6 +979,21 @@ public static class WpmCtl {
     public static string RailLang = "";      // the language it resolved to
     public static volatile bool RailBreathOn = true;   // paused does not breathe
     public static volatile int RailBreathAlpha = 140;  // what the pump last applied
+    // ---- 0.31.0-rc.4: the capture-outline flash (flash.ps1) ---------------------------------------
+    public static volatile bool FlashOn = false;
+    public static long FlashHwnd = 0;
+    public static int FlashAffinity = -1;
+    public static double FlashAlpha = 0.0;   // plain static: volatile is illegal on double in C#
+    public static volatile int FlashLeft = 0;
+    public static volatile int FlashTop = 0;
+    public static volatile int FlashRight = 0;
+    public static volatile int FlashBottom = 0;
+    public static string FlashReason = "";
+    public static long FlashAtMs = 0;   // when this flash started, read by its own pump
+    // 0.31.0-rc.4: when the pump shut its own dispatcher down. A self-ending surface has to record that it
+    // ended, because "the window is gone" and "the thread that owned it is gone" are different facts and
+    // the first one was true for a whole session while the second was false.
+    public static long FlashEndedAtMs = 0;
 
     /// <summary>
     /// N5's ONE implementation. t goes 0..1 over durMs from the transition start; below 1 the core line
@@ -1005,6 +1020,53 @@ public static class WpmCtl {
         int s = (int)Math.Round(minSide * 0.059);
         if (s < 40) return 40;
         return s > 96 ? 96 : s;
+    }
+
+    // ---- 0.31.0-rc.4: D's second borrowed item -- the flash that outlines the capture -------------
+    /// <summary>
+    /// WHICH RECTANGLE THE FLASH OUTLINES. The plan's rule, in one pure function so both the window and
+    /// the suite compute it the same way: clamp the requested region to the capture rectangle, and fall
+    /// back to the WHOLE capture when the result is degenerate (a short side under 8 px).
+    ///
+    /// The fallback is the important half. A 3-px-wide outline around a 2-px sliver is not a highlight,
+    /// it is a stray line the owner cannot associate with anything -- so "too small to be worth drawing"
+    /// resolves to "draw the frame you actually captured", which is always meaningful and always true.
+    /// </summary>
+    public static int[] FlashRegion(int left, int top, int right, int bottom, int capLeft, int capTop, int capRight, int capBottom)
+    {
+        int l = left < capLeft ? capLeft : left;
+        int t = top < capTop ? capTop : top;
+        int r = right > capRight ? capRight : right;
+        int b = bottom > capBottom ? capBottom : bottom;
+        int w = r - l;
+        int h = b - t;
+        if (w < 8 || h < 8)
+        {
+            // Degenerate: the capture itself is the region. Never an empty or sub-pixel rectangle.
+            return new int[] { capLeft, capTop, capRight, capBottom };
+        }
+        return new int[] { l, t, r, b };
+    }
+
+    /// <summary>
+    /// THE FLASH ENVELOPE, in three phases, because a flash is an EVENT and not a gradient: a wind-up
+    /// (nothing visible yet, the eye is given a moment to notice something is about to happen), a burst
+    /// (full strength, short), and a fade (linear to zero). Returns 0..1.
+    ///
+    /// A single ease-in-out curve would make the burst the middle of a slow swell, which reads as "the
+    /// screen is breathing" -- exactly the wrong message for a one-shot event.
+    /// </summary>
+    public static double FlashEnvelope(int elapsedMs)
+    {
+        if (elapsedMs <= 0) return 0.0;
+        const int WINDUP = 80;
+        const int BURST = 120;
+        const int FADE = 200;
+        if (elapsedMs < WINDUP) return (double)elapsedMs / (double)WINDUP;
+        if (elapsedMs < WINDUP + BURST) return 1.0;
+        int intoFade = elapsedMs - WINDUP - BURST;
+        if (intoFade >= FADE) return 0.0;
+        return 1.0 - (double)intoFade / (double)FADE;
     }
 
     /// <summary>

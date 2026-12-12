@@ -18,6 +18,35 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.4 — 2026-12-13
+
+### The flash outlines the rectangle that was actually taken
+
+`screenshot` can now draw what it captured: `markRegion` puts a 2px outline around the rectangle for a
+moment, so "which part of the screen did the model get" is answerable by looking instead of by reading
+coordinates. Opt-in, because a flash on every capture would be a disturbance nobody asked for.
+
+The interesting half is the region rule, not the drawing. A full-screen capture requests nothing, and a
+window capture is clipped by the desktop it sits on, so the outline is clamp-then-fall-back: the requested
+rectangle is clipped to the capture, and a sliver too small to be worth drawing (short side under 8px) or
+one entirely outside falls back to the whole capture — which is always meaningful, and is **reported** as a
+fallback rather than passed off as the request.
+
+The envelope is three phases, not a gradient. A flash is an event: 80 ms wind-up, 120 ms burst, 200 ms
+linear fade. One ease-in-out curve would make the burst the middle of a slow swell, which reads as the
+screen breathing — the wrong message for a one-shot.
+
+**The window ends itself, and that turned out to have a second half.** Closing the window is not enough:
+`Dispatcher.Run()` is a message loop, not a window-lifetime scope, and this window is the runspace's only
+one and has no owner, so WPF never shuts the loop down. The timer stopped, the window vanished, and the
+thread plus its hwnd lived until the process died — three arms were red for exactly that reason. A
+self-ending surface has to be the one that says it is done: it records `FlashEndedAtMs`, then calls
+`InvokeShutdown()`. The HUD never needed this because `Stop-WpmHud` shuts it down from the outside.
+
+`test/flash-test.ps1`: 27 assertions across the region rule (clamp, partial, too-thin, too-short, outside),
+the envelope (eight samples including a negative elapsed), and the live window (real hwnd, capture-excluded
+read back as 17, gone 900 ms later with no hwnd left behind, and a second flash that also ends).
+
 ## 0.31.0-rc.3 — 2026-12-13
 
 ### The band breathes, and the floor does not

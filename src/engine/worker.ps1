@@ -379,6 +379,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
       }
       'screenshot' {
         $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action screenshot `
+          -MarkRegion ([bool](Get-Arg $req 'markRegion' $false)) `
           -FullScreen ([bool](Get-Arg $req 'fullScreen' $false)) `
           -MaxWidth ([int](Get-Arg $req 'maxWidth' 0)) `
           -ShotsKeep ([int](Get-Arg $req 'shotsKeep' 10))

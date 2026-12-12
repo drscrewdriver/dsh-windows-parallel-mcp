@@ -250,6 +250,10 @@ function Invoke-WpmAction {
     [switch]$KeyInject,
     [int]$TakeoverArmMs = 800,
     [int]$HudDoneMs = 1500,
+    # 0.31.0-rc.4: outline the captured rectangle for a moment. OPT-IN, because a flash on every
+    # capture would be a disturbance the owner never asked for -- and it is a decoration, so it must
+    # never change what the screenshot returns.
+    [switch]$MarkRegion,
     # 0.29.0: the HUD's language, resolved by the Node half (Node's Intl is the only locale source that
     # half has) and passed through untouched. Empty means "nobody said", which hud.ps1 resolves to
     # English -- not to this machine's locale, because guessing is how a Japanese desktop gets German.
@@ -466,6 +470,19 @@ function Invoke-WpmAction {
         $result.refusal = 'action_failed'; $result.reason = [string]$shot.reason
         $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
         return $result
+      }
+      # 0.31.0-rc.4: THE OUTLINE FOLLOWS THE IMAGE, not the request. The rect comes from the shot
+      # itself (screenRect), so a full-screen capture and a window capture are both outlined at the
+      # region that was really taken -- and the flash can never disagree with the picture.
+      if ($MarkRegion -and $shot.screenRect) {
+        . (Join-Path $PSScriptRoot 'flash.ps1')
+        $fr = Get-WpmFlashRect -Left ([int]$shot.screenRect.left) -Top ([int]$shot.screenRect.top) `
+          -Right ([int]$shot.screenRect.right) -Bottom ([int]$shot.screenRect.bottom) `
+          -CapLeft ([int]$shot.screenRect.left) -CapTop ([int]$shot.screenRect.top) `
+          -CapRight ([int]$shot.screenRect.right) -CapBottom ([int]$shot.screenRect.bottom)
+        $result.markRegion = $fr
+        $flash = Start-WpmFlash -Left ([int]$fr.left) -Top ([int]$fr.top) -Right ([int]$fr.right) -Bottom ([int]$fr.bottom)
+        $result.flash = @{ started = [bool]$flash.started; hwnd = [string]$flash.hwnd; affinity = [int]$flash.affinity }
       }
       $result.ok = $true
       $result.detail = 'screenshot: read only, no action taken'
