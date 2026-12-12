@@ -422,6 +422,18 @@ try {
       $btn.Content = (W 'btnDone')
       $btn.IsEnabled = $false
     }
+    # A REUSED WINDOW MUST NOT KEEP THE PREVIOUS STEP'S VERDICT. 0.30.0-rc.1 stops tearing the HUD down
+    # at the end of every call, so the same window carries 'done' (green, faded, button disabled) into the
+    # NEXT step of the turn. Two things have to be undone the moment the phase goes back to 'arming', and
+    # both are appearance-only: the fade schedule (otherwise the second step starts at whatever opacity
+    # the first one finished at -- measured: a full ramp left the window at 0.0, i.e. invisible) and the
+    # published opacity (so an arm reading HudOpacity is reading this step, not the last one).
+    if ($phase -eq 'arming' -and $lastPhase -ne 'arming') {
+      [WpmCtl]::HudFadeAtMs = -1
+      [WpmCtl]::HudFadeDurMs = 0
+      $win.Opacity = 1.0
+      [WpmCtl]::HudOpacity = 1.0
+    }
     $lastPhase = $phase
     # FADE-OUT. Driven off HudElapsedMs, the clock the pump already reads, so a caller can ask for the
     # opacity at any point of the ramp without sleeping and a test can assert the curve exactly.
@@ -520,10 +532,37 @@ try {
 '@
 
 function Start-WpmHud {
-  param([string]$Action = 'action', [int]$MaxMs = 10000, [int]$ArmMs = 800, [int]$WaitMs = 3000, [string]$Lang = '')
+  param([string]$Action = 'action', [int]$MaxMs = 10000, [int]$ArmMs = 800, [int]$WaitMs = 3000, [string]$Lang = '',
+    [string]$TurnKey = '', [int]$TurnStep = 0)
   if ($script:WpmHudRunspace -and $script:WpmHudRunspace.RunspaceStateInfo.State -eq 'Opened') {
-    return @{ started = $false; ready = [bool][WpmCtl]::HudOn; reason = 'already running' }
+    # 0.30.0-rc.1: THE SAME TURN REUSES THE WINDOW. Before this, "already running" was answered with
+    # started=false, which every caller reads as "the HUD did not come up" -- true when the previous call
+    # forgot to stop it, and wrong now that a turn deliberately keeps it. The two cases are told apart by
+    # the TURN KEY, not by timing: same key means the same task is still running, so the surface is reset
+    # to arming (its own phase, its own elapsed clock, no inherited fade) and reported ready. A different
+    # key -- or no key at all, which is the pre-0.30 caller and the MCP projection -- means the old
+    # window belongs to a task that is over: it is stopped first, and a new one is built below. Doing it
+    # the other way round would leave a done-phase window on screen for the first action of a new task,
+    # which is the one failure this design has.
+    $sameTurn = $TurnKey -and ([string][WpmCtl]::HudTurnKey -eq $TurnKey) -and [bool][WpmCtl]::HudOn
+    if ($sameTurn) {
+      [WpmCtl]::HudTurnKey = $TurnKey
+      [WpmCtl]::HudTurnStep = $TurnStep
+      [WpmCtl]::HudReuses = [int][WpmCtl]::HudReuses + 1
+      [WpmCtl]::HudFadeAtMs = -1
+      [WpmCtl]::HudFadeDurMs = 0
+      [WpmCtl]::HudElapsedMs = 0
+      [WpmCtl]::InjectedChars = 0
+      [void](Set-WpmHudPhase -Phase 'arming' -Action $Action -MaxMs $MaxMs -ElapsedMs 0)
+      return @{ started = $true; ready = $true; reused = $true; reason = 'same turn: the window was reused' }
+    }
+    [void](Stop-WpmHud)
   }
+  # A NEW WINDOW STARTS WITH A CLEAN COUNT. The reuse counter belongs to one window's life; carrying it
+  # across a teardown would make "this turn reused the window twice" unreadable from the outside.
+  [WpmCtl]::HudReuses = 0
+  [WpmCtl]::HudTurnKey = $TurnKey
+  [WpmCtl]::HudTurnStep = $TurnStep
   [WpmCtl]::Reason = ''
   [WpmCtl]::HudPhase = 'arming'
   [WpmCtl]::HudAction = $Action
@@ -548,7 +587,7 @@ function Start-WpmHud {
   $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::Default
   $rs.Open()
   if ($rs.RunspaceStateInfo.State -ne 'Opened') {
-    return @{ started = $false; ready = $false; reason = "runspace failed to open: $($rs.RunspaceStateInfo)" }
+    return @{ started = $false; ready = $false; reused = $false; reason = "runspace failed to open: $($rs.RunspaceStateInfo)" }
   }
   $ps = [PowerShell]::Create()
   $ps.Runspace = $rs
@@ -557,7 +596,9 @@ function Start-WpmHud {
   $script:WpmHudRunspace = $rs
   $script:WpmHudPowerShell = $ps
   $st = Get-WpmHudState -WaitMs $WaitMs
-  return @{ started = [bool]$st.running; ready = [bool]$st.running; reason = [string]$st.reason; state = $st }
+  # `reused` is always present, false for a fresh window: the arms read it under StrictMode, and a key
+  # that is missing on one branch and present on another is a difference the caller has to special-case.
+  return @{ started = [bool]$st.running; ready = [bool]$st.running; reused = $false; reason = [string]$st.reason; state = $st }
 }
 
 function Get-WpmHudState {

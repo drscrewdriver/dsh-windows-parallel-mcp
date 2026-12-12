@@ -240,6 +240,12 @@ function Invoke-WpmAction {
     # half has) and passed through untouched. Empty means "nobody said", which hud.ps1 resolves to
     # English -- not to this machine's locale, because guessing is how a Japanese desktop gets German.
     [string]$HudLanguage = '',
+    # 0.30.0-rc.1: which turn this action belongs to, and which step of it. Empty means "no turn" -- the
+    # pre-0.30 caller, the MCP projection and every suite that calls the engine directly -- and then the
+    # HUD is created and destroyed around this one call, exactly as it was. A key that matches the live
+    # window's turn reuses it instead, so a click/type/screenshot sequence shows ONE surface.
+    [string]$TurnKey = '',
+    [int]$TurnStep = 0,
     # ---- 0.5.0 read paths and element addressing ------------------------------------------------
     # `Space` is the coordinate space of X/Y for click. 'image' means the numbers came from a
     # screenshot and the ENGINE converts them: the caller never multiplies a scale factor, which is
@@ -735,7 +741,7 @@ function Invoke-WpmAction {
     Reset-WpmTakeoverAbort | Out-Null
     $armClamped = [Math]::Max(0, [Math]::Min(5000, $TakeoverArmMs))
     $maxClamped = [Math]::Max(500, [Math]::Min(60000, $TakeoverMaxMs))
-    $hud = Start-WpmHud -Action $Action -MaxMs $maxClamped -ArmMs $armClamped -Lang $HudLanguage
+    $hud = Start-WpmHud -Action $Action -MaxMs $maxClamped -ArmMs $armClamped -Lang $HudLanguage -TurnKey $TurnKey -TurnStep $TurnStep
     $hudStarted = [bool]$hud.ready
     $facts.hudReady = $hudStarted
     if ($facts.keyInjectRequested -and $hudStarted -and -not $facts.elevatedTarget) {
@@ -1298,7 +1304,13 @@ function Invoke-WpmAction {
       Set-WpmHudPhase -Phase 'done' -ElapsedMs ([int]$result.takeoverMs) | Out-Null
       $dwell = if ($result.refusal) { 120 } else { [Math]::Max(0, [Math]::Min(5000, $HudDoneMs)) }
       if ($dwell -gt 0) { Start-Sleep -Milliseconds $dwell }
-      [void](Stop-WpmHud)
+      # 0.30.0-rc.1: THE TURN KEEPS ITS WINDOW. This is the normal-completion path, and only this one:
+      # the three refusal paths above still stop the HUD immediately, because a refused action leaves no
+      # task to draw. When a turn key was supplied the window stays, showing 'done', and the NEXT step of
+      # the same turn resets it to 'arming' inside Start-WpmHud -- so the owner sees one surface that
+      # changes state instead of N surfaces that each announce the same thing. With no turn key (the
+      # pre-0.30 caller, the MCP projection) this line behaves exactly as it did before: stop.
+      if (-not $TurnKey) { [void](Stop-WpmHud) }
     }
   }
 

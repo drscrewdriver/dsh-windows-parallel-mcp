@@ -463,31 +463,50 @@ pass = run('hud language is resolved once, and the MCP half inherits it', () => 
   };
 }) && pass;
 
-// 0.30.0-rc.0. The turn object is INTERNAL in this rc: it is recorded and forwarded, and the engine
-// ignores it. That is the whole pixel promise -- "the HUD is byte-identical to 0.29.0" is only true
-// while nothing on the engine side reads the new fields, so the promise is pinned as text rather than
-// left to a reviewer to notice. 0.30.0-rc.1 flips this deliberately (Start-WpmHud starts reading
-// turnKey); the arm failing at that point is the signal to update it, not a bug.
-pass = run('the turn object is internal: no engine file reads it yet', () => {
-  const engineFiles = ['hud.ps1', 'overlay.ps1', 'worker.ps1', 'engine.ps1'];
-  const readers = [];
-  for (const f of engineFiles) {
-    const src = readFileSync(new URL('../src/engine/' + f, import.meta.url), 'utf8');
-    // A comment may name the field (the engine's own notes do); a READ is what would change pixels.
-    for (const line of src.split('\n')) {
-      if (/^\s*#/.test(line)) continue;
-      if (/turnKey|turnStep|turnStartedAt/.test(line)) readers.push(f + ': ' + line.trim().slice(0, 90));
-    }
-  }
-  const host = readFileSync(new URL('../lib/turn.js', import.meta.url), 'utf8');
-  const wired = /TurnTracker/.test(readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8'));
+// 0.30.0. The turn object is forwarded, and 0.30.0-rc.1 made the ENGINE start reading it -- which is
+// exactly the flip the previous version of this arm existed to announce (it asserted "no engine file
+// reads it yet", so that the rc.0 pixel promise was pinned rather than left to a reviewer). The arm is
+// therefore inverted, not deleted: what has to stay true now is that the turn reaches the HUD ONLY
+// through the declared path, and that the window's appearance still depends on nothing else.
+//
+// WHY THIS IS A GATE AND NOT A TEST. The failure mode is silent: someone adds `turnStartedAt` to a
+// colour calculation "for the progress overlay", every suite still passes, and the HUD's pixels start
+// depending on wall-clock time -- the one input this surface must never take, because it makes every
+// screenshot arm flaky. Text-level, like the arm it replaces.
+pass = run('the turn reaches the HUD through the declared path and nothing else', () => {
   const problems = [];
-  if (readers.length) problems.push('an engine file already reads the turn fields: ' + readers.join(' | '));
-  if (!wired) problems.push('lib/index.js does not use TurnTracker -- the object is not actually recorded');
-  if (!/export function turnFields/.test(host)) problems.push('lib/turn.js no longer exports turnFields');
+  const read = (f) => readFileSync(new URL('../src/engine/' + f, import.meta.url), 'utf8');
+  // (a) the plumbing exists end to end: worker forwards, engine accepts, Start-WpmHud takes it.
+  const worker = read('worker.ps1');
+  if (!/-TurnKey \(\[string\]\(Get-Arg \$req 'turnKey'/.test(worker)) problems.push('worker.ps1 no longer forwards turnKey');
+  const engine = read('engine.ps1');
+  if (!/\[string\]\$TurnKey/.test(engine)) problems.push('engine.ps1 does not accept -TurnKey');
+  if (!/Start-WpmHud [^\n]*-TurnKey \$TurnKey/.test(engine)) problems.push('engine.ps1 does not pass the turn to Start-WpmHud');
+  const hud = read('hud.ps1');
+  if (!/\[string\]\$TurnKey = ''/.test(hud)) problems.push('Start-WpmHud does not declare -TurnKey');
+  // (b) the window is reused ONLY on a matching key. A reuse branch that fired without comparing would
+  // turn every second call of every session into the same window, including across unrelated tasks.
+  if (!/sameTurn = \$TurnKey -and \(\[string\]\[WpmCtl\]::HudTurnKey -eq \$TurnKey\)/.test(hud)) {
+    problems.push('the reuse branch no longer compares the turn key');
+  }
+  // (c) a turn end still tears the window down: with no key the old behaviour must be untouched.
+  if (!/if \(-not \$TurnKey\) \{ \[void\]\(Stop-WpmHud\) \}/.test(engine)) {
+    problems.push('the done path no longer stops the HUD when no turn key was supplied');
+  }
+  // (d) the HUD must not take wall-clock input: the only clock it may read is HudElapsedMs, which the
+  // host drives. A DateTimeOffset inside hud.ps1 would make the surface time-dependent.
+  const wallClock = hud.split('\n').filter((l) => !/^\s*#/.test(l) && /DateTime(Offset)?\.(Utc)?Now/.test(l));
+  if (wallClock.length) problems.push('hud.ps1 reads wall-clock time: ' + wallClock.map((l) => l.trim().slice(0, 70)).join(' | '));
+  // (e) the host half still records it (the reason turn.js exists at all).
+  if (!/TurnTracker/.test(readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8'))) {
+    problems.push('lib/index.js does not use TurnTracker -- the object is not actually recorded');
+  }
+  if (!/export function turnFields/.test(readFileSync(new URL('../lib/turn.js', import.meta.url), 'utf8'))) {
+    problems.push('lib/turn.js no longer exports turnFields');
+  }
   return {
     ok: problems.length === 0,
-    out: problems.length ? problems.join('; ') : 'recorded in the host half, forwarded, and read by nothing on the engine side',
+    out: problems.length ? problems.join('; ') : 'turnKey: worker -> engine -> Start-WpmHud, reuse only on a matching key, no wall clock in the HUD',
   };
 }) && pass;
 

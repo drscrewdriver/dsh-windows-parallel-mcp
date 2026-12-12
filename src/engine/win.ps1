@@ -682,6 +682,19 @@ public static class WpmCtl {
     public static string AbortChordLabel = "";
     public static volatile int HudElapsedMs = 0;
     public static volatile int HudMaxMs = 0;
+    // 0.30.0-rc.1: WHICH TURN the live HUD belongs to, and which step of it last touched the surface.
+    // The window is no longer created and destroyed around one call; it is reused while the turn is the
+    // same, so the surface has to be able to say which turn it is showing. A plain static (not volatile)
+    // for the same reason HudPhase is one: a reference write is atomic, and volatile is illegal on
+    // string in C#. HudTurnStep is what the pump PUBLISHES on the done tick, not what the host asked for
+    // -- the arm that asserts "step 2 of the same turn reuses the window" has to read the number the
+    // window got, or a reused window that never re-drew its counter would still pass.
+    public static string HudTurnKey = "";
+    public static volatile int HudTurnStep = 0;
+    // How many times this window was REUSED instead of created. Zero for the first action of a turn,
+    // one for the second, and so on. Counted here because "the hwnd did not change" has a benign
+    // explanation too (a slow destroy), and this number has none.
+    public static volatile int HudReuses = 0;
     // Fade-out schedule, in the SAME clock the pump already reads (HudElapsedMs), not in wall time. The
     // HUD has no clock of its own -- the host drives elapsed, and a test that wants opacity at t=+120ms of
     // a fade must be able to ask for exactly that without sleeping. -1 / 0 means "no fade": the window

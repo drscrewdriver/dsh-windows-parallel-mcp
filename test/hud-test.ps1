@@ -380,6 +380,60 @@ Ok 'i18n: an unknown language starts rather than refusing' ([bool]$xxStart.ready
 Ok 'i18n: an unknown language falls back to English, not to the system locale' `
   ([string][WpmCtl]::HudLang -eq 'en') ('lang=' + [WpmCtl]::HudLang)
 [void](Stop-WpmHud -WaitMs 1500)
+Start-Sleep -Milliseconds 250
+
+# ---- 0.30.0-rc.1: the same turn REUSES the window, a different turn does not --------------------
+# Three claims, and each of them can be false while the surface still looks right:
+#   (a) two actions in one turn share ONE window -- the point of the whole rc. Measured by hwnd, not by
+#       "it seemed to stay": a destroyed-and-recreated window can reuse a handle value, but it cannot do
+#       so while HudReuses counts up and HudOn never drops in between;
+#   (b) the reused window starts the next step in ARMING, not carrying the previous step's green 'done'
+#       -- this is the one real risk of not tearing down (findings.md says so before the code existed);
+#   (c) a NEW turn (a different key, or no key at all -- the pre-0.30 caller) gets a NEW window, because
+#       a done-phase surface left over from the last task is exactly what this design must not show.
+$t1 = Start-WpmHud -Action 'step-one' -MaxMs 5000 -ArmMs 0 -TurnKey 'turn-A' -TurnStep 1
+Ok 'turn: the first action of a turn creates a window' ([bool]$t1.ready) ([string]$t1.reason)
+$hwnd1 = [int64][WpmCtl]::HudHwnd
+Ok 'turn: the first action is not a reuse' ([int][WpmCtl]::HudReuses -eq 0) ('reuses=' + [string][WpmCtl]::HudReuses)
+Ok 'turn: the window records the turn it belongs to' ([string][WpmCtl]::HudTurnKey -eq 'turn-A') ('key=' + [string][WpmCtl]::HudTurnKey)
+
+# The previous step ended green, faded and with the button disabled. Reproduce that state deliberately,
+# then ask for the next step of the SAME turn: a reuse that does not reset would keep all three.
+Set-WpmHudPhase -Phase 'done' -Action 'step-one' -MaxMs 5000 -ElapsedMs 5000 | Out-Null
+Set-WpmHudFade -AtMs 0 -DurationMs 160 | Out-Null
+Start-Sleep -Milliseconds 250
+$fadedOpacity = [double][WpmCtl]::HudOpacity
+$t2 = Start-WpmHud -Action 'step-two' -MaxMs 5000 -ArmMs 0 -TurnKey 'turn-A' -TurnStep 2
+Ok 'turn: the second action of the same turn reuses the window' ([bool]$t2.ready -and [bool]$t2.reused) ([string]$t2.reason)
+Ok 'turn: the hwnd is the same window, not a lookalike' ([int64][WpmCtl]::HudHwnd -eq $hwnd1) ('before=' + [string]$hwnd1 + ' after=' + [string][WpmCtl]::HudHwnd)
+Ok 'turn: the reuse is counted, so "same hwnd" cannot be a coincidence' ([int][WpmCtl]::HudReuses -eq 1) ('reuses=' + [string][WpmCtl]::HudReuses)
+Ok 'turn: the reused window is back in arming, not still done' ([string][WpmCtl]::HudPhase -eq 'arming') ('phase=' + [string][WpmCtl]::HudPhase)
+Ok 'turn: the step counter followed the action' ([int][WpmCtl]::HudTurnStep -eq 2) ('step=' + [string][WpmCtl]::HudTurnStep)
+Ok 'turn: the previous step''s fade was cancelled by the reuse' ([int][WpmCtl]::HudFadeAtMs -eq -1) ('fadeAt=' + [string][WpmCtl]::HudFadeAtMs)
+# The fade had really been applied before the reuse (otherwise "cancelled" proves nothing about a ramp
+# nobody scheduled), and the window is opaque again after it.
+Ok 'turn: the fade WAS applied before the reuse (so the reset is measurable)' ($fadedOpacity -lt 0.2) ('opacity=' + [string]$fadedOpacity)
+Start-Sleep -Milliseconds 150
+Ok 'turn: the reused window is opaque again, not inheriting the old ramp' ([double][WpmCtl]::HudOpacity -ge 0.99) ('opacity=' + [string][WpmCtl]::HudOpacity)
+
+# A different turn must NOT reuse: the old window is stopped and a new one built.
+$t3 = Start-WpmHud -Action 'other-task' -MaxMs 5000 -ArmMs 0 -TurnKey 'turn-B' -TurnStep 1
+Ok 'turn: a new turn starts a window rather than reusing the old one' ([bool]$t3.ready -and -not [bool]$t3.reused) ([string]$t3.reason)
+Ok 'turn: the new turn has its own key on the window' ([string][WpmCtl]::HudTurnKey -eq 'turn-B') ('key=' + [string][WpmCtl]::HudTurnKey)
+Ok 'turn: the reuse counter restarted with the new window' ([int][WpmCtl]::HudReuses -eq 0) ('reuses=' + [string][WpmCtl]::HudReuses)
+Ok 'turn: the old window is gone, so no stale surface is left behind' ([int64][WpmCtl]::HudHwnd -ne 0 -and [bool][WpmCtl]::HudOn) ('hwnd=' + [string][WpmCtl]::HudHwnd)
+
+# The pre-0.30 caller supplies NO turn key. That path must behave exactly as it did before this rc:
+# no reuse, and the window is a fresh one every time. This is the arm that keeps the MCP projection and
+# every direct engine caller on the old behaviour.
+[void](Stop-WpmHud -WaitMs 1500)
+Start-Sleep -Milliseconds 250
+$t4 = Start-WpmHud -Action 'no-turn' -MaxMs 5000 -ArmMs 0
+Ok 'turn: a caller with no turn key still gets a window' ([bool]$t4.ready) ([string]$t4.reason)
+Ok 'turn: a caller with no turn key never reuses' (-not [bool]$t4.reused -and [int][WpmCtl]::HudReuses -eq 0) ('reuses=' + [string][WpmCtl]::HudReuses)
+$t5 = Start-WpmHud -Action 'no-turn-again' -MaxMs 5000 -ArmMs 0
+Ok 'turn: two keyless calls do NOT collapse into one window' (-not [bool]$t5.reused -and [int][WpmCtl]::HudReuses -eq 0) ('reuses=' + [string][WpmCtl]::HudReuses)
+[void](Stop-WpmHud -WaitMs 1500)
 
 Write-Output ('hud-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
