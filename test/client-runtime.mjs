@@ -193,7 +193,7 @@ ok('the select shows the strongest rung first and names it L1',
 const renderedKeys = nodes
   .filter(n => n.props && n.props.className === 'wpm-row-k')
   .map(n => n.props.children);
-ok('every schema field renders a labelled row', renderedKeys.length === 23, 'rows=' + renderedKeys.length);
+ok('every schema field renders a labelled row', renderedKeys.length === 24, 'rows=' + renderedKeys.length);
 ok('the rendered keys are exactly the schema keys',
   Object.keys(rootNode.dict).every(k => renderedKeys.includes(k)),
   'missing=' + Object.keys(rootNode.dict).filter(k => !renderedKeys.includes(k)).join(','));
@@ -256,9 +256,9 @@ const hostTree = collect(Card({}), []);
 const hostInputs = hostTree.filter(n => n.type === 'input');
 const hostSelects = hostTree.filter(n => n.type === 'select');
 const hostControls = hostInputs.concat(hostSelects);
-ok('a Host-shaped payload (21 live fields, no volatile flags) renders 21 controls',
-  hostControls.length === 21, 'controls=' + hostControls.length);
-ok('all 21 Host-shaped controls are enabled — this is the GUI bug, asserted',
+ok('a Host-shaped payload (22 live fields, no volatile flags) renders 22 controls',
+  hostControls.length === 22, 'controls=' + hostControls.length);
+ok('all 22 Host-shaped controls are enabled — this is the GUI bug, asserted',
   hostControls.every(n => n.props && n.props.disabled !== true),
   'disabled=' + hostControls.filter(n => n.props && n.props.disabled === true).length);
 ok('no Host-shaped row claims the change needs a restart',

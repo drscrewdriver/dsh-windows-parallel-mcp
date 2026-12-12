@@ -374,6 +374,95 @@ pass = run('i18n docs (10 languages x 3 docs)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.29.0. The HUD's ten-language promise, checked where it can actually break: the TABLE (a key
+// missing, a placeholder dropped, a pasted table) and the BODY (a hardcoded string that bypasses the
+// table entirely). test/strings-test.ps1 and test/hud-test.ps1 assert the same things by running the
+// engine; this arm exists because those two suites are NOT in `npm run check` (they need a desktop),
+// and a promise that is only asserted where nobody looks is the failure this file is written against.
+// The two halves are checked the same way on purpose: strings.ps1 is parsed as TEXT, because requiring
+// PowerShell to be installed for a CI gate would make the gate skippable.
+pass = run('hud strings (10 tables, no dropped placeholder, no literal in the body)', () => {
+  const src = readFileSync(new URL('../src/engine/strings.ps1', import.meta.url), 'utf8');
+  const hud = readFileSync(new URL('../src/engine/hud.ps1', import.meta.url), 'utf8');
+  const problems = [];
+  const langs = ['en', 'zh', 'ja', 'ko', 'fr', 'de', 'it', 'es', 'pt', 'ru'];
+  // Table blocks: `  xx = @{` ... `  }` at the same indent.
+  const tables = {};
+  for (const lang of langs) {
+    const re = new RegExp('^  ' + lang + ' = @\\{\\n([\\s\\S]*?)^  \\}$', 'm');
+    const m = src.match(re);
+    if (!m) { problems.push(`no table for '${lang}'`); continue; }
+    const t = {};
+    for (const line of m[1].split('\n')) {
+      const kv = line.match(/^\s+(\w+)\s*=\s*'(.*)'(,?)\s*$/);
+      if (kv) t[kv[1]] = kv[2].replace(/''/g, "'");
+    }
+    tables[lang] = t;
+  }
+  const keys = Object.keys(tables.en || {});
+  if (keys.length < 8) problems.push(`the en table parsed only ${keys.length} keys -- the extractor is blind`);
+  for (const lang of Object.keys(tables)) {
+    const t = tables[lang];
+    const missing = keys.filter((k) => !(k in t));
+    const extra = Object.keys(t).filter((k) => !keys.includes(k));
+    if (missing.length || extra.length) problems.push(`${lang}: missing=[${missing}] extra=[${extra}]`);
+    for (const k of keys) {
+      if (!t[k]) problems.push(`${lang}.${k} is empty`);
+      const want = (tables.en[k] || '').match(/\{\d+\}/g) || [];
+      const got = (t[k] || '').match(/\{\d+\}/g) || [];
+      if (want.sort().join() !== got.sort().join()) problems.push(`${lang}.${k} placeholders ${got.join()} != ${want.join()}`);
+    }
+  }
+  // Han script belongs to zh and ja only (Japanese legitimately uses it; the first version of the
+  // matching arm in strings-test.ps1 got this wrong and failed a perfectly good ja table).
+  for (const lang of Object.keys(tables)) {
+    const hasHan = keys.some((k) => /[\u4e00-\u9fff]/.test(tables[lang][k] || ''));
+    if ((lang === 'zh' || lang === 'ja') && !hasHan) problems.push(`${lang} contains no Han script at all`);
+    if (lang !== 'zh' && lang !== 'ja' && hasHan) problems.push(`${lang} contains Han script`);
+  }
+  // No two tables identical: a pasted table is the specific way "ten languages" becomes a lie.
+  const sigs = new Map();
+  for (const lang of Object.keys(tables)) {
+    const sig = keys.map((k) => tables[lang][k]).join('\u0001');
+    if (sigs.has(sig)) problems.push(`${lang} is identical to ${sigs.get(sig)}`);
+    else sigs.set(sig, lang);
+  }
+  // The BODY must not draw a human-visible Chinese literal: comments may quote the old strings (they
+  // explain the change), so this looks at assignment lines only -- the same shape hud-test.ps1 uses.
+  const bodyLiteral = hud.match(/^\s*\$[A-Za-z.]*[Tt]ext\s*=\s*'[^']*[\u4e00-\u9fff]/gm) || [];
+  const btnLiteral = hud.match(/^\s*\$btn\.Content\s*=\s*'[^']*[\u4e00-\u9fff]/gm) || [];
+  if (bodyLiteral.length + btnLiteral.length) {
+    problems.push(`hud.ps1 draws ${bodyLiteral.length + btnLiteral.length} hardcoded Chinese literal(s) instead of a table word`);
+  }
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : `${langs.length} tables, ${keys.length} keys each, placeholders preserved, no literal in the HUD body`,
+  };
+}) && pass;
+
+// 0.29.0. "MCP stdio and the bundled form share one resolution" is a claim about IMPORTS, and the way it
+// silently stops being true is a second copy: someone adds a locale helper to the stdio wrapper because
+// importing it "felt heavy". The wrapper is a transport, not a second product -- it must reach the host
+// half's apply() and inherit resolveHudLocale from there. Checked as text so the arm needs no process,
+// and self-tested: if the import line moves or is reformatted, this arm says the EXTRACTOR is blind
+// rather than passing on an empty match.
+pass = run('hud language is resolved once, and the MCP half inherits it', () => {
+  const idx = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8');
+  const mcp = readFileSync(new URL('../lib/mcp-server.mjs', import.meta.url), 'utf8');
+  const problems = [];
+  const importsApply = /import\s*\{\s*apply\s*\}\s*from\s*'\.\/index\.js'/.test(mcp);
+  if (!importsApply) problems.push("mcp-server.mjs does not import { apply } from './index.js' -- the extractor or the wiring changed");
+  if (!/export function resolveHudLocale\s*\(/.test(idx)) problems.push('index.js no longer defines resolveHudLocale');
+  if (!/hudLanguage:\s*resolveHudLocale\(/.test(idx)) problems.push('index.js does not resolve hudLanguage through resolveHudLocale');
+  // A SECOND resolution in the transport is the failure: two locale answers that can disagree.
+  if (/resolveHudLocale\s*\(/.test(mcp.replace(/^\s*\*.*$/gm, ''))) problems.push('mcp-server.mjs resolves the HUD locale itself instead of inheriting the host half');
+  if (/Intl\./.test(mcp.replace(/^\s*\*.*$/gm, ''))) problems.push('mcp-server.mjs reads Intl directly -- the transport must not own a locale policy');
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : 'one resolution in lib/index.js, inherited by the stdio transport through apply()',
+  };
+}) && pass;
+
 // 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
 // server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.

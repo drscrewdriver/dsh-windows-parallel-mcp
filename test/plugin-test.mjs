@@ -879,6 +879,65 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
   }
   WorkerClient.prototype.request = prevRequest;
 }
+// ---- 0.29.0: the HUD's language is resolved ONCE, in this half, and travels with the request ------
+// "Pinning a language makes the HUD English" is a claim about three hops: the setting, the resolution,
+// and the request the engine actually receives. The first two are cheap to assert and easy to get right
+// while the third is empty -- a resolved language that never rides the payload looks exactly like a
+// working setting until someone reads a HUD in the wrong language. So this arm reads the PAYLOAD, with
+// the same stubbed request method the gate arms above use (no process is started, no desktop is touched).
+{
+  const { WorkerClient } = await import('../lib/engine.js');
+  const prev = WorkerClient.prototype.request;
+  const seen = [];
+  WorkerClient.prototype.request = function patched(payload) {
+    seen.push(payload);
+    return Promise.resolve({ ok: false, refusal: 'no_hwnd', action: 'click', hwnd: '1',
+      detail: 'stubbed: this arm reads the request, not the desktop', latencyMs: 1 });
+  };
+  try {
+    // (a) an explicit tag is passed through UNTOUCHED, including a regional one: the engine owns the
+    // table list and reports what it used, so clamping here would report a language nobody chose.
+    const enCtx = makeCtx();
+    mod.apply(enCtx, { policy: 'full', takeoverAllowed: true, requireSystemInputApproval: false, hudLanguage: 'en-US' });
+    const enTool = enCtx.registered[0];
+    await enTool.execute({ action: 'click', hwnd: '1', x: 5, y: 5, takeover: true });
+    const enReq = seen[seen.length - 1];
+    ok('a pinned hudLanguage reaches the worker request verbatim',
+      enReq && enReq.hudLanguage === 'en-US', JSON.stringify(enReq && enReq.hudLanguage));
+    ok('  ... and it rides the SAME request as the takeover flag it belongs to',
+      enReq && enReq.takeover === true && typeof enReq.hudLanguage === 'string', JSON.stringify(enReq).slice(0, 200));
+
+    // (b) `auto` is resolved HERE, from the process locale, and the result is a primary subtag -- the
+    // engine ships ten tables keyed that way. Asserted against the exported resolver rather than a
+    // hardcoded 'en' or 'zh': the machine running the suite decides, and the assertion is the CONTRACT.
+    const autoCtx = makeCtx();
+    mod.apply(autoCtx, { policy: 'full', takeoverAllowed: true, requireSystemInputApproval: false, hudLanguage: 'auto' });
+    const autoTool = autoCtx.registered[0];
+    await autoTool.execute({ action: 'click', hwnd: '1', x: 5, y: 5, takeover: true });
+    const autoReq = seen[seen.length - 1];
+    ok('auto resolves to the same primary subtag the exported resolver returns',
+      autoReq && autoReq.hudLanguage === mod.resolveHudLocale('auto'),
+      `request=${autoReq && autoReq.hudLanguage} resolver=${mod.resolveHudLocale('auto')}`);
+    ok('  ... and the resolution is a bare primary tag, not a regional one',
+      !!autoReq && /^[a-z]{2,3}$/.test(String(autoReq.hudLanguage)), String(autoReq && autoReq.hudLanguage));
+
+    // (c) the resolver's own contract, including the shapes a settings form actually produces.
+    ok('the resolver keeps an explicit regional tag as given', mod.resolveHudLocale('pt-BR') === 'pt-BR');
+    ok('the resolver treats an empty/absent setting as auto rather than as a language',
+      mod.resolveHudLocale('') === mod.resolveHudLocale('auto') && mod.resolveHudLocale(undefined) === mod.resolveHudLocale('auto'));
+    ok('the resolver never returns an empty string', mod.resolveHudLocale('   ') !== '');
+    // The MCP half and this one must agree: the wrapper inherits apply() and adds no locale policy.
+    const mcpSrc = readFileSync(new URL('../lib/mcp-server.mjs', import.meta.url), 'utf8');
+    ok('the MCP transport defines no locale resolution of its own',
+      !/resolveHudLocale\s*\(/.test(mcpSrc.replace(/^\s*\*.*$/gm, '')) && /WPM_HUD_LANGUAGE/.test(mcpSrc));
+
+    await enCtx.dispose();
+    await autoCtx.dispose();
+  } finally {
+    WorkerClient.prototype.request = prev;
+  }
+}
+
 // ---- the worker lifetime is owned -----------------------------------------------------------
 await ctx.dispose();
 await offCtx.dispose();
