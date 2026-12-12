@@ -1,0 +1,15 @@
+# .mailmap -- canonical author/committer identity for this repository.
+#
+# WHY THIS FILE EXISTS. One commit in this history (9601f12, the v0.24.1 release) was made from a
+# machine whose git identity was never configured, so it recorded "joshua <joshua@local>" -- a local
+# placeholder, not a person, and not an address anyone can reply to. It is the same author as every
+# other commit here.
+#
+# WHY A MAILMAP AND NOT A HISTORY REWRITE. That commit is an ancestor of twelve tags, and the gitHead
+# npm published for 0.24.1 IS 9601f12c3bcfb3892bcfb94a05fb448367a5f9b2. Rewriting the commit would
+# change every one of those tag SHAs and permanently break the only link between the published
+# tarball and its source. A mailmap fixes how the identity READS in log / shortlog / blame /
+# format-patch without touching a single object, so the npm provenance record stays valid.
+#
+# Verify with: git shortlog -sne --all    (joshua <joshua@local> must not appear)
+drscrewdriver <597093681@qq.com> <joshua@local>
