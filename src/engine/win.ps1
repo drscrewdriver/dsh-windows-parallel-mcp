@@ -2351,7 +2351,12 @@ function Get-WpmSurfaceOverlap {
   $found = @()
   $pairs = @(
     @{ name = 'overlay'; hwnd = [int64][WpmCtl]::OverlayHwnd; affinity = [int][WpmCtl]::OverlayAffinity },
-    @{ name = 'hud';     hwnd = [int64][WpmCtl]::HudHwnd;     affinity = [int][WpmCtl]::HudAffinity }
+    @{ name = 'hud';     hwnd = [int64][WpmCtl]::HudHwnd;     affinity = [int][WpmCtl]::HudAffinity },
+    # 0.31.0-rc.1: the rail is a full-screen layer, so it is the one own surface that overlaps EVERY
+    # capture. Leaving it out would make `surfaces` report an empty list for a screenshot that is
+    # actually covered by our own frame -- the exact "guardrail reports success while doing nothing"
+    # shape this enumeration exists to prevent.
+    @{ name = 'rail';    hwnd = [int64][WpmCtl]::RailHwnd;    affinity = [int][WpmCtl]::RailAffinity }
   )
   foreach ($p in $pairs) {
     $h = [IntPtr]$p.hwnd

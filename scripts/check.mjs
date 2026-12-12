@@ -489,9 +489,16 @@ pass = run('the turn reaches the HUD through the declared path and nothing else'
   if (!/sameTurn = \$TurnKey -and \(\[string\]\[WpmCtl\]::HudTurnKey -eq \$TurnKey\)/.test(hud)) {
     problems.push('the reuse branch no longer compares the turn key');
   }
-  // (c) a turn end still tears the window down: with no key the old behaviour must be untouched.
-  if (!/if \(-not \$TurnKey\) \{ \[void\]\(Stop-WpmHud\) \}/.test(engine)) {
+  // (c) a turn end still tears the window down: with no key the old behaviour must be untouched. From
+  // 0.31.0-rc.1 the same line also stops the rail and resets the tier, so the arm matches the HUD stop
+  // and then requires the other two -- a rail left on screen after the takeover that justified it ended
+  // would be a full-screen surface nobody can explain, and the assertion is where that is caught.
+  const doneStop = engine.match(/if \(-not \$TurnKey\) \{ \[void\]\(Stop-WpmHud\)([^}]*)\}/);
+  if (!doneStop) {
     problems.push('the done path no longer stops the HUD when no turn key was supplied');
+  } else {
+    if (!/Stop-WpmRailIfAny/.test(doneStop[1])) problems.push('the done path leaves the rail on screen');
+    if (!/HudTier = 'quiet'/.test(doneStop[1])) problems.push('the done path leaves the tier at takeover, so a later quiet call inherits it');
   }
   // (d) the HUD must not take wall-clock input: the only clock it may read is HudElapsedMs, which the
   // host drives. A DateTimeOffset inside hud.ps1 would make the surface time-dependent.

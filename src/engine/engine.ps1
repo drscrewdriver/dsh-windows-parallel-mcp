@@ -47,6 +47,20 @@ function Set-WpmPaused([bool]$On, [string]$Reason = 'owner') {
   $script:WpmPauseReason = if ($On) { $Reason } else { '' }
 }
 
+function Stop-WpmRailIfAny {
+  <#
+    0.31.0-rc.1: the rail is created only inside the takeover branch, so this helper is what the three
+    refusal paths and the normal-completion path call. It checks that rail.ps1 was even dot-sourced
+    before invoking -- a quiet-tier call must not pay for loading a module it never used, and calling
+    an undefined function would turn a safe refusal into a thrown error.
+  #>
+  $cmd = Get-Command -Name Stop-WpmRail -ErrorAction SilentlyContinue
+  if ($cmd) { try { [void](Stop-WpmRail -WaitMs 1500) } catch { } }
+  [WpmCtl]::RailOn = $false
+  [WpmCtl]::RailWindows = 0
+  return $true
+}
+
 function Get-WpmStatus {
   $entry = Get-WpmFocusEntry
   return @{
@@ -741,9 +755,21 @@ function Invoke-WpmAction {
     Reset-WpmTakeoverAbort | Out-Null
     $armClamped = [Math]::Max(0, [Math]::Min(5000, $TakeoverArmMs))
     $maxClamped = [Math]::Max(500, [Math]::Min(60000, $TakeoverMaxMs))
+    # N10: the TIER GATE, written before the surfaces exist and read by the rail pump. HudAction is a
+    # verb label, so gating on it would never draw during a takeover -- the dangerous direction.
+    [WpmCtl]::HudTier = 'takeover'
     $hud = Start-WpmHud -Action $Action -MaxMs $maxClamped -ArmMs $armClamped -Lang $HudLanguage -TurnKey $TurnKey -TurnStep $TurnStep
     $hudStarted = [bool]$hud.ready
     $facts.hudReady = $hudStarted
+    # THE RAIL IS CREATED ONLY WHEN THE HUD IS READY. The rail's whole job is to say "this desktop is
+    # being driven"; drawing it while the safety surface failed to come up would be a frame around a
+    # state nobody can stop. So the order is: HUD up, then rail -- and a rail that fails is a WARN, not
+    # a refusal, because the takeover itself is still safe and governed by the HUD.
+    if ($hudStarted) {
+      . (Join-Path $PSScriptRoot 'rail.ps1')
+      $rail = Start-WpmRail -StateA 'acting' -WaitMs 2000
+      if (-not [bool]$rail.started) { $script:WpmRailReason = [string]$rail.reason }
+    }
     if ($facts.keyInjectRequested -and $hudStarted -and -not $facts.elevatedTarget) {
       # S1: SendInput writes to the FOREGROUND window. One raise attempt through the same input-queue
       # unlock the focus restore uses, then re-measure -- a decision made now is evidence; a decision
@@ -764,7 +790,7 @@ function Invoke-WpmAction {
   # the call path. scripts/check-takeover-path.mjs asserts this check sits between the branch entry and
   # every call to Set-WpmCursorTakeover / Send-WpmKeyText.
   if ($facts.takeoverRequested -and $decision.tier -eq 'takeover' -and -not (Test-WpmHudReady)) {
-    if ($hudStarted) { [void](Stop-WpmHud) }
+    if ($hudStarted) { [void](Stop-WpmHud); [void](Stop-WpmRailIfAny); [WpmCtl]::HudTier = 'quiet' }
     $result.refusal = 'takeover_unavailable'
     $result.reason = $script:WpmRefusals.takeover_unavailable + ' [the HUD stopped between start and arming]'
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
@@ -800,7 +826,7 @@ function Invoke-WpmAction {
   if ($result.level -eq 1 -and $X -ge 0 -and $Y -ge 0) {
     $occ = Test-WpmPointObscured -Hwnd $h -X $X -Y $Y
     if ($occ.obscured) {
-      if ($hudStarted) { [void](Stop-WpmHud) }
+      if ($hudStarted) { [void](Stop-WpmHud); [void](Stop-WpmRailIfAny); [WpmCtl]::HudTier = 'quiet' }
       $result.refusal = 'window_obscured'
       $result.reason = "the L1 point ($X,$Y) is covered by '$($occ.coverClass)' (hwnd=$($occ.coverHwnd)), not by the target -- a real cursor click there would land on that window instead. Nothing was clicked. Next step: bring the target to the front (or use a labelled element, which routes through UIA and needs no screen point); do NOT retry the same point unchanged"
       $result.coverHwnd = $occ.coverHwnd
@@ -811,7 +837,7 @@ function Invoke-WpmAction {
   }
   $result.family = $probe.family; $result.cls = $probe.cls
   if ($decision.channel -eq 'refuse') {
-    if ($hudStarted) { [void](Stop-WpmHud) }
+    if ($hudStarted) { [void](Stop-WpmHud); [void](Stop-WpmRailIfAny); [WpmCtl]::HudTier = 'quiet' }
     $result.refusal = $decision.refusal; $result.reason = $decision.reason
     # A refusal that says only 'unreachable' makes the reader guess which of two very different
     # things happened. When the point probe ran, it knows: the point is outside the target, or the
@@ -1310,7 +1336,7 @@ function Invoke-WpmAction {
       # the same turn resets it to 'arming' inside Start-WpmHud -- so the owner sees one surface that
       # changes state instead of N surfaces that each announce the same thing. With no turn key (the
       # pre-0.30 caller, the MCP projection) this line behaves exactly as it did before: stop.
-      if (-not $TurnKey) { [void](Stop-WpmHud) }
+      if (-not $TurnKey) { [void](Stop-WpmHud); [void](Stop-WpmRailIfAny); [WpmCtl]::HudTier = 'quiet' }
     }
   }
 

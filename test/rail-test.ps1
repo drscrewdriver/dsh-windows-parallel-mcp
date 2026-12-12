@@ -120,6 +120,39 @@ Start-Sleep -Milliseconds 200
 $after = Get-WpmRailState -WaitMs 200
 Ok 'stop: nothing restarts the rail behind the caller' (-not [bool]$after.running) ([string]$after.reason)
 
+
+# ---- 9. THE TIER GATE: A QUIET CALL BUILDS NO FULL-SCREEN LAYER (0.31.0-rc.1) --------------------
+# The plan's structural assertion, and the one that matters most: a quiet read has nothing to warn
+# about, so a rail appearing for it would be a full-screen disturbance with no message. The gate is
+# HudTier, written by the ENGINE from the decision -- not HudAction, which is a verb label.
+Ok 'tier: the default tier is quiet, so an unset field means no rail' ([string][WpmCtl]::HudTier -eq 'quiet') ([string][WpmCtl]::HudTier)
+Ok 'tier: the rail is not running before anything starts' (-not [bool][WpmCtl]::RailOn -and [int][WpmCtl]::RailWindows -eq 0)
+
+# ---- 10. THE RAIL IS IN THE SURFACE ENUMERATION ---------------------------------------------------
+# A screenshot covered by our own frame must SAY so. Before this arm the enumeration knew only the
+# marker and the HUD, so a full-screen rail would have produced an empty `surfaces` list for a capture
+# it covers completely -- the "guardrail reports success while doing nothing" shape.
+. (Join-Path $root 'src/engine/engine.ps1')
+$noRail = Get-WpmSurfaceOverlap -Left 0 -Top 0 -Right 1920 -Bottom 1080
+Ok 'surfaces: with nothing up the list is empty' (@($noRail.surfaces).Count -eq 0) ([string]@($noRail.surfaces).Count)
+$startR = Start-WpmRail -StateA 'acting' -WaitMs 4000
+Ok 'surfaces: the rail starts for the enumeration arm' ([bool]$startR.started) ([string]$startR.reason)
+$withRail = Get-WpmSurfaceOverlap -Left 0 -Top 0 -Right 1920 -Bottom 1080
+$names = @($withRail.surfaces | ForEach-Object { [string]$_.surface })
+Ok 'surfaces: a full-screen rail is reported as an own surface' ($names -contains 'rail') ($names -join ',')
+Ok 'surfaces: the verdict says our surfaces are out of the capture' ([string]$withRail.affinity -eq 'wda-exclude') ([string]$withRail.affinity)
+[void](Stop-WpmRail -WaitMs 3000)
+$afterRail = Get-WpmSurfaceOverlap -Left 0 -Top 0 -Right 1920 -Bottom 1080
+Ok 'surfaces: after the stop the rail is gone from the list' (-not (@($afterRail.surfaces | ForEach-Object { [string]$_.surface }) -contains 'rail'))
+
+# ---- 11. THE ENGINE'S OWN TEARDOWN PATH STOPS BOTH ------------------------------------------------
+# The three refusal paths and the normal-completion path all call one helper. Asserted by name because
+# a forgotten branch is a rail left on screen after the takeover that justified it has ended.
+$engSrc = Get-Content -Raw -LiteralPath (Join-Path $root 'src/engine/engine.ps1')
+Ok 'teardown: the helper exists' ($engSrc -match 'function Stop-WpmRailIfAny')
+Ok 'teardown: every HUD stop also stops the rail' (([regex]::Matches($engSrc, 'Stop-WpmHud\)')).Count -eq ([regex]::Matches($engSrc, 'Stop-WpmRailIfAny\)')).Count) ('hud stops=' + [string]([regex]::Matches($engSrc, 'Stop-WpmHud\)')).Count + ' rail stops=' + [string]([regex]::Matches($engSrc, 'Stop-WpmRailIfAny\)')).Count)
+Ok 'teardown: the tier goes back to quiet, so the next quiet call cannot inherit takeover' (([regex]::Matches($engSrc, "HudTier = 'quiet'")).Count -ge 4) ([string]([regex]::Matches($engSrc, "HudTier = 'quiet'")).Count)
+Ok 'tier: the takeover branch writes the tier before any surface exists' ($engSrc.IndexOf("[WpmCtl]::HudTier = 'takeover'") -lt $engSrc.IndexOf('Start-WpmHud -Action'))
 Write-Output ('rail-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0

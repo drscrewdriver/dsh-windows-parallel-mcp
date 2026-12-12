@@ -18,6 +18,39 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.1 — 2026-12-13
+
+### The rail belongs to the takeover, and the surfaces list knows it
+
+The tier gate is now wired end to end. `engine.ps1` writes `[WpmCtl]::HudTier = 'takeover'` **before any
+surface exists**, `Start-WpmRail` runs only when the HUD actually came up, and every teardown path sets the
+tier back to `quiet`. That last part is the one worth reading: a tier left at `takeover` would make the
+next quiet read inherit it and draw a full-screen frame for a call that has nothing to warn about — a
+disturbance with no message, which is the exact failure the tier gate exists to prevent.
+
+**The order is deliberate: HUD first, then rail.** The rail's whole job is to say "this desktop is being
+driven"; drawing it while the safety surface failed to come up would be a frame around a state nobody can
+stop. So a rail that fails to start is a warning, not a refusal — the takeover is still governed by the HUD,
+and refusing a perfectly safe action because a decoration did not draw would be the tail wagging the dog.
+
+`Get-WpmSurfaceOverlap` now enumerates the rail as one of our own surfaces. That is not bookkeeping: the
+rail covers the whole screen, so before this it was possible for a screenshot to be entirely covered by our
+own frame while `surfaces` reported an empty list — "the guardrail reports success while doing nothing",
+which is the shape this enumeration was built to make impossible. The verdict for a live rail is
+`wda-exclude`, read back from the window like every other surface.
+
+The teardown is one helper (`Stop-WpmRailIfAny`) called from all four paths that stop the HUD — the three
+refusal paths and normal completion. It checks that `rail.ps1` was dot-sourced before invoking, because a
+quiet-tier call must not pay for loading a module it never used, and calling an undefined function would
+turn a safe refusal into a thrown error.
+
+`test/rail-test.ps1` grows to 53 assertions, including the structural ones a screenshot cannot see: a
+default tier of `quiet`, the rail in the surface enumeration while it is up and gone from it after the stop,
+one rail stop per HUD stop, four tier resets, and the tier written before the first surface exists. Two
+red-green pairs recorded: dropping the rail from the enumeration, and dropping the rail stop from the
+completion path each turn exactly the arm that names them red. The turn-path gate arm was extended to
+require the same two facts from that line, so the rail cannot be quietly orphaned later.
+
 ## 0.31.0-rc.0 — 2026-12-13
 
 ### The edge rail: a frame that says "this desktop is being driven" without being read

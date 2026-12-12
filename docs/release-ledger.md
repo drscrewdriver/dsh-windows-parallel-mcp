@@ -113,26 +113,27 @@ nobody wrote.
 | 101 | `0.30.0-rc.2` | 2026-12-12 |  | `v0.30.0-rc.2` 9d41b24 | **missing** | failure #48997136636 | prerelease |
 | 102 | `0.30.0-rc.3` | 2026-12-12 |  | `v0.30.0-rc.3` 93ef34f | **missing** | failure #48998462524 | prerelease |
 | 103 | `0.30.0-rc.4` | 2026-12-12 |  | `v0.30.0-rc.4` 40a0835 | **missing** | failure #49000304315 | prerelease |
-| 104 | `0.30.0-rc.5` | 2026-12-12 | rc | `v0.30.0-rc.5` 30f128e | **missing** | failure #49002678296 | prerelease |
-| 105 | `0.32.0` | 2026-12-12 |  | `v0.32.0` 8380e8a | **missing** | failure #48976143733 | yes |
-| 106 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
-| 107 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
-| 108 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
-| 109 | `0.32.0-rc.4` | 2026-12-12 |  | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
-| 110 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
+| 104 | `0.30.0-rc.5` | 2026-12-12 |  | `v0.30.0-rc.5` 30f128e | **missing** | failure #49002678296 | prerelease |
+| 105 | `0.31.0-rc.0` | 2026-12-12 | rc | `v0.31.0-rc.0` 766857e | **missing** | failure #49009189517 | prerelease |
+| 106 | `0.32.0` | 2026-12-12 |  | `v0.32.0` 8380e8a | **missing** | failure #48976143733 | yes |
+| 107 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
+| 108 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
+| 109 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
+| 110 | `0.32.0-rc.4` | 2026-12-12 |  | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
+| 111 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 110 |
-| git tags (`v*`) | 112 |
-| GitHub Releases | 108 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.30.0, `rc`=0.30.0-rc.5 |
-| versions with no `gitHead` | 29: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
+| npm versions | 111 |
+| git tags (`v*`) | 113 |
+| GitHub Releases | 109 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.31.0-rc.0, `latest`=0.30.0 |
+| versions with no `gitHead` | 30: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0-rc.0`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |
-| versions whose CI run is red | 34: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` |
+| versions whose CI run is red | 35: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0-rc.0`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` |
 | versions with no CI run at all | 19: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2` -- hand-published, or tagged before the workflow existed |
 
 A non-empty cell above is a fact, not a to-do: `0.25.1` was published by hand and its `gitHead` is
