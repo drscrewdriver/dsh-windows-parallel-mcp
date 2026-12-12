@@ -1,4 +1,4 @@
-﻿# overlay.ps1 -- the product's visible surface: an AI marker that never takes the foreground,
+# overlay.ps1 -- the product's visible surface: an AI marker that never takes the foreground,
 # and a global hotkey that pauses the engine server-side. (task_54)
 #
 # WHAT THIS IS FOR. Two README claims need a real surface:
@@ -250,7 +250,7 @@ try {
   })
   $pump.Start()
 
-  [WpmCtl]::Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
+  [WpmCtl]::OvDispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
   [WpmCtl]::Window = $win
   [WpmCtl]::Timer = $pump
   [WpmCtl]::OverlayOn = $true
@@ -265,7 +265,7 @@ try {
   [WpmCtl]::HotkeyLabel = ''
   [WpmCtl]::Window = $null
   [WpmCtl]::Timer = $null
-  [WpmCtl]::Dispatcher = $null
+  [WpmCtl]::OvDispatcher = $null
   [WpmCtl]::OverlayHwnd = 0
 }
 '@
@@ -398,8 +398,13 @@ function Stop-WpmOverlay {
     while (-not $script:WpmOvHandle.IsCompleted -and $spin -lt 6) { Start-Sleep -Milliseconds 50; $spin++ }
     $completed = [bool]$script:WpmOvHandle.IsCompleted
   }
-  if (-not $completed) {
-    $d = [WpmCtl]::Dispatcher
+  # THE DISPATCHER IS ONLY OURS WHEN WE STARTED SOMETHING (0.31.0-rc.5). [WpmCtl]::Dispatcher is ONE field
+  # shared by every layer, so an unguarded stop reaches into whichever layer happens to be running and
+  # shuts its loop down -- measured: a bare Stop-WpmProgress while the rail was up killed the rail thread
+  # and took the process with it, with no error line. The handle is the guard: no handle of OUR OWN means
+  # there is nothing of ours to end.
+  if (-not $completed -and $script:WpmOvHandle) {
+    $d = [WpmCtl]::OvDispatcher
     if ($d) { try { [void]$d.InvokeShutdown() } catch { } }
     $spin = 0
     while ($script:WpmOvHandle -and -not $script:WpmOvHandle.IsCompleted -and $spin -lt 20) { Start-Sleep -Milliseconds 25; $spin++ }
@@ -420,7 +425,7 @@ function Stop-WpmOverlay {
     [WpmCtl]::HotkeyLabel = ''
     [WpmCtl]::Window = $null
     [WpmCtl]::Timer = $null
-    [WpmCtl]::Dispatcher = $null
+    [WpmCtl]::OvDispatcher = $null
     [WpmCtl]::OverlayHwnd = [int64]0
     $st = Get-WpmOverlayState -WaitMs 200
     $st.reason = 'overlay pipeline did not end within the bound; state cleared by Stop-WpmOverlay'

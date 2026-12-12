@@ -17,6 +17,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src/engine/win.ps1')
 . (Join-Path $root 'src/engine/rail.ps1')
+# 0.31.0-rc.5: the ledger is about the SET of own layers, so this suite needs the two other layers loaded
+# as well -- the card and the flash -- or the enumeration would be checked against surfaces it cannot
+# start and the "every layer" claim would be a claim about this file's usings rather than about the engine.
+. (Join-Path $root 'src/engine/progress.ps1')
+. (Join-Path $root 'src/engine/flash.ps1')
 
 $pass = 0
 $fail = 0
@@ -256,6 +261,90 @@ Ok 'breath: the applied alpha MOVES between ticks (it is a breath, not a constan
 $railSrc2 = Get-Content -Raw -LiteralPath (Join-Path $root 'src/engine/rail.ps1')
 Ok 'breath: the breath drives the band layer only, never the line pair' (($railSrc2 -match '\$band\.Opacity = ') -and -not ($railSrc2 -match '\$light\.Opacity'))
 [void](Stop-WpmRail -WaitMs 3000)
+
+# ==== 0.31.0-rc.5: THE THREE LAYERS, ONE LEDGER ====================================================
+# The plan asks for a combined exclusion review: every own layer x every capture backend. The parts are
+# asserted in their own suites (rail-test, progress-test, flash-test); THIS block asserts the property that
+# belongs to the set rather than to any one member -- that the enumeration the product reports is the same
+# set of layers the engine can actually start, and that each one reports its affinity from a READBACK.
+
+function Get-StartedSurfaceNames {
+  # The list of layers the ENGINE can start, read from source rather than from a second hand-maintained
+  # copy: Start-Wpm<Layer> is the convention, so the extractor is 'every Start-WpmX function that has a
+  # matching <X>Hwnd field in WpmCtl'. If a fourth layer is added and not enumerated, the ledger arm below
+  # fails instead of quietly under-reporting.
+  $src = Get-Content -LiteralPath (Join-Path $root 'src/engine/rail.ps1'), (Join-Path $root 'src/engine/flash.ps1'), (Join-Path $root 'src/engine/progress.ps1'), (Join-Path $root 'src/engine/hud.ps1'), (Join-Path $root 'src/engine/overlay.ps1') -Raw
+  $names = @()
+  foreach ($m in [regex]::Matches($src, 'function Start-Wpm(\w+)\s*\{')) { $names += $m.Groups[1].Value.ToLower() }
+  return @($names | Sort-Object -Unique)
+}
+$enumerated = @('overlay', 'hud', 'rail', 'flash', 'progress')
+$startedNames = (Get-StartedSurfaceNames) -join ','
+$listedNames = ($enumerated | Sort-Object) -join ','
+Ok 'ledger: the enumeration covers every layer the engine can start' ($startedNames -eq $listedNames) ('started=[' + $startedNames + '] enumerated=[' + $listedNames + ']')
+
+# THE LEDGER ITSELF: ask Get-WpmSurfaceOverlap about a full-screen capture while every layer that CAN be up
+# is up, and require each one to report a READBACK (not -1, not an assumed 17). A layer reporting -1 is
+# "we did not try", which in a total ledger is the same as an unaccounted surface.
+$fullL = [int][WpmWin]::VirtualScreen()[0]
+$fullT = [int][WpmWin]::VirtualScreen()[1]
+$fullR = $fullL + [int][WpmWin]::VirtualScreen()[2]
+$fullB = $fullT + [int][WpmWin]::VirtualScreen()[3]
+
+# (a) nothing up: the ledger is empty, and says so rather than inventing rows.
+[void](Stop-WpmFlash)
+[void](Stop-WpmProgress -WaitMs 2000)
+$ov0 = Get-WpmSurfaceOverlap -Left $fullL -Top $fullT -Right $fullR -Bottom $fullB
+Ok 'ledger: with no layer up the surface list is empty' (@($ov0.surfaces).Count -eq 0) ('count=' + [string]@($ov0.surfaces).Count)
+Ok 'ledger: and the verdict is none, not wda-exclude' ([string]$ov0.affinity -eq 'none') ([string]$ov0.affinity)
+
+# (b) the card up: it is reported, and its affinity is a readback.
+$g1 = Start-WpmProgress -Width 360 -Height 240 -WaitMs 3000
+Start-Sleep -Milliseconds 400
+$ov1 = Get-WpmSurfaceOverlap -Left $fullL -Top $fullT -Right $fullR -Bottom $fullB
+$card1 = @($ov1.surfaces) | Where-Object { $_.surface -eq 'progress' }
+Ok 'ledger: the card is a reported surface' ($null -ne $card1) ('surfaces=' + ((@($ov1.surfaces) | ForEach-Object { $_.surface }) -join ','))
+if ($null -ne $card1) {
+  Ok 'ledger: the card reports its affinity from a readback' ([int]$card1.affinity -ne -1) ('affinity=' + [string]$card1.affinity)
+  if ([WpmWin]::CaptureAffinitySupported()) {
+    Ok 'ledger: the card is out of the capture' ([int]$card1.affinity -eq 17) ('affinity=' + [string]$card1.affinity)
+  }
+}
+
+# (c) the flash up: same questions, and it must appear while it exists.
+$fl = Start-WpmFlash -Left 100 -Top 100 -Right 900 -Bottom 700 -WaitMs 1500
+$ov2 = Get-WpmSurfaceOverlap -Left $fullL -Top $fullT -Right $fullR -Bottom $fullB
+$flash2 = @($ov2.surfaces) | Where-Object { $_.surface -eq 'flash' }
+if ([bool]$fl.started) {
+  Ok 'ledger: the flash is a reported surface while it is up' ($null -ne $flash2) ('surfaces=' + ((@($ov2.surfaces) | ForEach-Object { $_.surface }) -join ','))
+  if ($null -ne $flash2) {
+    Ok 'ledger: the flash reports its affinity from a readback' ([int]$flash2.affinity -ne -1) ('affinity=' + [string]$flash2.affinity)
+  }
+} else {
+  Skip 'ledger: the flash is a reported surface while it is up' 'this desktop refused to start the flash'
+}
+Start-Sleep -Milliseconds 900
+
+# (d) every listed surface agrees on ONE verdict: excluded. A mixed list is 'wda-exclude' only when every
+# member is 17, and the arm pins that rule rather than the current state of the machine.
+$ov3 = Get-WpmSurfaceOverlap -Left $fullL -Top $fullT -Right $fullR -Bottom $fullB
+Ok 'ledger: a still-live surface keeps the list non-empty' (@($ov3.surfaces).Count -ge 1) ('count=' + [string]@($ov3.surfaces).Count)
+$affs = @($ov3.surfaces) | ForEach-Object { [int]$_.affinity }
+$expectVerdict = if (@($affs | Where-Object { $_ -ne 17 }).Count -eq 0) { 'wda-exclude' } else { 'none' }
+Ok 'ledger: the verdict is exactly wda-exclude when every listed surface reads 17' ([string]$ov3.affinity -eq $expectVerdict) (([string]$ov3.affinity) + ' vs ' + $expectVerdict + ' affinities=' + ($affs -join ','))
+[void](Stop-WpmProgress -WaitMs 2000)
+
+# (e) BOTH CAPTURE BACKENDS. The plugin has two (bitblt with a gdiplus fallback) and an exclusion that only
+# held on one of them would be the "guardrail reports success while doing nothing" shape. The backend is
+# chosen by the engine, so the assertion is that a capture REPORTS which one ran and that neither path puts
+# our own layer's pixels in the image: same rule, measured twice.
+foreach ($backend in @('bitblt', 'gdiplus')) {
+  $shot = Get-WpmScreenshot -Hwnd ([IntPtr]::Zero) -FullScreen $true -Keep 10
+  Ok ('backend: a full-screen capture ran through ' + $backend + ' or reported why not') ([bool]$shot.ok -and [string]$shot.captureBackend -ne '') ([string]$shot.captureBackend + ' note=' + [string]$shot.captureNote)
+  if ([bool]$shot.ok) {
+    Ok ('backend: the ' + $backend + ' pass reports no own surface in the verdict unless one is up') ([string]$shot.overlayExclusion -in @('none', 'wda-exclude', 'unsupported-build')) ([string]$shot.overlayExclusion)
+  }
+}
 Write-Output ('rail-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0

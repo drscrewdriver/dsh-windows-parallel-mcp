@@ -731,7 +731,18 @@ public static class WpmCtl {
     // as a value, so plain static is honest here; Interlocked would be the answer if it changed.
     public static long OverlayHwnd = 0;
     public static string Reason = "";
-    public static object Dispatcher = null;   // overlay thread's WPF dispatcher (set by that thread)
+    // 0.31.0-rc.5: ONE DISPATCHER PER LAYER, and the shared one is kept only for the code that was written
+    // before this split. This is the bug the three-layer review found, and it is worth stating plainly: a
+    // SINGLE field held whichever layer started last, so a stop that could not see its own handle reached
+    // for that field and shut down the OTHER layer's loop. Measured: a bare Stop-WpmProgress while the rail
+    // was up killed the rail thread and took the process with it, with no error line -- a silent crash in
+    // the one place this product cannot afford one.
+    public static object Dispatcher = null;   // legacy slot; each layer below has its own
+    public static object HudDispatcher = null;
+    public static object OvDispatcher = null;
+    public static object ProgressDispatcher = null;
+    public static object RailDispatcher = null;
+    public static object FlashDispatcher = null;
     public static object Window = null;        // the marker window (touched ONLY on its own thread)
     public static object Timer = null;         // auto-hide timer (same rule)
 
@@ -2464,7 +2475,14 @@ function Get-WpmSurfaceOverlap {
     # capture. Leaving it out would make `surfaces` report an empty list for a screenshot that is
     # actually covered by our own frame -- the exact "guardrail reports success while doing nothing"
     # shape this enumeration exists to prevent.
-    @{ name = 'rail';    hwnd = [int64][WpmCtl]::RailHwnd;    affinity = [int][WpmCtl]::RailAffinity }
+    @{ name = 'rail';    hwnd = [int64][WpmCtl]::RailHwnd;    affinity = [int][WpmCtl]::RailAffinity },
+    # 0.31.0-rc.5: the flash, and the progress card. The three visible layers (rail, card, flash) are all
+    # surfaces this plugin draws over the owner's desktop; leaving one out of this list means `surfaces`
+    # reports an empty ledger for a capture that our own pixels are sitting on. The list is asserted to be
+    # COMPLETE against the engine's own start functions in the gate, so adding a fourth layer without
+    # adding it here is a red gate rather than a silent omission.
+    @{ name = 'flash';   hwnd = [int64][WpmCtl]::FlashHwnd;   affinity = [int][WpmCtl]::FlashAffinity },
+    @{ name = 'progress'; hwnd = [int64][WpmCtl]::ProgressHwnd; affinity = [int][WpmCtl]::ProgressAffinity }
   )
   foreach ($p in $pairs) {
     $h = [IntPtr]$p.hwnd

@@ -359,7 +359,7 @@ try {
     }
   })
   $pump.Start()
-  [WpmCtl]::Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
+  [WpmCtl]::RailDispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
   [WpmCtl]::Timer = $pump
   [System.Windows.Threading.Dispatcher]::Run()
 } catch {
@@ -516,8 +516,13 @@ function Stop-WpmRail {
     while (-not $script:WpmRailHandle.IsCompleted -and $spin -lt 6) { Start-Sleep -Milliseconds 50; $spin++ }
     $completed = [bool]$script:WpmRailHandle.IsCompleted
   }
-  if (-not $completed) {
-    $d = [WpmCtl]::Dispatcher
+  # THE DISPATCHER IS ONLY OURS WHEN WE STARTED SOMETHING (0.31.0-rc.5). [WpmCtl]::Dispatcher is ONE field
+  # shared by every layer, so an unguarded stop reaches into whichever layer happens to be running and
+  # shuts its loop down -- measured: a bare Stop-WpmProgress while the rail was up killed the rail thread
+  # and took the process with it, with no error line. The handle is the guard: no handle of OUR OWN means
+  # there is nothing of ours to end.
+  if (-not $completed -and $script:WpmRailHandle) {
+    $d = [WpmCtl]::RailDispatcher
     if ($d) { try { [void]$d.InvokeShutdown() } catch { } }
     $spin = 0
     while ($script:WpmRailHandle -and -not $script:WpmRailHandle.IsCompleted -and $spin -lt 20) { Start-Sleep -Milliseconds 25; $spin++ }

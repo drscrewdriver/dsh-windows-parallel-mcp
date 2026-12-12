@@ -103,14 +103,14 @@ try {
     }
   })
   $pump.Start()
-  [WpmCtl]::Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
+  [WpmCtl]::FlashDispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
   [System.Windows.Threading.Dispatcher]::Run()
 } catch {
   [WpmCtl]::FlashReason = $_.Exception.Message
 } finally {
   [WpmCtl]::FlashOn = $false
   [WpmCtl]::FlashHwnd = [int64]0
-  [WpmCtl]::Dispatcher = $null
+  [WpmCtl]::FlashDispatcher = $null
 }
 '@
 

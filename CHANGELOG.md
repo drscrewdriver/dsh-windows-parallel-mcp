@@ -18,6 +18,35 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.5 — 2026-12-13
+
+### Three layers, one ledger — and the crash that ledger found
+
+Every own surface this plugin draws now appears in the same place. `surfaces` was reporting the marker, the
+HUD and the rail; the card and the flash were missing, so a capture covered by our own pixels could still
+come back with an empty ledger. The enumeration now lists all five, and an arm asserts it against the set of
+layers the engine can actually start — read from `Start-Wpm<Layer>` in the sources, so a sixth layer that
+nobody enumerates is a red gate rather than a quiet omission.
+
+**The review found a crash with no error line, and it was not in any one layer.** `[WpmCtl]::Dispatcher` was a
+single field, written by whichever surface started last. A stop that could not see its own handle reached for
+that field and shut down the *other* layer's message loop: measured here, a bare `Stop-WpmProgress` while the
+rail was up killed the rail thread and took the process with it, producing no output at all — which is why
+the suite died silently at the end and looked like a hang.
+
+The fix has two halves, and both are asserted. Each layer owns its dispatcher (`HudDispatcher`,
+`OvDispatcher`, `ProgressDispatcher`, `RailDispatcher`, `FlashDispatcher`), and every stop checks its own
+handle before it ends anything. A self-ending layer is the exception that proves the rule: the flash calls
+`CurrentDispatcher.InvokeShutdown()` inside its own pump, which is its own thread's loop by definition. The
+gate arm reads all five sources and fails on a shared-slot write, on a missing field, or on an unguarded
+`InvokeShutdown`; all three were mutation-tested and each turned exactly that arm red.
+
+`test/rail-test.ps1` grows to **106 assertions**. The new block is the ledger itself: with no layer up the
+list is empty and the verdict is `none`; with the card up it is reported with an affinity read from the
+window; same for the flash while it exists; and the verdict is `wda-exclude` exactly when every listed
+surface reads 17 — the rule, not the machine's current mood. Both capture backends run a full-screen pass
+and report which one answered.
+
 ## 0.31.0-rc.4 — 2026-12-13
 
 ### The flash outlines the rectangle that was actually taken

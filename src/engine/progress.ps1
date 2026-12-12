@@ -322,7 +322,7 @@ try {
   })
   $pump.Start()
 
-  [WpmCtl]::Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
+  [WpmCtl]::ProgressDispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
   [WpmCtl]::Window = $win
   [WpmCtl]::Timer = $pump
   [WpmCtl]::ProgressOn = $true
@@ -333,7 +333,7 @@ try {
   [WpmCtl]::ProgressOn = $false
   [WpmCtl]::Window = $null
   [WpmCtl]::Timer = $null
-  [WpmCtl]::Dispatcher = $null
+  [WpmCtl]::ProgressDispatcher = $null
   [WpmCtl]::ProgressHwnd = 0
 }
 '@
@@ -675,8 +675,13 @@ function Stop-WpmProgress {
     while (-not $script:WpmProgressHandle.IsCompleted -and $spin -lt 6) { Start-Sleep -Milliseconds 50; $spin++ }
     $completed = [bool]$script:WpmProgressHandle.IsCompleted
   }
-  if (-not $completed) {
-    $d = [WpmCtl]::Dispatcher
+  # THE DISPATCHER IS ONLY OURS WHEN WE STARTED SOMETHING. [WpmCtl]::Dispatcher is a SINGLE field shared by
+  # every layer (rail, card, flash, HUD), so reaching for it here after a no-op stop shuts down whichever
+  # layer happens to be running -- measured: a bare Stop-WpmProgress while the rail was up killed the rail
+  # thread and took the whole process down with no error line. That is the hazard this whole line of work
+  # is about, and the guard is the handle: no handle, nothing of ours to end.
+  if (-not $completed -and $script:WpmProgressHandle) {
+    $d = [WpmCtl]::ProgressDispatcher
     if ($d) { try { [void]$d.InvokeShutdown() } catch { } }
     $spin = 0
     while ($script:WpmProgressHandle -and -not $script:WpmProgressHandle.IsCompleted -and $spin -lt 20) { Start-Sleep -Milliseconds 25; $spin++ }
@@ -691,7 +696,7 @@ function Stop-WpmProgress {
     [WpmCtl]::ProgressHwnd = [int64]0
     [WpmCtl]::Window = $null
     [WpmCtl]::Timer = $null
-    [WpmCtl]::Dispatcher = $null
+    [WpmCtl]::ProgressDispatcher = $null
   }
   return @{ stopped = $true; completed = $completed; posted = $posted; state = $st }
 }

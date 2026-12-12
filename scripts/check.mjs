@@ -596,6 +596,47 @@ pass = run('the rail band reaches zero and the line pair stays out of the blur',
   };
 }) && pass;
 
+// 0.31.0-rc.5. The three-layer review found a crash with no error line: every layer wrote its WPF dispatcher
+// into ONE [WpmCtl] field, so a stop that could not see its own handle reached for whichever layer started
+// last and shut down that layer's message loop. Measured on this desktop: a bare Stop-WpmProgress while the
+// rail was up killed the rail thread and took the process with it. This arm is structural on purpose -- it
+// needs no desktop -- and it pins the two halves of the fix: each layer owns a field, and no layer's stop
+// reaches for a dispatcher it did not set.
+pass = run('each own layer owns its dispatcher, and no stop reaches for another layer', () => {
+  const layers = ['hud', 'overlay', 'progress', 'rail', 'flash'];
+  const FIELDS = { hud: 'HudDispatcher', overlay: 'OvDispatcher', progress: 'ProgressDispatcher', rail: 'RailDispatcher', flash: 'FlashDispatcher' };
+  const win = readFileSync(new URL('../src/engine/win.ps1', import.meta.url), 'utf8');
+  const problems = [];
+  for (const f of layers) {
+    if (!new RegExp('public static object ' + FIELDS[f] + ' = null').test(win)) {
+      problems.push(`${f} has no dispatcher field of its own`);
+    }
+  }
+  for (const f of layers) {
+    const src = readFileSync(new URL('../src/engine/' + f + '.ps1', import.meta.url), 'utf8');
+    // It must publish into its OWN field; a bare [WpmCtl]::Dispatcher write is the shared-slot bug.
+    const own = src.match(new RegExp('\\[WpmCtl\\]::' + FIELDS[f] + ' = \\[System\\.Windows\\.Threading\\.Dispatcher\\]', 'g')) || [];
+    if (own.length === 0) problems.push(`${f}.ps1 never publishes its own dispatcher`);
+    const shared = src.match(/^\s*\[WpmCtl\]::Dispatcher\s*=/gm) || [];
+    if (shared.length) problems.push(`${f}.ps1 still writes the SHARED Dispatcher slot (${shared.length} write(s))`);
+    // Every stop must be guarded by its own handle: an unguarded InvokeShutdown is the crash. TWO legitimate
+    // forms exist and both are proven to be the caller's OWN loop:
+    //   * a stop from OUTSIDE the layer's thread reaches its own field, and only when its own handle exists;
+    //   * a SELF-ENDING layer (the flash) calls CurrentDispatcher inside its own pump, which by definition is
+    //     its own thread's loop -- no field, no sharing, nothing to mix up.
+    const guard = new RegExp('if \\(-not \\$completed -and \\$script:Wpm\\w+Handle\\)');
+    const selfEnding = /\[System\.Windows\.Threading\.Dispatcher\]::CurrentDispatcher\.InvokeShutdown\(\)/.test(src);
+    if (!guard.test(src) && !selfEnding) problems.push(`${f}.ps1 shut a dispatcher down without checking it owns one`);
+    // The dangerous THIRD form: any other raw InvokeShutdown reached through a field someone else set.
+    const strayShutdowns = src.match(/\$d\.InvokeShutdown\(\)/g) || [];
+    if (strayShutdowns.length && !guard.test(src)) problems.push(`${f}.ps1 calls $d.InvokeShutdown without owning $d`);
+  }
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : 'five layers, five dispatcher fields, every stop guarded by its own handle',
+  };
+}) && pass;
+
 // 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
 // server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.
