@@ -31,6 +31,12 @@ if (-not ('WpmCtl' -as [type])) {
   . (Join-Path $PSScriptRoot 'win.ps1')
 }
 
+# 0.29.0: the word tables. Sourced unconditionally (and idempotently -- it only assigns script-scope
+# variables and two functions), because hud.ps1 is dot-sourced again on every HUD request and the
+# tables must be reachable from the scope that CREATES the runspace: the pump cannot call a function
+# defined out here, so the resolution happens here and the table travels as data.
+. (Join-Path $PSScriptRoot 'strings.ps1')
+
 if (-not (Get-Variable -Name WpmHudRunspace -Scope Script -ErrorAction SilentlyContinue)) {
   $script:WpmHudRunspace = $null
   $script:WpmHudPowerShell = $null
@@ -112,8 +118,19 @@ public static class WpmHud
 }
 
 $script:WpmHudBody = @'
-param([string]$Action, [int]$MaxMs, [int]$ArmMs, [int]$HotkeyId, [object[]]$Chords)
+param([string]$Action, [int]$MaxMs, [int]$ArmMs, [int]$HotkeyId, [object[]]$Chords, [string]$Lang, [object]$Words)
 try {
+  # THE ONLY WAY TO GET A WORD INSIDE THIS RUNSPACE. strings.ps1's Get-WpmHudWord lives in the CALLER's
+  # scope, which this session state cannot see (that is the whole reason the table travels as data).
+  # A missing key returns the key name, exactly like the caller-side function: a half table then shows
+  # `armingLine` on the window, which is obviously broken rather than plausibly wrong.
+  function W { param([string]$K)
+    if ($null -ne $Words -and $Words.ContainsKey($K)) {
+      $v = [string]$Words[$K]
+      if (-not [string]::IsNullOrEmpty($v)) { return $v }
+    }
+    return [string]$K
+  }
   Add-Type -AssemblyName PresentationFramework
   Add-Type -AssemblyName PresentationCore
   Add-Type -AssemblyName WindowsBase
@@ -234,7 +251,7 @@ try {
   [void]$keycapRow.Children.Add($keycapHint)
 
   $btn = [System.Windows.Controls.Button]::new()
-  $btn.Content = '中止'
+  $btn.Content = 'WPM'
   $btn.Width = 92.0
   $btn.Height = 40.0
   $btn.FontSize = 13.0
@@ -335,7 +352,7 @@ try {
       $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(240, 173, 24))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 216, 138))
-      $tb.Text = '即将使用你的鼠标/键盘/焦点 · ' + $act
+      $tb.Text = ((W 'armingLine') -f $act)
       # The cap is shown only when a chord ACTUALLY registered. When none did, the row stays collapsed
       # and the sentence says so -- a cap around a key nobody can press is the fake-key failure this
       # whole surface exists to avoid.
@@ -353,23 +370,23 @@ try {
         $keycap.Width = [Math]::Ceiling($ft.WidthIncludingTrailingWhitespace) + 16.0
         [WpmCtl]::HudKeycapWidth = [double]$keycap.Width
         [WpmCtl]::HudKeycapText = [string]$chord
-        $keycapHint.Text = '可取消'
+        $keycapHint.Text = (W 'chordCancel')
         $keycapHint.Foreground = $tb.Foreground
         $keycapRow.Visibility = [System.Windows.Visibility]::Visible
       } else {
         $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
         [WpmCtl]::HudKeycapWidth = -1.0
         [WpmCtl]::HudKeycapText = ''
-        $tb.Text = $tb.Text + [char]0x000A + '中断键不可用，请点按钮'
+        $tb.Text = $tb.Text + [char]0x000A + (W 'chordMissing')
       }
-      $btn.Content = '取消'
+      $btn.Content = (W 'btnCancel')
       $btn.IsEnabled = $true
     } elseif ($phase -eq 'active') {
       # RED: the pointer/focus are actually held. The one state that costs the owner something right now.
       $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 18, 18))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(232, 64, 64))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 190, 190))
-      $tb.Text = '占用中 · ' + $act + [char]0x000A + ('已用 ' + $secs.ToString() + 's / 上限 ' + $maxSecs.ToString() + 's') + [char]0x000A + ('已注入 ' + $injected.ToString() + ' 字')
+      $tb.Text = ((W 'activeLine') -f $act, $secs.ToString(), $maxSecs.ToString()) + [char]0x000A + ((W 'injected') -f $injected.ToString())
       # The cap stays visible while the takeover runs: this is the moment it matters most.
       if ($chord) {
         $keycapText.Text = $chord
@@ -381,7 +398,7 @@ try {
         $keycap.Width = [Math]::Ceiling($ft.WidthIncludingTrailingWhitespace) + 16.0
         [WpmCtl]::HudKeycapWidth = [double]$keycap.Width
         [WpmCtl]::HudKeycapText = [string]$chord
-        $keycapHint.Text = '可中断'
+        $keycapHint.Text = (W 'chordActive')
         $keycapHint.Foreground = $tb.Foreground
         $keycapRow.Visibility = [System.Windows.Visibility]::Visible
       } else {
@@ -389,20 +406,20 @@ try {
         [WpmCtl]::HudKeycapWidth = -1.0
         [WpmCtl]::HudKeycapText = ''
       }
-      $btn.Content = '停止'
+      $btn.Content = (W 'btnStop')
       $btn.IsEnabled = $true
     } else {
       # GREEN: returned. A completed state that says "nothing is being held" without needing to be read.
       $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 14, 46, 30))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(52, 199, 123))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(178, 240, 205))
-      $tb.Text = '已归还：光标已复位'
+      $tb.Text = (W 'returned')
       # The cap is gone once returned: there is nothing left to interrupt, and leaving a key on screen
       # after the takeover ended is an invitation to press something that does nothing.
       $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
       [WpmCtl]::HudKeycapWidth = -1.0
       [WpmCtl]::HudKeycapText = ''
-      $btn.Content = '完成'
+      $btn.Content = (W 'btnDone')
       $btn.IsEnabled = $false
     }
     $lastPhase = $phase
@@ -503,7 +520,7 @@ try {
 '@
 
 function Start-WpmHud {
-  param([string]$Action = 'action', [int]$MaxMs = 10000, [int]$ArmMs = 800, [int]$WaitMs = 3000)
+  param([string]$Action = 'action', [int]$MaxMs = 10000, [int]$ArmMs = 800, [int]$WaitMs = 3000, [string]$Lang = '')
   if ($script:WpmHudRunspace -and $script:WpmHudRunspace.RunspaceStateInfo.State -eq 'Opened') {
     return @{ started = $false; ready = [bool][WpmCtl]::HudOn; reason = 'already running' }
   }
@@ -513,6 +530,18 @@ function Start-WpmHud {
   [WpmCtl]::HudMaxMs = $MaxMs
   [WpmCtl]::HudElapsedMs = 0
   [WpmCtl]::InjectedChars = 0
+  # THE LANGUAGE IS RESOLVED HERE, ONCE, OUTSIDE THE RUNSPACE. strings.ps1 is dot-sourced by this file,
+  # so `Get-WpmHudWord` and the tables are reachable from THIS scope; the pump's runspace is a separate
+  # session state where neither exists. So the resolved tag and the ONE matching table are copied into
+  # WpmCtl and travel as arguments -- the pump then does a dictionary lookup and nothing else, which
+  # also means the window cannot change language mid-life (a HUD that switched scripts halfway through
+  # would be a new bug, not a feature).
+  $resolvedLang = Resolve-WpmHudLang -Lang $Lang
+  $words = @{}
+  $table = $script:WpmHudStrings[$resolvedLang]
+  if ($table) { foreach ($k in $script:WpmHudKeys) { $words[$k] = [string]$table[$k] } }
+  [WpmCtl]::HudLang = [string]$resolvedLang
+  [WpmCtl]::HudWords = $words
   $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2()
   $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($iss)
   $rs.ApartmentState = [System.Threading.ApartmentState]::STA
@@ -523,7 +552,7 @@ function Start-WpmHud {
   }
   $ps = [PowerShell]::Create()
   $ps.Runspace = $rs
-  [void]$ps.AddScript($script:WpmHudBody).AddArgument($Action).AddArgument($MaxMs).AddArgument($ArmMs).AddArgument($script:WpmHudHotkeyId).AddArgument($script:WpmAbortChords)
+  [void]$ps.AddScript($script:WpmHudBody).AddArgument($Action).AddArgument($MaxMs).AddArgument($ArmMs).AddArgument($script:WpmHudHotkeyId).AddArgument($script:WpmAbortChords).AddArgument($resolvedLang).AddArgument($words)
   $script:WpmHudHandle = $ps.BeginInvoke()
   $script:WpmHudRunspace = $rs
   $script:WpmHudPowerShell = $ps

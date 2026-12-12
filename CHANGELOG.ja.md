@@ -21,6 +21,49 @@ one is a promise to anyone installing it.
 
 
 
+## 0.29.0-rc.1 — 2026-12-13
+
+### The HUD draws from the table, and no Chinese literal is left in its body
+
+`hud.ps1` no longer contains a single human-visible Chinese literal. Every line, hint and button label
+now comes from the table that travelled with the window: `WpmCtl.HudLang` and `WpmCtl.HudWords` are
+written by `Start-WpmHud` and read by the pump, which does a dictionary lookup and nothing else.
+
+That split is not stylistic. The pump runs in its own runspace — a separate session state where neither
+`Get-WpmHudWord` nor the tables exist — so the language is resolved **outside** it (where `strings.ps1`
+is sourced) and exactly **one** table crosses the boundary. A scriptblock cannot be marshalled onto that
+thread (measured elsewhere in this engine: 1818 ms and sometimes never returns), and passing all ten
+tables would let the window change language mid-life, which is a bug rather than a feature.
+
+`W` inside the body mirrors the caller-side contract exactly: a missing key returns the key name, so a
+half-loaded table draws `armingLine` on the window — obviously broken, never plausibly wrong.
+
+### Assertions
+
+`test/hud-test.ps1` grows eleven arms, and the two that matter are the ones a "looks translated" review
+cannot settle:
+
+- **an English HUD has no Chinese in any word**, read back from the pump's own `HudWords` — not from
+  `strings.ps1`, which is a source the window and the test could agree on while the window drew
+  something else;
+- **a zh-CN HUD is character-for-character what 0.28.0 shipped**, so the language that has been in
+  production did not get reworded by the refactor that moved it into a table;
+- an unknown language (`xx-YY`) falls back to **English, not to the system locale** — guessing is how a
+  Japanese desktop ends up with German;
+- and no human-visible Chinese literal remains in the body (the arm scans assignment lines; comments are
+  allowed to quote the old strings, because they explain the change).
+
+Red-green: putting `$btn.Content = '取消'` back into the body fails the literal arm with
+`assignments=1`; rewording one zh value fails the drift arm. Both restored.
+
+### One instrument fixed while writing the arms
+
+The literal scan was first written with a double-quoted regex, so PowerShell expanded `$btn` before the
+regex engine saw it — `The variable '$btn' cannot be retrieved` under `Set-StrictMode`, which turns a
+measurement into a crash. Single-quoted patterns now, with the reason recorded next to them.
+
+`hud-test: 60 passed, 0 failed, 0 skipped`.
+
 ## 0.29.0-rc.0 — 2026-12-13
 
 ### The HUD's words move into a table, ten languages wide

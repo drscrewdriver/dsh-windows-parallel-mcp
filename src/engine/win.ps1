@@ -710,6 +710,14 @@ public static class WpmCtl {
     public static double HudContentHeight = -1.0;
     public static double HudWindowWidth = -1.0;
     public static double HudWindowHeight = -1.0;
+    // 0.29.0: the language the HUD is drawing in, and the ONE table for it. Both cross into the HUD's
+    // runspace as plain data for the same reason every other HUD input does -- a scriptblock cannot be
+    // marshalled onto that thread (measured: 1818ms and sometimes never returns), and a function defined
+    // at hud.ps1's file scope does not exist there at all. So the resolved language tag and its table
+    // travel as objects, and the pump looks up words from `HudWords` with no filesystem or locale call
+    // of its own. Only ONE table is passed, not ten: the window can only draw in one language at a time.
+    public static string HudLang = "en";
+    public static object HudWords = null;
     /// <summary>
     /// The fade curve, as code rather than as prose. It lives on this type because the HUD pump runs on its
     /// own runspace, which is a separate session state: a PowerShell function defined at hud.ps1 file scope

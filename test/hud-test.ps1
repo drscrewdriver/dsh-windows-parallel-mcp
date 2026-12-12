@@ -309,6 +309,78 @@ Ok 'Test-WpmHudReady is false after Stop' (-not [bool](Test-WpmHudReady))
 $fgEnd = [WpmWin]::Fg()
 Ok 'C6b: the foreground is unchanged across HUD teardown' ($fgBeforeTeardown -eq $fgEnd) ("beforeTeardown=" + $fgBeforeTeardown + ' end=' + $fgEnd)
 
+# ---- 0.29.0: the HUD draws in the language it was told, and zh did not drift ----------------------
+# Two claims a "looks translated" review cannot settle:
+#   (a) an English HUD contains no Chinese -- the whole point of the table;
+#   (b) a zh-CN HUD is CHARACTER-FOR-CHARACTER what 0.28.0 shipped, so the language that has been in
+#       production did not get reworded by the refactor that moved it into a table.
+# The words are read back from the pump's own inputs (WpmCtl.HudWords / HudLang), which is what the
+# window is actually drawing from -- not from strings.ps1, which is a source the window and the test
+# could both agree on while the window drew something else.
+$hudSrcNow = Get-Content -LiteralPath (Join-Path $root 'src/engine/hud.ps1') -Raw
+# No human-visible Chinese literal may remain in the BODY. Comments are allowed to quote the old strings
+# (they explain the change), so this looks at assignment lines only.
+# Single-quoted patterns: in a double-quoted string PowerShell expands `$btn` before the regex engine
+# ever sees it (measured: "The variable '$btn' cannot be retrieved"), which turned this arm into a
+# StrictMode failure instead of a measurement.
+$bodyCjk = @([regex]::Matches($hudSrcNow, '(?m)^\s*\$[A-Za-z.]*[Tt]ext\s*=\s*''[^'']*[\u4e00-\u9fff]'))
+$bodyCjk += @([regex]::Matches($hudSrcNow, '(?m)^\s*\$btn\.Content\s*=\s*''[^'']*[\u4e00-\u9fff]'))
+Ok 'i18n: no human-visible Chinese literal remains in the HUD body' ($bodyCjk.Count -eq 0) ('assignments=' + $bodyCjk.Count)
+
+# The HUD started at the top of this suite is torn down first: these arms need a CONTROLLED language,
+# and the earlier one ran in the default. Each start is its own runspace, which is the real path.
+[void](Stop-WpmHud -WaitMs 1500)
+Start-Sleep -Milliseconds 250
+$enStart = Start-WpmHud -Action 'hud-test' -MaxMs 5000 -ArmMs 0 -Lang 'en-US'
+Ok 'i18n: a HUD pinned to en-US starts' ([bool]$enStart.ready) ([string]$enStart.reason)
+Ok 'i18n: the pump resolved en-US to the en table' ([string][WpmCtl]::HudLang -eq 'en') ('lang=' + [WpmCtl]::HudLang)
+$enWords = [WpmCtl]::HudWords
+Ok 'i18n: the pump received a word table' ($null -ne $enWords) 'HudWords is null'
+if ($null -ne $enWords) {
+  $enCjk = @($script:WpmHudKeys | Where-Object { ([string]$enWords[$_]) -match '[\u4e00-\u9fff]' })
+  Ok 'i18n: an English HUD has no Chinese in any word' ($enCjk.Count -eq 0) ('cjk in: ' + ($enCjk -join ','))
+  Ok 'i18n: the English arming line names the action it was given' `
+    ((([string]$enWords['armingLine']) -f 'hud-test') -match 'hud-test') ([string]$enWords['armingLine'])
+}
+[void](Stop-WpmHud -WaitMs 1500)
+Start-Sleep -Milliseconds 250
+
+# ... and a zh-CN HUD is the shipped text, word for word.
+$zhStart = Start-WpmHud -Action 'hud-test' -MaxMs 5000 -ArmMs 0 -Lang 'zh-CN'
+Ok 'i18n: a HUD pinned to zh-CN starts' ([bool]$zhStart.ready) ([string]$zhStart.reason)
+Ok 'i18n: the pump resolved zh-CN to the zh table' ([string][WpmCtl]::HudLang -eq 'zh') ('lang=' + [WpmCtl]::HudLang)
+$zhWords = [WpmCtl]::HudWords
+$zhWant = @{
+  armingLine   = '即将使用你的鼠标/键盘/焦点 · {0}'
+  chordCancel  = '可取消'
+  chordMissing = '中断键不可用，请点按钮'
+  activeLine   = '占用中 · {0} · 已用 {1}s / 上限 {2}s'
+  injected     = '已注入 {0} 字'
+  returned     = '已归还：光标已复位'
+  chordActive  = '可中断'
+  btnCancel    = '取消'
+  btnStop      = '停止'
+  btnDone      = '完成'
+}
+if ($null -ne $zhWords) {
+  $zhDrift = @()
+  foreach ($k in $zhWant.Keys) {
+    if ([string]$zhWords[$k] -ne $zhWant[$k]) { $zhDrift += ($k + ' got[' + [string]$zhWords[$k] + ']') }
+  }
+  Ok 'i18n: the zh HUD is character-for-character what 0.28.0 shipped' ($zhDrift.Count -eq 0) ($zhDrift -join '; ')
+} else {
+  Ok 'i18n: the zh HUD received a word table' $false 'HudWords is null'
+}
+[void](Stop-WpmHud -WaitMs 1500)
+Start-Sleep -Milliseconds 250
+
+# An unknown language is English, not a guess about the desktop.
+$xxStart = Start-WpmHud -Action 'hud-test' -MaxMs 5000 -ArmMs 0 -Lang 'xx-YY'
+Ok 'i18n: an unknown language starts rather than refusing' ([bool]$xxStart.ready) ([string]$xxStart.reason)
+Ok 'i18n: an unknown language falls back to English, not to the system locale' `
+  ([string][WpmCtl]::HudLang -eq 'en') ('lang=' + [WpmCtl]::HudLang)
+[void](Stop-WpmHud -WaitMs 1500)
+
 Write-Output ('hud-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0
