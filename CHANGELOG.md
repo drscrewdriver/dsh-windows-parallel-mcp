@@ -18,6 +18,61 @@ one is a promise to anyone installing it.
 
 
 
+## 0.29.0-rc.0 — 2026-12-13
+
+### The HUD's words move into a table, ten languages wide
+
+The HUD is the one surface this product shows to a person who is not reading code: *"an agent is about
+to use your mouse"*, *"the interrupt key is Ctrl+Alt+X"*, *"returned"*. Those sentences were hardcoded
+Chinese inside `hud.ps1`, while this repository ships ten languages of README, INSTALL and CHANGELOG. A
+user who read the English README and then saw a Chinese HUD was told two different things about who the
+product is for.
+
+`src/engine/strings.ps1` now holds `$WpmHudKeys` (ten keys), one table per language, and
+`Get-WpmHudWord -Lang -Key`. The zh values are the strings the HUD shipped before this file existed,
+character for character — that is an assertion, not a promise (see below).
+
+Three lookup rules, each chosen for what it does when something is wrong:
+
+- `zh-CN` resolves to `zh`, `pt_BR` to `pt` — by **primary subtag**, so a regional tag does not fall
+  through to English;
+- an unknown language resolves to `en`, not to the system locale: a caller that has not said which
+  language the interface is in gets the language the code is written in, because guessing is how a
+  Japanese desktop ends up with German;
+- a missing key returns **the key name**, so a half-loaded table shows `armingLine` on screen —
+  obviously broken, never plausibly wrong. Silent English fallback would hide the gap; an empty label
+  would look like a layout bug.
+
+The file is a `.ps1` table rather than JSON because the window is created inside the HUD's own runspace,
+where this file is dot-sourced in the same session that compiles it — no file read at window-creation
+time on a locked-down machine, and the same one-file-one-table shape the rest of the engine uses.
+
+### The suite is written to make "ten languages" falsifiable
+
+A word table looks finished the moment it has ten entries. `test/strings-test.ps1` (51 arms) asks the
+questions that surviving entries cannot answer, and **each was checked by mutating the table and
+watching exactly one arm go red**:
+
+| mutation | arm that caught it |
+| --- | --- |
+| rename a key in the `de` table | `table 'de' has exactly the declared keys` :: `missing=btnDone extra=btnDoneX` |
+| empty a value in the `it` table | `table 'it' has no empty value` :: `empty=btnStop` |
+| drop `{2}` from `ru` `activeLine` | `keeps the same placeholders as English` :: `want[{0},{1},{2}] got[{0},{1}]` |
+| paste the zh table into `de` | `contains no Han script` **and** `no two language tables are identical` |
+
+The placeholder arm exists because a dropped `{2}` is a limit that never appears in a sentence that
+promises one. The "no two tables are identical" arm exists because pasting one table into nine slots
+passes every other check in the file — the keys match, the values are not empty, the placeholders
+survive — and it is the specific way "ten languages" becomes a lie.
+
+The first version of the Han-script arm was **wrong and this run caught it**: it asserted "no CJK
+outside zh", and Japanese legitimately uses Han characters, so a perfectly good `ja` table failed with
+`cjk in: armingLine,chordMissing,...`. The arm now asserts the honest pair: zh and ja use Han, the other
+eight do not.
+
+`strings-test: 51 passed, 0 failed, 0 skipped`; `npm run check` is **GATE GREEN**; the packaged engine
+now carries 16 `.ps1` files.
+
 ## 0.28.0 — 2026-12-13
 
 ### The interrupt chord is a key, drawn as one
