@@ -1,4 +1,4 @@
-﻿# worker.ps1 -- the sidecar's line protocol: one JSON request in, one JSON response out.
+# worker.ps1 -- the sidecar's line protocol: one JSON request in, one JSON response out.
 #
 # WHY A WORKER AND NOT A DIRECT CALL. Two constraints collide in this process model:
 #   * UIA COM wants a single-threaded apartment (powershell.exe -STA), and
@@ -103,6 +103,21 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         $hide = [bool](Get-Arg $req 'hide' $false)
         $r = Set-WpmOverlayMarker -X $mx -Y $my -Hide:$hide
         return @{ ok = $true; result = $r }
+      }
+      'progress' {
+        # 0.30.0-rc.2: the task-level card, OFF unless a caller asks. This branch exists BEFORE the setting
+        # that will drive it (rc.5) because the "cost when off is zero" claim has to be measurable: with no
+        # request there is no runspace, no window and no thread, and status carries no progress field.
+        . (Join-Path $EngineRoot 'progress.ps1')
+        $on = [bool](Get-Arg $req 'on' $false)
+        if ($on) {
+          $r = Start-WpmProgress -Width ([int](Get-Arg $req 'width' 360)) -Height ([int](Get-Arg $req 'height' 240))
+          $st = Get-WpmProgressState -WaitMs 2500
+        } else {
+          $r = Stop-WpmProgress
+          $st = $r.state
+        }
+        return @{ ok = $true; result = @{ start = $r; state = $st } }
       }
       'pause' {
         # Owner control. Kept in the worker rather than in Node so the pause flag lives in exactly

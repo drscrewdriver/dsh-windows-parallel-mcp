@@ -791,6 +791,29 @@ public static class WpmCtl {
     // two would eventually disagree.
     public static bool OverlayExcluded { get { return OverlayAffinity == 17; } }   // 17 = 0x11, see WpmWin
     public static bool HudExcluded { get { return HudAffinity == 17; } }
+
+    // ---- 0.30.0-rc.2: the TASK-LEVEL progress surface (progress.ps1) -----------------------------
+    // Deliberately a SECOND set of fields rather than a mode on the HUD ones. The HUD is a safety surface
+    // with a lifecycle the engine owns; this card is an optional convenience with its own switch, and
+    // folding them together would make "the card is off" indistinguishable from "the HUD failed to start".
+    // ProgressAffinity follows HudAffinity exactly: -1 never attempted, 0 in the capture, 17 excluded.
+    public static volatile bool ProgressOn = false;
+    public static long ProgressHwnd = 0;
+    public static int ProgressAffinity = -1;
+    // What the pump MEASURED (not what the host asked for): ticks proves the timer is running, rendered
+    // proves the layout produced a non-zero size, and the rect is the window's own GetWindowRect answer.
+    public static volatile int ProgressTicks = 0;
+    public static volatile bool ProgressRendered = false;
+    public static volatile int ProgressLeft = 0;
+    public static volatile int ProgressTop = 0;
+    public static volatile int ProgressWidth = 0;
+    public static volatile int ProgressHeight = 0;
+    public static string ProgressReason = "";
+    // The three lines are plain statics for the same reason HudPhase is: a reference write is atomic and
+    // volatile is illegal on string in C#.
+    public static string ProgressTitle = "";
+    public static string ProgressSubtitle = "";
+    public static string ProgressBody = "";
 }
 '@
 }

@@ -510,6 +510,37 @@ pass = run('the turn reaches the HUD through the declared path and nothing else'
   };
 }) && pass;
 
+// 0.30.0-rc.2. "The card is off by default, and off costs nothing" is the kind of promise that quietly
+// stops being true the first time someone starts the surface unconditionally "for a moment". The arm is
+// structural on purpose: it reads the STATUS branch (the place the field would appear) and the worker's
+// own dispatch (the only place a surface can be created), so it needs no desktop and no window.
+pass = run('the progress card is off by default and status does not carry it', () => {
+  const eng = readFileSync(new URL('../src/engine/engine.ps1', import.meta.url), 'utf8');
+  const wrk = readFileSync(new URL('../src/engine/worker.ps1', import.meta.url), 'utf8');
+  const problems = [];
+  // The status branch: from "if ($Action -eq 'status')" to the end of that block. A progress field added
+  // here would mean the card is part of status, i.e. it is always on.
+  const start = eng.indexOf("if ($Action -eq 'status')");
+  if (start < 0) problems.push('the status branch moved -- this extractor is blind');
+  const statusBlock = start < 0 ? '' : eng.slice(start, eng.indexOf('0.5.0 READ PATHS', start));
+  if (/\bprogress/i.test(statusBlock.replace(/^\s*#.*$/gm, ''))) {
+    problems.push('the status branch reports a progress field, so the card cannot be "off by default"');
+  }
+  // The worker is the only place a surface can be created; both of its progress statements must sit
+  // behind the request flag, i.e. inside the 'progress' case.
+  const caseAt = wrk.indexOf("'progress' {");
+  if (caseAt < 0) problems.push("worker.ps1 has no 'progress' case -- the extractor is blind");
+  const beforeCase = caseAt < 0 ? wrk : wrk.slice(0, caseAt);
+  if (/Start-WpmProgress/.test(beforeCase)) problems.push('worker.ps1 starts the card outside the progress case');
+  if (caseAt >= 0 && !/if \(\$on\)/.test(wrk.slice(caseAt, caseAt + 900))) {
+    problems.push("the worker's progress case is not gated on the request's on flag");
+  }
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : 'status carries no progress field; the card is created only by an explicit progress request',
+  };
+}) && pass;
+
 // 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
 // server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.
