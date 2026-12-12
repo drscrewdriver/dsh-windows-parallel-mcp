@@ -85,6 +85,28 @@ Assert-Ov 'overlay running' $st.running $st.reason
 Assert-Ov 'ex-style TOPMOST set' $st.topmost $st.exStyle
 Assert-Ov 'ex-style NOACTIVATE set' $st.noActivate $st.exStyle
 Assert-Ov 'ex-style TRANSPARENT set' $st.transparent $st.exStyle
+
+# 1b: CAPTURE AFFINITY, READ BACK FROM THE WINDOW. 0.32.0-rc.1 declares the primitive and applies
+# nothing, so the honest assertion at THIS rung is "the readback is a real answer and it is WDA_NONE".
+# The value is read from the window, not from a field we wrote, which is the whole point: the next
+# rung (rc.2) applies the exclusion and this same arm flips to 17. If the primitive were wired to the
+# wrong hwnd, or the readback were faked from a constant, this arm is what would notice -- a
+# "not attempted" state (OverlayAffinity = -1) is a FAILURE here, not a pass.
+$affHwnd = [IntPtr][int64]$st.hwnd
+$affRead = [WpmWin]::ReadDisplayAffinity($affHwnd)
+Assert-Ov 'capture affinity: the marker hwnd is real and its affinity is readable' ($affRead -ge 0) `
+  "hwnd=$($st.hwnd) readback=$affRead"
+Assert-Ov 'capture affinity: nothing has excluded the marker yet (WDA_NONE at this rung)' `
+  ($affRead -eq [int64][WpmWin]::WDA_NONE) "readback=$affRead expected=$([WpmWin]::WDA_NONE)"
+Assert-Ov 'capture affinity: the derived flag agrees with the readback' `
+  ([WpmCtl]::OverlayExcluded -eq ($affRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE)) `
+  "OverlayExcluded=$([WpmCtl]::OverlayExcluded) readback=$affRead"
+if (Test-WpmCaptureAffinitySupported) {
+  Assert-Ov 'capture affinity: this build supports WDA_EXCLUDEFROMCAPTURE (>= 19041)' $true "build=$([Environment]::OSVersion.Version.Build)"
+} else {
+  $skip++
+  "  SKIP  capture affinity: build $([Environment]::OSVersion.Version.Build) predates WDA_EXCLUDEFROMCAPTURE (19041) -- exclusion cannot be applied here"
+}
 $fgAfter = [WpmWin]::Fg()
 $ageAfter = [WpmWin]::LastInputAgeMs()
 $humanInWindow = ($ageAfter -ge 0 -and $ageAfter -lt 1200)

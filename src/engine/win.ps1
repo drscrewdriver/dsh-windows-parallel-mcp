@@ -241,6 +241,40 @@ public static class WpmWin
         return v | bits;
     }
 
+    // ---- 0.32.0: capture exclusion (spec.md R1) ------------------------------------------------
+    // The two flags are declared and NOTHING else: WDA_MONITOR (1) is deliberately absent, because
+    // it is the Windows-7-era "black out the window for everyone" mode and would put a hole in the
+    // owner's own screen -- the opposite of the promise ("the layer is invisible to the model's
+    // capture, still on screen for the human"). Only EXCLUDEFROMCAPTURE is a candidate here.
+    [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
+    [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(IntPtr h, out uint affinity);
+    public const uint WDA_NONE = 0x00000000;
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;   // 17 -- 0x11, build 19041+
+
+    /// <summary>
+    /// Apply an affinity and report what the WINDOW actually holds afterwards, not what the call
+    /// returned. SetWindowDisplayAffinity can return true and still leave the previous value (it is
+    /// refused for windows owned by another process, and documented to fail on some compositions),
+    /// so every caller in this repo reads back and stores the readback -- the same discipline the
+    /// ex-style trio already follows. Returns -1 when the readback itself failed, which is a third
+    /// state and must never be reported as success.
+    /// </summary>
+    public static long ApplyDisplayAffinity(IntPtr h, uint affinity) {
+        if (h == IntPtr.Zero || !IsWindow(h)) return -1;
+        SetWindowDisplayAffinity(h, affinity);
+        uint got;
+        if (!GetWindowDisplayAffinity(h, out got)) return -1;
+        return (long)got;
+    }
+
+    /// <summary>The affinity the window currently carries, or -1 when it cannot be read.</summary>
+    public static long ReadDisplayAffinity(IntPtr h) {
+        if (h == IntPtr.Zero || !IsWindow(h)) return -1;
+        uint got;
+        if (!GetWindowDisplayAffinity(h, out got)) return -1;
+        return (long)got;
+    }
+
     public const int SW_MINIMIZE = 6;
     public const int SW_SHOWNA = 8;
     public const int SW_RESTORE = 9;
@@ -694,6 +728,19 @@ public static class WpmCtl {
     public static volatile int HudShotBright = -1;
     public static string HudShotPath = "";
     public static string PixelError = "";   // volatile is illegal on string; written only on error paths
+
+    // ---- 0.32.0: capture exclusion state, as READ BACK from the window ------------------------
+    // -1 = never attempted or the readback failed, 0 = WDA_NONE (the window is in the capture),
+    // 17 = WDA_EXCLUDEFROMCAPTURE (the window is out of it). Three states on purpose: "we did not
+    // try", "we tried and it is visible", and "we tried and it is excluded" are different facts,
+    // and collapsing the first two is how a guardrail reports success while doing nothing.
+    public static int OverlayAffinity = -1;
+    public static int HudAffinity = -1;
+    // The legacy spelling of the same two facts. Kept as a DERIVED view rather than a second
+    // writer: scripts and tests read `OverlayExcluded`, and a second source of truth is how the
+    // two would eventually disagree.
+    public static bool OverlayExcluded { get { return OverlayAffinity == 17; } }   // 17 = 0x11, see WpmWin
+    public static bool HudExcluded { get { return HudAffinity == 17; } }
 }
 '@
 }
@@ -827,6 +874,15 @@ public static class WpmPixel
 }
 
 function Test-WpmPixelReady { return [bool]('WpmPixel' -as [type]) }
+
+# 0.32.0: is capture exclusion available on THIS OS build? WDA_EXCLUDEFROMCAPTURE was introduced in
+# Windows 10 2004 (build 19041). Below that, the flag is simply not honoured -- and it fails SILENTLY,
+# by leaving the window in the capture rather than by erroring, so a build check is the only way to
+# tell "not supported" from "supported but the layer was never created". Callers report the three
+# states separately (unsupported-build / none / wda-exclude) instead of guessing.
+function Test-WpmCaptureAffinitySupported {
+  return ([Environment]::OSVersion.Version.Build -ge 19041)
+}
 
 # Before anything can create a window. See EnsureDpiAware: an unaware process virtualises the same
 # coordinates the engine uses for clicks, which is how the marker ended up off by the display scale.

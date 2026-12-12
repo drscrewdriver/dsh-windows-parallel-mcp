@@ -21,6 +21,43 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0-rc.1 — 2026-12-13
+
+### The capture-exclusion primitive, declared but not yet applied
+
+The model's own `screenshot` has always captured a rectangle out of the screen, which is what makes
+its coordinates the same system a click uses and what makes an occluding window appear honestly in
+the picture. The cost of that honesty is that this plugin's own two top layers — the AI marker and
+the takeover HUD — land in the model's pixels, and the marker lands on exactly the point the model
+was just discussing.
+
+This rung adds the primitive and nothing else: `SetWindowDisplayAffinity` / `GetWindowDisplayAffinity`
+with `WDA_NONE` and `WDA_EXCLUDEFROMCAPTURE` (17), plus `Test-WpmCaptureAffinitySupported`, which
+answers `[Environment]::OSVersion.Version.Build -ge 19041`. **No window is excluded by this version.**
+That is the point of shipping it alone: the primitive can be read back and asserted before any
+behaviour depends on it.
+
+Two things are deliberately absent. `WDA_MONITOR` (1) is not declared — it is the Windows 7-era
+"black the window out for everyone" mode and would punch a hole in the owner's own screen, which is
+the opposite of the promise. And the affinity is never taken from a call's return value:
+`ApplyDisplayAffinity` applies, then reads the window back, and returns `-1` when the readback itself
+fails. A window whose affinity cannot be read is a third state, not a success.
+
+`WpmCtl` gains `OverlayAffinity` / `HudAffinity` as `-1` (never attempted) / `0` (`WDA_NONE`, in the
+capture) / `17` (excluded), with `OverlayExcluded` / `HudExcluded` as **derived** booleans rather
+than a second writer — two sources of truth is how they eventually disagree.
+
+### Assertions
+
+`test/overlay-test.ps1` grows four arms, and they are about the readback rather than about a flag we
+wrote: the marker's hwnd yields a readable affinity; that affinity is `WDA_NONE` at this rung; the
+derived boolean agrees with the readback; the build supports exclusion. Red-green was run by
+changing `WDA_NONE` to `1` — `nothing has excluded the marker yet` fails with `readback=0 expected=1`,
+and the restored tree is green again (`21 passed, 0 failed, 0 skipped`). `npm run check` is
+**GATE GREEN**, and `scripts/check.mjs`'s PowerShell encoding arm caught the one thing worth catching
+here: `win.ps1` lost its BOM on the first edit, and a BOM-less PS 5.1 file with non-ASCII comments is
+read as GBK. The BOM is back and the arm is green.
+
 ## 0.27.2 — 2026-12-13
 
 ### A ledger for the four places a release lives
