@@ -5,7 +5,7 @@
 > Плагин DSH, позволяющий агенту управлять **своими** окнами Windows — по умолчанию тихо, по запросу видимо. Когда окно принимает сообщения Windows, фокус никогда не перехватывается. Когда доступен только UI Automation, фокус претерпевает одну ограниченную вспышку и автоматически возвращается. При явном запросе режима takeover курсор перемещается в точку действия и всегда восстанавливается, а HUD предлагает три способа прерывания. Во всех остальных случаях действие отклоняется с кодом и причиной.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.31.0-rc.5** — this document describes the contract as of that version. What
+> **Current release: 0.31.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -407,6 +407,54 @@ written down next to the assertion rather than smoothed over: the pixel arm also
 is replaced by a hardcoded 17, because this card is a layered window and the plugin's own BitBlt backend
 does not composite those at all. So the pixel arm proves the promise ("no card in the picture the model
 gets") and the readback arm proves the mechanism (affinity 17, read from the window). Both are kept.
+
+
+## The takeover frame (opt-in, 0.31.0)
+
+During a takeover the screen gets a frame the owner can see and the model cannot. It is opt-in, it only
+exists on the takeover tier — the quiet and bounded-flash tiers build **no full-screen layer at all**, which
+is asserted structurally rather than promised — and it comes down with the HUD.
+
+The frame is an edge rail per monitor: a 2px core line, a fading band behind it, and a ring count derived
+from the window's own DPI (8–192) rather than a guessed constant. Every pixel belongs to exactly one inset
+ring, so the band reaches zero at the inner edge instead of plateauing — an alpha floor is the specific
+thing the review rejected, and the gate fails on it.
+
+The band breathes while a takeover is working and **stops breathing when it is paused**, because a pulsing
+frame on a paused engine would read as "still working". The valley of that breath is the design decision,
+not the curve: an earlier reference ran it down to 25 and a reader described it as being about to switch
+off, so the band lives in 50..140 and the two ends are asserted as a pure function rather than sampled
+from a screenshot.
+
+A capsule at the top of the frame names the state, the action and the chord that would stop it — drawn from
+the same ten-language word table as the HUD, with no hardcoded literal. `paused` is one of those states: the
+frame keeps the chord visible, so the way out is always on screen.
+
+### What was captured, drawn for a moment
+
+`markRegion` (off by default) outlines the rectangle a `screenshot` actually took, for ~400ms. The region
+rule is clamp-then-fall-back: a full-screen capture requests nothing, a window capture is clipped by the
+desktop, and a request too thin (short side under 8px) or entirely outside falls back to the whole capture
+— which is always meaningful — and **reports** the fallback instead of passing it off as the request.
+
+The envelope is three phases rather than a gradient (80 ms wind-up, 120 ms burst, 200 ms linear fade), and
+the window ends itself. Two measured notes from building it. Closing the window is not enough: `Dispatcher.Run()`
+is a message loop, not a window-lifetime scope, so a self-ending surface has to shut its own loop down or the
+thread outlives the window. And the outline is excluded from the capture it outlines — an outline that
+appeared in the picture it was outlining would be a loop.
+
+### One ledger for every layer
+
+Five surfaces can be on screen at once — marker, HUD, rail, card, flash — and `screenshot` reports which of
+them the capture overlapped, with each one's exclusion state read back from the window. The enumeration is
+asserted against the set of layers the engine can start, so a sixth layer that nobody adds to the ledger is a
+red gate.
+
+Building that ledger found a crash worth recording: `[WpmCtl]::Dispatcher` was a single field written by
+whichever surface started last, so a stop that could not see its own handle shut down **another** layer's
+message loop. Measured here, a bare `Stop-WpmProgress` while the rail was up killed the rail thread and took
+the process with it — with no error line at all. Each layer now owns its dispatcher and every stop checks its
+own handle first.
 
 
 ## Desktop actions: launch, clipboard, window (0.7.0)

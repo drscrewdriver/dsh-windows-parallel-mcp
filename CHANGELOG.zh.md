@@ -21,6 +21,47 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0 — 2026-12-13
+
+### A frame the owner can see and the model cannot
+
+On the takeover tier the screen now gets an edge rail: a per-monitor frame with a 2px core line, a fading
+band, and a ring count derived from that window's DPI. The band breathes while work is happening and stops
+when the engine is paused, because a pulsing frame on a paused engine reads as "still working". A capsule
+at the top names the state, the action and the abort chord, drawn from the same ten-language table as the
+HUD.
+
+The quiet and bounded-flash tiers build **no full-screen layer at all** — structurally asserted, not
+promised — because a frame is a disturbance and those tiers are chosen precisely to avoid one.
+
+`markRegion` closes the other half of the same question: `screenshot` can now outline the rectangle it
+actually took. The rule is clamp-then-fall-back, a too-thin or off-screen request falls back to the whole
+capture and says so, and the outline is excluded from the capture it outlines.
+
+### What building the ledger found
+
+Five surfaces can be up at once and `screenshot` reports which of them a capture overlapped, each with its
+exclusion state read back from the window. Writing that ledger turned up a crash that no single layer's
+tests could have caught: `[WpmCtl]::Dispatcher` was one field, written by whichever surface started last. A
+stop that could not see its own handle reached for it and shut down another layer's message loop. Measured
+on this desktop: a bare `Stop-WpmProgress` while the rail was up killed the rail thread and took the process
+with it, producing no error output at all — the suite died silently and looked like a hang.
+
+Each layer now owns its dispatcher (`HudDispatcher`, `OvDispatcher`, `ProgressDispatcher`, `RailDispatcher`,
+`FlashDispatcher`) and every stop checks its own handle before ending anything. The one exception proves the
+rule: the flash calls `CurrentDispatcher.InvokeShutdown()` inside its own pump, which is its own thread's
+loop by definition. A gate arm reads all five sources and fails on a shared-slot write, a missing field, or
+an unguarded shutdown; all three were mutation-tested.
+
+Two other measured facts are recorded rather than smoothed over. Closing a WPF window does not end
+`Dispatcher.Run()` — a self-ending surface has to shut its own loop down or its thread outlives the window.
+And the capture-exclusion pixel arm also passes when the WDA call is replaced by a hardcoded 17, because
+the card is a layered window and the plugin's own BitBlt backend does not composite those; the readback arm
+is the one that proves the mechanism, and both are kept.
+
+`test/rail-test.ps1` ends at **106 assertions**, `test/flash-test.ps1` at 27. `latest=0.31.0`,
+`rc=0.31.0-rc.5`.
+
 ## 0.31.0-rc.5 — 2026-12-13
 
 ### Three layers, one ledger — and the crash that ledger found
