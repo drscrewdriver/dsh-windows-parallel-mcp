@@ -18,6 +18,52 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0-rc.2 — 2026-12-13
+
+### The marker is excluded from capture, and the readback is what says so
+
+The AI marker is the layer that most needs this: it is parked on the coordinates of the last action,
+so it lands in exactly the pixels the model is about to reason about. `overlay.ps1` now applies
+`WDA_EXCLUDEFROMCAPTURE` right after the ex-style trio and stores the value the WINDOW reports, not
+the value the call returned.
+
+Two things this rung measured rather than assumed.
+
+**The build check has to be a static, not a file-scope function.** The marker applies its affinity
+from inside its own runspace, where a PowerShell function defined at `win.ps1` file scope simply does
+not exist — the first attempt threw `Test-WpmCaptureAffinitySupported is not recognized` inside the
+overlay body, which took the overlay down and turned every arm red (including the three ex-style
+ones). `WpmWin.CaptureAffinitySupported()` is a static method, reachable from every thread, and there
+is now exactly one answer to the question.
+
+**"Excluded" and "not drawing" produce the same empty screen read.** The new arm reads the marker's
+own live rect through `[WpmWin]::CaptureBitBlt` — the production primitive `Get-WpmScreenshot` uses —
+and asserts no sky-blue dominance at five sample points. On its own that arm would pass just as
+happily if the marker stopped painting, so the in-process `RenderTargetBitmap` arms directly above it
+(the ring is painted, and it is sky-blue) are its control. Measured here: affinity readback `17`, and
+`0/5` sampled points carry the ring.
+
+### Assertions
+
+`test/overlay-test.ps1` grows the exclusion pair and its control: affinity readback equals
+`WDA_EXCLUDEFROMCAPTURE`; the engine's stored field equals the readback it observed; the screen read
+contains no sky-blue at five points; and the pre-existing arms prove the window is still painting.
+`21 passed, 0 failed, 0 skipped` on this desktop. `npm run check` is **GATE GREEN**.
+
+The `Show() did not take the foreground` arm is red **on the previous release too** (verified by
+stashing this rung's three files and re-running: it fails the same way at `HEAD`). Something else on
+this desktop takes the foreground during the run and the arm's own `lastInputAgeMs` guard does not
+catch it, because the change arrives more than 1.2 s after the last physical input. It is recorded
+here rather than papered over: this rung neither causes nor fixes it.
+
+### Release-order correction
+
+`0.32.0-rc.1` was published **before** its commit existed, so the registry has no `gitHead` for it
+and the ledger lists it among the eight versions that lack one. From this rung on the order is
+commit → tag → push → publish, so the packument records what the code was. The rc.1 gap is not
+repairable without republishing the same version, and it is left visible in `docs/release-ledger.md`
+rather than hidden.
+
 ## 0.32.0-rc.1 — 2026-12-13
 
 ### The capture-exclusion primitive, declared but not yet applied

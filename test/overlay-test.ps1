@@ -22,6 +22,10 @@ Set-StrictMode -Version 2.0
 
 # PW_RENDERFULLCONTENT (2): a layered window does not paint through a plain WM_PRINT, so the pixel arm
 # below would read an empty bitmap and pass vacuously without this flag.
+# System.Drawing is loaded explicitly because the capture-exclusion arm turns an HBITMAP into a
+# Bitmap to sample the screen; without it the type is simply not found ("Unable to find type
+# [System.Drawing.Bitmap]"), which would have read as a red arm for a reason unrelated to exclusion.
+Add-Type -AssemblyName System.Drawing
 if (-not ('WpmWinPrint' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
@@ -86,27 +90,29 @@ Assert-Ov 'ex-style TOPMOST set' $st.topmost $st.exStyle
 Assert-Ov 'ex-style NOACTIVATE set' $st.noActivate $st.exStyle
 Assert-Ov 'ex-style TRANSPARENT set' $st.transparent $st.exStyle
 
-# 1b: CAPTURE AFFINITY, READ BACK FROM THE WINDOW. 0.32.0-rc.1 declares the primitive and applies
-# nothing, so the honest assertion at THIS rung is "the readback is a real answer and it is WDA_NONE".
-# The value is read from the window, not from a field we wrote, which is the whole point: the next
-# rung (rc.2) applies the exclusion and this same arm flips to 17. If the primitive were wired to the
-# wrong hwnd, or the readback were faked from a constant, this arm is what would notice -- a
-# "not attempted" state (OverlayAffinity = -1) is a FAILURE here, not a pass.
+# 1b: CAPTURE AFFINITY, READ BACK FROM THE WINDOW. The value asserted here is read from the WINDOW,
+# not from a field we wrote, which is the whole point of the rung: the call's return value is not
+# evidence, the readback is. From 0.32.0-rc.2 the marker applies WDA_EXCLUDEFROMCAPTURE at creation,
+# so the answer is 17 on a build that supports it; below 19041 the flag is not honoured and the state
+# stays -1 (never attempted), which is a SKIP with a reason rather than a pass.
 $affHwnd = [IntPtr][int64]$st.hwnd
 $affRead = [WpmWin]::ReadDisplayAffinity($affHwnd)
+$affSupported = Test-WpmCaptureAffinitySupported
 Assert-Ov 'capture affinity: the marker hwnd is real and its affinity is readable' ($affRead -ge 0) `
   "hwnd=$($st.hwnd) readback=$affRead"
-Assert-Ov 'capture affinity: nothing has excluded the marker yet (WDA_NONE at this rung)' `
-  ($affRead -eq [int64][WpmWin]::WDA_NONE) "readback=$affRead expected=$([WpmWin]::WDA_NONE)"
-Assert-Ov 'capture affinity: the derived flag agrees with the readback' `
-  ([WpmCtl]::OverlayExcluded -eq ($affRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE)) `
-  "OverlayExcluded=$([WpmCtl]::OverlayExcluded) readback=$affRead"
-if (Test-WpmCaptureAffinitySupported) {
-  Assert-Ov 'capture affinity: this build supports WDA_EXCLUDEFROMCAPTURE (>= 19041)' $true "build=$([Environment]::OSVersion.Version.Build)"
+if ($affSupported) {
+  Assert-Ov 'capture affinity: the marker is excluded from capture (readback == WDA_EXCLUDEFROMCAPTURE)' `
+    ($affRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE) `
+    "readback=$affRead expected=$([WpmWin]::WDA_EXCLUDEFROMCAPTURE)"
+  Assert-Ov 'capture affinity: the engine recorded the same readback it observed' `
+    ([WpmCtl]::OverlayAffinity -eq $affRead) "OverlayAffinity=$([WpmCtl]::OverlayAffinity) readback=$affRead"
 } else {
   $skip++
   "  SKIP  capture affinity: build $([Environment]::OSVersion.Version.Build) predates WDA_EXCLUDEFROMCAPTURE (19041) -- exclusion cannot be applied here"
 }
+Assert-Ov 'capture affinity: the derived flag agrees with the readback' `
+  ([WpmCtl]::OverlayExcluded -eq ($affRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE)) `
+  "OverlayExcluded=$([WpmCtl]::OverlayExcluded) readback=$affRead"
 $fgAfter = [WpmWin]::Fg()
 $ageAfter = [WpmWin]::LastInputAgeMs()
 $humanInWindow = ($ageAfter -ge 0 -and $ageAfter -lt 1200)
@@ -156,6 +162,48 @@ if (-not (Test-WpmPixelReady)) {
     Assert-Ov 'marker surface: the corner carries no paint at all (alpha 0, so no white background tile)' ($kA -eq 0) ("corner argb={0},{1},{2},{3}" -f $kA, $kR, $kG, $kB)
     Assert-Ov 'marker surface: the ring is painted at the centre' ($cA -gt 0) ("centre argb={0},{1},{2},{3}" -f $cA, $cR, $cG, $cB)
     Assert-Ov 'marker surface: the centre is sky-blue and NOT white (blue dominant, red lowest)' ($cB -gt ($cR + 100) -and $cG -gt ($cR + 100)) ("centre rgb={1},{2},{3} a={0}" -f $cA, $cR, $cG, $cB)
+
+    # 2c: THE POINT OF THE WHOLE LINE -- is the marker actually OUT of the capture? The two arms above
+    # prove the window is PAINTING (in-process rasterisation); this one proves the compositor is not
+    # handing that paint to anyone reading the screen, which is what the model's screenshot does.
+    # The pair matters: "excluded" and "not drawing at all" produce the same empty screen read, so
+    # the sky-blue-at-the-centre arm above is the control that makes this arm mean something.
+    # Read through the PRODUCTION capture primitive ([WpmWin]::CaptureBitBlt -- the same one
+    # Get-WpmScreenshot uses), at the marker's own live rect, not a rectangle this test invented.
+    $mkAff = Get-WpmOverlayMarker
+    if (-not $mkAff.ok -or $mkAff.width -le 0 -or $mkAff.height -le 0) {
+      $skip++
+      "  SKIP  capture exclusion: the marker has no usable rect ($($mkAff.reason))"
+    } elseif (-not $affSupported) {
+      $skip++
+      "  SKIP  capture exclusion: build $([Environment]::OSVersion.Version.Build) cannot exclude a window from capture"
+    } else {
+      $reason = ''
+      $hbmp = [WpmWin]::CaptureBitBlt([int]$mkAff.left, [int]$mkAff.top, [int]$mkAff.width, [int]$mkAff.height, [ref]$reason)
+      if ($hbmp -eq [IntPtr]::Zero) {
+        $skip++
+        "  SKIP  capture exclusion: the screen read failed ($reason)"
+      } else {
+        try {
+          $shot = [System.Drawing.Bitmap]::FromHbitmap($hbmp)
+          try {
+            # Sample the ring's own centre and the four points a quarter of the way in. Sky-blue
+            # dominance (B > R+60 and B > G+30) at ANY of them means the marker reached the capture.
+            $points = @(@(0.5, 0.5), @(0.25, 0.25), @(0.75, 0.25), @(0.25, 0.75), @(0.75, 0.75))
+            $bleed = 0; $sampled = 0
+            foreach ($pt in $points) {
+              $sx = [int][Math]::Floor($shot.Width * $pt[0]); $sy = [int][Math]::Floor($shot.Height * $pt[1])
+              if ($sx -lt 0 -or $sy -lt 0 -or $sx -ge $shot.Width -or $sy -ge $shot.Height) { continue }
+              $px2 = $shot.GetPixel($sx, $sy)
+              $sampled++
+              if ($px2.B -gt ($px2.R + 60) -and $px2.B -gt ($px2.G + 30)) { $bleed++ }
+            }
+            Assert-Ov 'capture exclusion: the screen read does NOT contain the marker (no sky-blue dominance)' `
+              ($bleed -eq 0) ("sky-blue at $bleed/$sampled sampled points; rect=({0},{1} {2}x{3})" -f $mkAff.left, $mkAff.top, $mkAff.width, $mkAff.height)
+          } finally { $shot.Dispose() }
+        } finally { [void][WpmWin]::FreeHbitmap($hbmp) }
+      }
+    }
   }
 }
 

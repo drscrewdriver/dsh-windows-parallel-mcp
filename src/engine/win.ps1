@@ -275,6 +275,19 @@ public static class WpmWin
         return (long)got;
     }
 
+    /// <summary>
+    /// Is WDA_EXCLUDEFROMCAPTURE available on this OS build? It arrived in Windows 10 2004 (19041) and
+    /// below that it is not honoured -- and it fails SILENTLY, by leaving the window in the capture
+    /// rather than by erroring. This lives on the TYPE and not only as a PowerShell function because
+    /// the marker and the HUD both apply their affinity from INSIDE their own runspaces, where a
+    /// function defined at file scope in win.ps1 is simply not resolvable (the first attempt at this
+    /// threw "Test-WpmCaptureAffinitySupported is not recognized" and took the overlay down with it).
+    /// A static method is reachable from every thread, so there is exactly one answer to the question.
+    /// </summary>
+    public static bool CaptureAffinitySupported() {
+        return Environment.OSVersion.Version.Build >= 19041;
+    }
+
     public const int SW_MINIMIZE = 6;
     public const int SW_SHOWNA = 8;
     public const int SW_RESTORE = 9;
@@ -881,7 +894,7 @@ function Test-WpmPixelReady { return [bool]('WpmPixel' -as [type]) }
 # tell "not supported" from "supported but the layer was never created". Callers report the three
 # states separately (unsupported-build / none / wda-exclude) instead of guessing.
 function Test-WpmCaptureAffinitySupported {
-  return ([Environment]::OSVersion.Version.Build -ge 19041)
+  return [WpmWin]::CaptureAffinitySupported()
 }
 
 # Before anything can create a window. See EnsureDpiAware: an unaware process virtualises the same

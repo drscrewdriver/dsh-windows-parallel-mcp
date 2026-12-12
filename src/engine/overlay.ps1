@@ -1,4 +1,4 @@
-# overlay.ps1 -- the product's visible surface: an AI marker that never takes the foreground,
+﻿# overlay.ps1 -- the product's visible surface: an AI marker that never takes the foreground,
 # and a global hotkey that pauses the engine server-side. (task_54)
 #
 # WHAT THIS IS FOR. Two README claims need a real surface:
@@ -112,6 +112,22 @@ try {
   $bits = [WpmWin]::WS_EX_TOPMOST -bor [WpmWin]::WS_EX_NOACTIVATE -bor
           [WpmWin]::WS_EX_TRANSPARENT -bor [WpmWin]::WS_EX_LAYERED
   [void][WpmWin]::AddExStyles($hwnd, $bits)
+
+  # CAPTURE EXCLUSION, APPLIED ONCE THE HWND EXISTS. The marker is the layer the model was literally
+  # just talking about -- it sits on the coordinates of the last action -- so it is the one that most
+  # needs to be out of the screenshot. Three steps, in this order and not fewer: apply, read the
+  # WINDOW back, store the READBACK. SetWindowDisplayAffinity returns true and leaves the old value
+  # on windows this process does not own (and is documented to fail on some compositions), so a
+  # field written from the call's return value would be a claim rather than a measurement.
+  # Below build 19041 the flag is not honoured at all and fails silently, so the build is checked
+  # first and the state stays -1 (never attempted) instead of pretending to be excluded.
+  # The check is the STATIC method, not the file-scope Test-WpmCaptureAffinitySupported: this code
+  # runs inside the overlay's own runspace, where a function defined at win.ps1's file scope does not
+  # exist (measured: "Test-WpmCaptureAffinitySupported is not recognized", which took the whole
+  # overlay down and turned every arm red). A static on a compiled type is reachable from any thread.
+  if ([WpmWin]::CaptureAffinitySupported()) {
+    [WpmCtl]::OverlayAffinity = [int][WpmWin]::ApplyDisplayAffinity([IntPtr]$hwnd, [WpmWin]::WDA_EXCLUDEFROMCAPTURE)
+  }
 
   # The marker's PHYSICAL size, read once from Win32. Placement is done with SetWindowPos (physical
   # units) because WPF's own coordinates are device independent and did not agree with this desktop
