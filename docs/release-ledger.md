@@ -98,22 +98,24 @@ nobody wrote.
 | 86 | `0.26.0-rc.3` | 2026-12-11 |  | `v0.26.0-rc.3` 20274d6 | `20274d6` | success #48862446669 | prerelease |
 | 87 | `0.27.0` | 2026-12-12 |  | `v0.27.0` f2d6f83 | `f2d6f83` | success #48941142918 | yes |
 | 88 | `0.27.1` | 2026-12-12 |  | `v0.27.1` 4545e83 | `4545e83` | success #48965474621 | yes |
-| 89 | `0.27.2` | 2026-12-12 | latest next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | Latest |
+| 89 | `0.27.2` | 2026-12-12 | next latest | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | Latest |
 | 90 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
-| 91 | `0.32.0-rc.2` | 2026-12-12 | rc | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
+| 91 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
+| 92 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
+| 93 | `0.32.0-rc.4` | 2026-12-12 | rc | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 91 |
-| git tags (`v*`) | 94 |
-| GitHub Releases | 90 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `latest`=0.27.2, `next`=0.27.2, `rc`=0.32.0-rc.2 |
-| versions with no `gitHead` | 10: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2` -- published from outside git; the registry cannot say which commit |
+| npm versions | 93 |
+| git tags (`v*`) | 95 |
+| GitHub Releases | 91 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.27.2, `rc`=0.32.0-rc.4 |
+| versions with no `gitHead` | 12: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |
-| versions whose CI run is red | 15: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2` |
+| versions whose CI run is red | 17: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4` |
 | versions with no CI run at all | 19: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2` -- hand-published, or tagged before the workflow existed |
 
 A non-empty cell above is a fact, not a to-do: `0.25.1` was published by hand and its `gitHead` is

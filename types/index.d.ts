@@ -119,6 +119,30 @@ export interface WpmShot {
   frame: WpmFrameSource;
   captureBackend?: WpmCaptureBackend;
   dpiAware: boolean;
+  /**
+   * 0.32.0: whether this plugin's OWN top layers (the AI marker, the takeover HUD) were kept out of
+   * these pixels. Three states, because "we did not try" is not "it is visible":
+   * `wda-exclude` (every overlapping own surface is excluded), `unsupported-build` (the OS cannot do
+   * it, so they ARE in the picture), `none` (nothing of ours overlapped this rectangle).
+   * Third-party windows are never excluded -- an occluding window still appears.
+   */
+  overlayExclusion?: WpmOverlayExclusion;
+  /** The own surfaces that overlapped this capture, with the affinity the OS reported for each. */
+  surfaces?: WpmSurfaceOverlap[];
+}
+
+/** 0.32.0: what happened to this plugin's own layers in one capture. */
+export type WpmOverlayExclusion = 'wda-exclude' | 'unsupported-build' | 'none';
+
+/** One of this plugin's own top layers, as measured at capture time. */
+export interface WpmSurfaceOverlap {
+  surface: 'overlay' | 'hud';
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  /** The affinity READ BACK from the window: 17 excluded, 0 in the capture, -1 never attempted. */
+  affinity: number;
 }
 
 export interface WpmArgs {
@@ -226,6 +250,16 @@ export interface WpmResult {
   captureBackend?: WpmCaptureBackend;
   captureNote?: string;
   dpiAware?: boolean;
+  /** 0.32.0: the capture-exclusion verdict for this picture (see WpmShot.overlayExclusion). */
+  overlayExclusion?: WpmOverlayExclusion;
+  /** 0.32.0: the own surfaces measured over this rectangle, with their readback affinities. */
+  surfaces?: WpmSurfaceOverlap[];
+  /** 0.32.0 (status): whether the takeover HUD is out of the capture, derived from hudAffinity. */
+  hudExcluded?: boolean;
+  /** 0.32.0 (status): raw affinity readback for the HUD: 17 excluded, 0 in the capture, -1 not attempted. */
+  hudAffinity?: number;
+  /** 0.32.0 (status): raw affinity readback for the AI marker, same encoding. */
+  overlayAffinity?: number;
   // 0.19.0: set on a successful screenshot only when the host exposes an `attachments` store and its
   // saveImage accepted the bytes. It is the durable ImageAttachmentRef the host's output.render turns
   // into an image block; absent on older hosts, non-screenshots, and any reject/read failure.

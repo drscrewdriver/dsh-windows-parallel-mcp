@@ -228,6 +228,12 @@ ok('status reports a refusal-free result', status.refusal === undefined || statu
 // machine Ctrl+Alt+Q is owned by another app, so the honest answer is "unavailable or a different
 // chord" -- never a silent assertion that the documented key works.
 ok('status reports the overlay state', /\boverlay=(on|off)\b/.test(status.text), status.text?.slice(0, 240));
+// 0.32.0: the capture-exclusion state of the HUD is a standing property of the surface, so it travels
+// with status rather than only with a screenshot -- "is the layer I can see also in the pictures the
+// model gets" has to be answerable without taking a picture. Three spellings on purpose: `-1` (never
+// attempted) must not read as "visible", which is the collapse this whole line exists to prevent.
+ok('status reports whether the HUD is out of the capture',
+  /\bhudExcl=(capture-excluded|visible-to-capture|not-attempted)\b/.test(status.text), status.text?.slice(0, 300));
 ok('status reports which pause hotkey actually registered',
   /\bpauseHotkey=(unavailable|[A-Za-z+]+)/.test(status.text), status.text?.slice(0, 240));
 // The read paths' coordinates are physical only while the process is DPI aware; the honest way to keep

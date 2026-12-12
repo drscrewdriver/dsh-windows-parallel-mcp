@@ -18,6 +18,45 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0-rc.5 — 2026-12-13
+
+### The three states reach the caller — and no refusal code was added
+
+The measurement existed; this rung is about it arriving where the model can see it.
+
+`screenshot` now carries `overlayExclusion` and `surfaces` on **every** capture, the same way
+`captureBackend` already does — a field that appears only in the exceptional case is how a silent
+substitution looks. `status` carries `hudExcluded`, `hudAffinity` and `overlayAffinity`, because
+"is the layer I can see also in the pictures the model gets" is a standing property of the surface and
+has to be answerable without taking a picture.
+
+The prose matters as much as the fields. The screenshot summary says which of three things happened,
+and it says out loud that **third-party windows are not excluded**: the guardrail removes this
+plugin's own layers and nothing else, so an occluding window still appears exactly as a user would see
+it. A model that read "capture is clean" would draw the wrong conclusion from a window it cannot see.
+
+| text | meaning |
+| --- | --- |
+| `capture exclusion: this plugin's own layers (…) are OUT of this capture` | measured `wda-exclude` |
+| `capture exclusion: NOT available on this Windows build …` | build predates 19041 |
+| `capture exclusion: no own layer overlapped this rectangle` | nothing of ours was over the rect |
+
+`status` prints `hudExcl=capture-excluded|visible-to-capture|not-attempted` — three spellings because
+`-1` (never attempted) must not read as "visible". A result from an engine older than this rung prints
+the note that the field was not reported, rather than pretending it was fine.
+
+**No new refusal code.** The capture still succeeded; a guardrail that turned into a refusal would
+break every caller on a machine that cannot exclude windows.
+
+### Assertions
+
+`test/desktop-actions.mjs` gains two arms on the text the model actually reads: the summary says what
+happened to the plugin's own layers, and it never claims third-party windows are excluded.
+`test/plugin-test.mjs` gains one on `status` reporting `hudExcl=` in one of its three spellings; both
+were checked red-green by neutralising the summary line, which turns each of them red while the rest of
+the suite stays green. `desktop-actions: 44 passed, 0 failed`; `plugin-test: 191 passed, 0 failed`;
+`npm run check` is **GATE GREEN**.
+
 ## 0.32.0-rc.4 — 2026-12-13
 
 ### "Is one of my layers on top of this capture?" — asked of the window, at capture time

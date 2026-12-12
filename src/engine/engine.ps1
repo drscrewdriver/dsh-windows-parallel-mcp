@@ -66,6 +66,14 @@ function Get-WpmStatus {
     hudOn = [bool][WpmCtl]::HudOn
     hudHwnd = [string][WpmCtl]::HudHwnd
     hudPhase = [string][WpmCtl]::HudPhase
+    # 0.32.0: whether the HUD is OUT of the capture, read back from the window. Reported with status
+    # because it is a standing property of the surface, not of one screenshot: the owner (or an
+    # independent oracle) has to be able to ask "is the layer I see also in the pictures the model
+    # gets" without taking a screenshot and inspecting it. -1 means never attempted, which is a third
+    # answer and must not read as "no".
+    hudExcluded = [bool][WpmCtl]::HudExcluded
+    hudAffinity = [int][WpmCtl]::HudAffinity
+    overlayAffinity = [int][WpmCtl]::OverlayAffinity
     abortChord = [string][WpmCtl]::AbortChordLabel
     abortRequested = [bool][WpmCtl]::TakeoverAbort
     hotkeyRegistered = [bool][WpmCtl]::HotkeyOk
@@ -338,6 +346,14 @@ function Invoke-WpmAction {
     # are only in PHYSICAL pixels while this process is per-monitor DPI aware. A future deletion of the
     # setter would otherwise turn the whole coordinate story half-scale with nothing to notice.
     $result.dpiAware = [bool]$st.dpiAware
+    # 0.32.0 capture exclusion, on the same principle as dpiAware: a standing property of the read
+    # paths, reported with status so it can be checked without taking a picture. hudExcluded is the
+    # derived boolean; hudAffinity/overlayAffinity are the raw readbacks (-1 never attempted, 0 in the
+    # capture, 17 excluded), because "we did not try" and "we tried and it is visible" are different
+    # facts and collapsing them is how a guardrail reports success while doing nothing.
+    $result.hudExcluded = [bool]$st.hudExcluded
+    $result.hudAffinity = [int]$st.hudAffinity
+    $result.overlayAffinity = [int]$st.overlayAffinity
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
     return $result
   }
@@ -435,6 +451,14 @@ function Invoke-WpmAction {
       # path failed: a field that appears only in the exceptional case is how a silent substitution looks.
       $result.captureBackend = [string]$shot.captureBackend
       if ($shot.captureNote) { $result.captureNote = [string]$shot.captureNote }
+      # 0.32.0: WHAT HAPPENED TO THIS PLUGIN'S OWN LAYERS IN THESE PIXELS, carried on every screenshot
+      # the same way captureBackend is -- a field that appears only in the exceptional case is how a
+      # silent substitution looks. Three states, and the reason they are three is in Get-WpmSurfaceOverlap:
+      # `none` with an empty list is a real answer ("nothing of ours was over this rectangle"), not a
+      # missing measurement. NO NEW REFUSAL CODE: the capture still succeeded, and a guardrail that
+      # turned into a refusal would break every caller on a machine that cannot exclude.
+      $result.overlayExclusion = [string]$shot.overlayExclusion
+      $result.surfaces = @($shot.surfaces)
       $result.dpiAware = [bool]$shot.dpiAware
       $result.bytes = [long]$shot.bytes
       $result.shotsKeep = [int]$shot.shotsKeep

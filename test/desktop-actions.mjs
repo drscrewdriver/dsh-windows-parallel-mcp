@@ -165,6 +165,17 @@ if (launchHwnd) {
   const shot = await tool.execute({ action: 'screenshot', hwnd: launchHwnd });
   ok('screenshot of the launched window names its capture path',
     /captureBackend=(bitblt|gdiplus)/.test(shot.text), String(shot.text).split('\n')[0]);
+  // 0.32.0: the capture-exclusion accounting must be in the TEXT the model reads, not only in a
+  // structured field it may never look at. The three states are distinguishable in prose, and the
+  // line always says out loud that third-party windows are NOT excluded -- the guardrail removes
+  // this plugin's own layers and nothing else, and a model that believed otherwise would misread an
+  // occluding window it cannot see.
+  ok('screenshot says what happened to the plugin\'s own layers',
+    /capture exclusion: (this plugin's own layers|NOT available on this Windows build|no own layer overlapped)/.test(shot.text),
+    String(shot.text).slice(0, 300));
+  ok('screenshot never claims third-party windows are excluded',
+    !/capture exclusion:[\s\S]*third-party windows are (also )?excluded/i.test(shot.text),
+    String(shot.text).slice(0, 300));
 }
 
 // click inside the launched window at a point its own frame contains
