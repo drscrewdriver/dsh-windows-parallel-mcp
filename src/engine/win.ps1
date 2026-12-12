@@ -869,6 +869,17 @@ public static class WpmCtl {
     public static string ProgressTurnKey = "";
     public static volatile int ProgressTurnStep = 0;
     public static volatile int ProgressReplaces = 0;
+
+    // ---- 0.30.0 stable: the card's own EVIDENCE SHOT ----------------------------------------------
+    // Same handshake the HUD uses (Req/Done counters + the path in a field), for the same reason: the
+    // render must happen on the thread that owns the visual, and PrintWindow -- the call an evidence
+    // script would reach for -- returns nothing once a window carries WDA_EXCLUDEFROMCAPTURE. So the
+    // pump rasterises itself and reports the bright-pixel count; a zero means the artefact proves
+    // nothing and the script must fail rather than ship a black rectangle.
+    public static volatile int ProgressShotReq = 0;
+    public static volatile int ProgressShotDone = 0;
+    public static volatile int ProgressShotBright = -1;
+    public static string ProgressShotPath = "";
 }
 '@
 }

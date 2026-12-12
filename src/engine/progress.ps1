@@ -297,6 +297,19 @@ try {
         if ($wantPass) { [void][WpmWin]::AddExStyles([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::WS_EX_TRANSPARENT) }
         else { [void][WpmWin]::RemoveExStyles([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::WS_EX_TRANSPARENT) }
       }
+      # EVIDENCE SHOT, on request. Rendered HERE because RenderTargetBitmap must run on the thread that
+      # owns the visual, and written here because the file is only ever touched by that thread.
+      if ([WpmCtl]::ProgressShotReq -ne [WpmCtl]::ProgressShotDone) {
+        try {
+          $sw = [int][Math]::Ceiling([double]$win.ActualWidth)
+          $sh = [int][Math]::Ceiling([double]$win.ActualHeight)
+          [WpmCtl]::ProgressShotBright = [WpmPixel]::RenderToPng($win, $sw, $sh, [string][WpmCtl]::ProgressShotPath)
+        } catch {
+          [WpmCtl]::ProgressShotBright = -1
+          [WpmCtl]::ProgressReason = $_.Exception.Message
+        }
+        [WpmCtl]::ProgressShotDone = [WpmCtl]::ProgressShotReq
+      }
       # READ BACK, and publish the readback: the arm that asserts "click-through" must read the OS's
       # answer, not the flag we set.
       $ex = [int][WpmWin]::GetWindowLong([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::GWL_EXSTYLE)
