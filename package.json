@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.30.0",
+  "version": "0.31.0-rc.0",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -140,6 +140,7 @@
     "ledger": "node scripts/release-ledger.mjs",
     "ledger:check": "node scripts/release-ledger.mjs --check",
     "test:strings": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/strings-test.ps1",
-    "test:progress": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/progress-test.ps1"
+    "test:progress": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/progress-test.ps1",
+    "test:rail": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/rail-test.ps1"
   }
 }

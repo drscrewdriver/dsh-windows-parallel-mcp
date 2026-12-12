@@ -18,6 +18,55 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.0 — 2026-12-13
+
+### The edge rail: a frame that says "this desktop is being driven" without being read
+
+The rail is a new layer — one full-screen window per monitor, fully transparent inside, drawn only in the
+**takeover** tier. It is not a bigger HUD and it is not a second progress card. The HUD is anchored in a
+corner precisely because a takeover is a cost the owner agreed to pay; the rail makes the opposite trade,
+because a frame costs no attention to notice. A quiet read has nothing to warn about, and a frame that was
+always there would be wallpaper within a day — which is why the tier gate is `HudTier` (written by the
+engine from the decision) and not `HudAction`: gating on the verb label would silently never draw during
+a takeover, wrong in the dangerous direction.
+
+**The construction is the decision.** The reviewed draft used concentric rings. Measured, the ring count
+has to be recomputed per DPI (one ring per device pixel) or 2 px steps appear at 200%, and the corners
+miter into a 45° seam at large spans. So this draws four linear-gradient edge bars plus four radial corner
+pieces: continuous by construction, DPI-independent, an eighth of the elements, no seam to hide. The ring
+formula survives only as a comment.
+
+**The visibility floor is a pair of lines, not a colour.** The band `#4D7CFE` measures luma 124.8 against a
+mid-grey desktop's 128 — a delta of 3.2, i.e. invisible — and no single colour can promise visibility on an
+unknown desktop. So a `#96B8FF` α235 line sits inside a `#0B1E46` α235 line: on a dark desktop the light
+one wins, on a light one the dark one does. The band is the mood; the pair is the floor. The band itself
+follows a cosine to **zero** with no alpha floor — a floor creates a plateau of equal luminance, and the
+end of a plateau reads as a line (measured: a floored band without blur jumps 21 levels in one row at its
+tail). The whole band is blurred; the line pair deliberately is not, because blurring it turns a delta-168
+edge into an even glow.
+
+Sizing is per screen, in DIP: `span = clamp(round(minSide × 0.059), 40, 96)`, computed from that monitor's
+own rectangle with its own DPI. A virtual-desktop rectangle would be the wrong input on a multi-monitor
+desktop — its min side is the height of the tallest screen and it would size every rail from one number.
+`WpmWin::Monitors()` walks the real monitor list and reports the DPI it got, including the 96 fallback, so
+"we could not ask" never reads as "it is 100%".
+
+The rail is click-through, never activates, and stays out of alt-tab (`WS_EX_TRANSPARENT | NOACTIVATE |
+TOOLWINDOW | TOPMOST`, asserted by readback rather than by the return value). It is excluded from capture,
+which is the point — a model reasoning about its own UI instead of the app is the failure this whole line
+exists to prevent. The consequence is that colour alone cannot carry a state to the model, which is why
+the banner (next rc) also writes the state in words.
+
+`test/rail-test.ps1` starts at 42 assertions: the span rule on four screen shapes plus a nonsense input,
+the line-pair luma deltas on a dark and a light desktop (with the rejected single-colour band recorded
+next to them), the blend curve's both ends and its degenerate inputs, the monitor enumeration, one window
+per screen with all four ex-style bits read back, the capture readback, the pump's own pixel handshake
+(band has alpha at the edge, screen centre is fully transparent — a frame, not a tint), and a stop that
+really stops. `npm run check` gains a text arm for the two structural promises that a screenshot cannot
+see: the cosine reaches zero, and the line pair lives outside the blur. Three red-green pairs were
+recorded: an alpha floor, blurring the whole canvas, and adding a line into the band each turn exactly
+that arm red.
+
 ## 0.30.0 — 2026-12-13
 
 ### A task is several calls, so the surface follows the turn

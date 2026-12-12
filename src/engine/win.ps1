@@ -175,6 +175,9 @@ public static class WpmWin
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+    // 0.31.0: the rail must stay out of the alt-tab list. A TOOLWINDOW is the documented way to say
+    // "this is not an application window" and it is what the spec asks for by name.
+    public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WM_HOTKEY = 0x0312;
     public const int WM_CLOSE = 0x0010;
     public const uint MOD_CONTROL = 0x0002;
@@ -574,6 +577,60 @@ public static class WpmWin
     }
 
     /// <summary>{x, y, width, height} of the virtual screen (all monitors, physical pixels).</summary>
+    // ---- 0.31.0-rc.0: ONE LAYER PER MONITOR, each with its OWN dpi -------------------------------
+    // The plan is explicit that a rail is sized per screen (span = clamp(round(minSide*0.059),40,96))
+    // and that a virtual-desktop rectangle is the wrong input: on a 5120-wide two-monitor desktop the
+    // minSide of the COMBINED rectangle is 1440, which would size both rails from the wrong number.
+    // So this walks the real monitor list. GetDpiForMonitor needs Shcore; when it is unavailable (or
+    // fails) the answer is 96 and the caller reports that it fell back rather than assuming 100%.
+    [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO
+    {
+        public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags;
+    }
+    public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, ref RECT lprc, IntPtr data);
+
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprc, MonitorEnumProc proc, IntPtr data);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
+    [DllImport("Shcore.dll")] static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    /// <summary>{left, top, right, bottom, dpi} per monitor, in PHYSICAL pixels. dpi is 96 when the
+    /// Shcore call is unavailable -- and the caller can tell, because the array carries the value it
+    /// got rather than a claim about what the desktop is.</summary>
+    public static int[][] Monitors()
+    {
+        var list = new System.Collections.Generic.List<int[]>();
+        MonitorEnumProc proc = delegate(IntPtr hMon, IntPtr hdc, ref RECT r, IntPtr data)
+        {
+            var mi = new MONITORINFO();
+            mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            int dpi = 96;
+            try
+            {
+                uint dx, dy;
+                if (GetDpiForMonitor(hMon, 0 /* MDT_EFFECTIVE_DPI */, out dx, out dy) == 0 && dx > 0) dpi = (int)dx;
+            }
+            catch { dpi = 96; }
+            if (GetMonitorInfo(hMon, ref mi))
+            {
+                list.Add(new int[] { mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom, dpi });
+            }
+            else
+            {
+                list.Add(new int[] { r.Left, r.Top, r.Right, r.Bottom, dpi });
+            }
+            return true;
+        };
+        try { EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, proc, IntPtr.Zero); } catch { }
+        if (list.Count == 0)
+        {
+            // A machine where the enumeration failed entirely still gets ONE layer covering the virtual
+            // screen, because "no rail at all" is a worse answer than "one rail, possibly oversized".
+            int[] vs = VirtualScreen();
+            list.Add(new int[] { vs[0], vs[1], vs[0] + vs[2], vs[1] + vs[3], 96 });
+        }
+        return list.ToArray();
+    }
+
     public static int[] VirtualScreen()
     {
         const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77;
@@ -880,6 +937,80 @@ public static class WpmCtl {
     public static volatile int ProgressShotDone = 0;
     public static volatile int ProgressShotBright = -1;
     public static string ProgressShotPath = "";
+
+    // ---- 0.31.0-rc.0: the edge-rail layer (rail.ps1) ----------------------------------------------
+    // N10's gate. HudAction is a VERB label ("click"), so gating the rail on it would silently never draw
+    // during a takeover -- wrong in the dangerous direction. HudTier is written by the ENGINE from the
+    // decision and read by the pump; it defaults to 'quiet', so an unset field means "no rail".
+    public static string HudTier = "quiet";
+    public static volatile bool RailOn = false;
+    public static volatile int RailWindows = 0;      // how many monitor layers are live
+    public static volatile int RailSeq = 0;          // request counter the pump answers
+    public static volatile int RailDone = 0;
+    // Per-screen measurements, published by the pump because only it can read its own windows.
+    public static string RailGeom = "";              // "WxH@dpi+L+T;..." one entry per monitor
+    public static volatile int RailSpanPx = 0;       // the span actually used on the first monitor
+    public static volatile int RailDpi = 0;
+    public static volatile int RailExStyle = 0;
+    // The two-state transition (N5). StateB empty means "no transition": one state is showing.
+    public static string RailStateA = "";
+    public static string RailStateB = "";
+    // plain static, NOT volatile: volatile is illegal on long in C# (a 64-bit read is not guaranteed
+    // atomic, so the compiler rejects it). Same rule as ProgressLingerAtMs and OverlayHwnd above.
+    public static long RailStateAtMs = 0;
+    // RTB handshake: the pump rasterises its own visual on its own thread and answers with packed ARGB.
+    public static volatile int RailPixelReq = 0;
+    public static volatile int RailPixelDone = 0;
+    public static long RailPixelArgb = -1;   // plain static: volatile is illegal on long in C#
+    public static volatile int RailPixelX = 0;
+    public static volatile int RailPixelY = 0;
+    public static string RailReason = "";
+    public static long RailHwnd = 0;      // the FIRST monitor's layer (the one the suite reads)
+    public static int RailAffinity = -1;  // -1 never attempted, 0 in the capture, 17 excluded
+
+    /// <summary>
+    /// N5's ONE implementation. t goes 0..1 over durMs from the transition start; below 1 the core line
+    /// still shows the PREVIOUS state while the band has already taken the new one, and the banner text
+    /// carries "A -> B". A single static method so the pump and the suite compute the same number -- a
+    /// second copy inside the test would be a test of the copy.
+    /// </summary>
+    public static double RailBlend(long elapsedMs, int durMs)
+    {
+        if (durMs <= 0) return 1.0;
+        if (elapsedMs <= 0) return 0.0;
+        if (elapsedMs >= durMs) return 1.0;
+        return (double)elapsedMs / (double)durMs;
+    }
+
+    /// <summary>
+    /// N7's shape rule, in DIP: span = clamp(round(minSide * 0.059), 40, 96). Here rather than in the
+    /// pump because the pump is a separate session state and cannot call file-scope functions, and a
+    /// rule that exists only inside a window body cannot be asserted.
+    /// </summary>
+    public static int RailSpan(int minSide)
+    {
+        if (minSide <= 0) return 40;
+        int s = (int)Math.Round(minSide * 0.059);
+        if (s < 40) return 40;
+        return s > 96 ? 96 : s;
+    }
+
+    /// <summary>
+    /// WCAG relative luminance, used by the visibility arm. The point of the DOUBLE line pair is that
+    /// one of the two always clears a visible delta: the light line on a dark desktop, the dark line on
+    /// a light one. Computed here so the claim is arithmetic rather than a screenshot someone eyeballed.
+    /// </summary>
+    public static double Luma(int r, int g, int b)
+    {
+        double[] c = new double[3];
+        double[] raw = new double[] { r / 255.0, g / 255.0, b / 255.0 };
+        for (int i = 0; i < 3; i++)
+        {
+            double v = raw[i];
+            c[i] = v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    }
 }
 '@
 }

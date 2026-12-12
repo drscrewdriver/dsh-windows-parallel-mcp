@@ -541,6 +541,44 @@ pass = run('the progress card is off by default and status does not carry it', (
   };
 }) && pass;
 
+// 0.31.0-rc.0. The rail's two structural promises, checked where they can break silently: the band must
+// reach ZERO (a floor turns the falloff into a plateau, and the end of a plateau reads as a line --
+// measured: a floored band jumps 21 levels in one row at its tail), and the core line pair must live
+// OUTSIDE the blur (blurring it turns a delta-168 edge into an even glow, which is the only visibility
+// the pair provides). Text-level so the arm needs no desktop; self-tested so a rename of the layer
+// variable reports a blind extractor instead of passing on an empty match.
+pass = run('the rail band reaches zero and the line pair stays out of the blur', () => {
+  const rail = readFileSync(new URL('../src/engine/rail.ps1', import.meta.url), 'utf8');
+  const problems = [];
+  // 1. the cosine curve, in the form the file uses, must be present and must not be clamped.
+  if (!/0\.5 \* \(1\.0 \+ \[Math\]::Cos\(\[Math\]::PI \* \$t\)\)/.test(rail)) {
+    problems.push('the band curve is not the cosine-to-zero this file documents');
+  }
+  if (/Math\.Max\([^)]*\$a\b/.test(rail) || /if \(\$a -lt \d+\)/.test(rail)) {
+    problems.push('the band alpha is floored -- a floor creates the plateau the design rejected');
+  }
+  // 2. the blur must be attached to the BAND canvas only, never to the canvas that holds the lines.
+  const blurOwners = (rail.match(/^\s*\$(\w+)\.Effect = \$blur/mg) || []).map((l) => l.trim());
+  if (blurOwners.length !== 1) problems.push(`${blurOwners.length} effect assignment(s) -- the blur must be on exactly one layer`);
+  if (blurOwners.length === 1 && !/^\$band\.Effect/.test(blurOwners[0])) {
+    problems.push(`the blur is on ${blurOwners[0].split('.')[0]}, not on the band layer`);
+  }
+  // 3. both line colours must be present, and neither may be inside the band's canvas.
+  if (!/FromArgb\(235, 150, 184, 255\)/.test(rail)) problems.push('the light line colour is missing');
+  if (!/FromArgb\(235, 11, 30, 70\)/.test(rail)) problems.push('the dark line colour is missing');
+  // Four bars are added one by one and the four corners in a loop, so five Add statements is the shape
+  // that means "four edges + one corner loop". A line added to the band would raise it, and a line is
+  // exactly what must not be in there (the band is blurred, the pair is not).
+  const bandAdds = (rail.match(/\[void\]\$band\.Children\.Add/g) || []).length;
+  if (bandAdds !== 5) problems.push(`${bandAdds} band children -- expected 4 bars + 1 corner loop, so a line did not sneak in`);
+  const canvasAdds = (rail.match(/\[void\]\$canvas\.Children\.Add/g) || []).length;
+  if (canvasAdds !== 2) problems.push(`${canvasAdds} canvas children -- expected the band layer and the line pair`);
+  return {
+    ok: problems.length === 0,
+    out: problems.length ? problems.join('; ') : 'cosine to zero, no alpha floor, one blurred layer, 8 band pieces, both line colours outside it',
+  };
+}) && pass;
+
 // 0.25.2's second gate. F5: the five places a version is written (package.json, dsh.plugin.json,
 // server.json x2, ten READMEs) were only cross-checked at `prepack`, so `npm run check` — the CI gate —
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.
