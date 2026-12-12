@@ -356,6 +356,17 @@ pass = run('action count in prose matches the code (self-tested)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// 0.27.2's gate. A release lives in four places -- npm, the tag, the CI run, the Release -- and nothing
+// compared them, which is how 0.25.1 shipped with no gitHead and a red tag run while every gate stayed
+// green. docs/release-ledger.md is generated from those four sources; this arm fails when the file and
+// the sources disagree. It reaches the npm registry, so an offline machine reports a NAMED SKIP rather
+// than a failure -- a gate that reddens on a plane is a gate people learn to ignore.
+pass = run('release ledger matches npm, the tags and the releases', () => {
+  const r = spawnSync(process.execPath, ['scripts/release-ledger.mjs', '--check'], { encoding: 'utf8', timeout: 120000 });
+  const out = ((r.stdout || '') + (r.stderr || '')).trim();
+  return { ok: r.status === 0, out };
+}) && pass;
+
 // Ten-language documentation is a shipped promise: a missing sibling link or a stale install path
 // teaches the wrong command. Cheap structural gate, runs before the syntax sweep.
 pass = run('i18n docs (10 languages x 3 docs)', () => {
