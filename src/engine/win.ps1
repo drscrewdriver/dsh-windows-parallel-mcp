@@ -814,6 +814,12 @@ public static class WpmCtl {
     public static string ProgressTitle = "";
     public static string ProgressSubtitle = "";
     public static string ProgressBody = "";
+    // 0.30.0-rc.3: the language the card resolved, and the ONE table it was handed -- the same two facts
+    // the HUD publishes, for the same reason: a card that drew a word nobody can find in a table is a
+    // translation bug that has to be readable from outside the window.
+    public static string ProgressLang = "";
+    public static object ProgressWords = null;
+    public static volatile bool ProgressDone = false;
 }
 '@
 }

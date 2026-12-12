@@ -111,7 +111,16 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         . (Join-Path $EngineRoot 'progress.ps1')
         $on = [bool](Get-Arg $req 'on' $false)
         if ($on) {
-          $r = Start-WpmProgress -Width ([int](Get-Arg $req 'width' 360)) -Height ([int](Get-Arg $req 'height' 240))
+          $r = Start-WpmProgress -Width ([int](Get-Arg $req 'width' 360)) -Height ([int](Get-Arg $req 'height' 240)) -Lang ([string](Get-Arg $req 'lang' ''))
+          # 0.30.0-rc.3: the content is composed from the turn's NUMBERS and the action's NAME. There is no
+          # field here that carries a caller's string, so a request cannot put one on the card.
+          if ($r.started) {
+            [void](Set-WpmProgressFromTurn -Action ([string](Get-Arg $req 'turnAction' '')) `
+              -Step ([int](Get-Arg $req 'turnStep' 1)) `
+              -ElapsedMs ([int](Get-Arg $req 'turnElapsedMs' 0)) `
+              -InjectedChars ([int](Get-Arg $req 'injectedChars' 0)) `
+              -Done:([bool](Get-Arg $req 'done' $false)))
+          }
           $st = Get-WpmProgressState -WaitMs 2500
         } else {
           $r = Stop-WpmProgress

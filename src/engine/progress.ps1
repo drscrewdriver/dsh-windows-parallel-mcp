@@ -1,4 +1,4 @@
-﻿# progress.ps1 -- the task-level progress surface (0.30.0-rc.2). OFF by default.
+# progress.ps1 -- the task-level progress surface (0.30.0-rc.2). OFF by default.
 #
 # WHY THIS IS A SEPARATE FILE FROM hud.ps1. The HUD is a SAFETY surface: it exists because a takeover
 # costs the owner their pointer, so it must be up whenever an action runs and must never be a setting.
@@ -23,6 +23,74 @@ if (-not ('WpmCtl' -as [type])) {
   . (Join-Path $PSScriptRoot 'win.ps1')
 }
 
+
+# ---- 0.30.0-rc.3: the card's WORDS come from the same ten tables the HUD uses -------------------
+# Dot-sourced here rather than by the caller, for the same reason hud.ps1 does it: the resolution has to
+# happen in the scope that CREATES the runspace (the pump cannot call a function defined out here), and
+# a card that invented its own vocabulary would be an eleventh place to translate.
+. (Join-Path $PSScriptRoot 'strings.ps1')
+
+function Get-WpmProgressShape {
+  <#
+    The HUMAN name of the action, derived from the action NAME and nothing else.
+
+    THE WHOLE POINT IS WHAT IT DOES NOT LOOK AT. A subtitle built from the call's arguments would put the
+    owner's typed text, a URL, a selector or a coordinate pair on a surface that sits on top of everything
+    and is excluded from the model's own screenshots -- i.e. in front of the owner's eyes and invisible to
+    the agent that wrote it. So the mapping is a fixed table over the action name; an unknown action gets
+    the generic word rather than its own name echoed back.
+  #>
+  param([string]$Action)
+  $key = switch ([string]$Action) {
+    'snapshot' { 'shapeRead' }
+    'screenshot' { 'shapeRead' }
+    'preview' { 'shapeRead' }
+    'windows' { 'shapeRead' }
+    'status' { 'shapeRead' }
+    'get' { 'shapeRead' }
+    'click' { 'shapeWrite' }
+    'type' { 'shapeWrite' }
+    'key' { 'shapeWrite' }
+    'focus' { 'shapeWrite' }
+    'window' { 'shapeWrite' }
+    'scroll' { 'shapeWrite' }
+    'hover' { 'shapeWrite' }
+    'drag' { 'shapeWrite' }
+    'mouse' { 'shapeWrite' }
+    'sequence' { 'shapeWrite' }
+    'launch' { 'shapeWrite' }
+    'takeover' { 'shapeTakeover' }
+    default { 'actionOther' }
+  }
+  return [string]$key
+}
+
+function Get-WpmProgressLines {
+  <#
+    The three lines the card shows, composed from the word table. A PURE function: no window, no clock,
+    no [WpmCtl] -- so the arms that assert "no user text reaches the card" can call it directly instead
+    of scraping a screenshot.
+
+    -Step is the turn's step number, -ElapsedMs the accumulated time, -InjectedChars the characters typed,
+    -Done switches the last line from the running body to the returned line.
+  #>
+  param(
+    [hashtable]$Words,
+    [string]$Action = '',
+    [int]$Step = 1,
+    [int]$ElapsedMs = 0,
+    [int]$InjectedChars = 0,
+    [switch]$Done
+  )
+  $w = { param($k) if ($Words -and $Words.ContainsKey($k)) { [string]$Words[$k] } else { [string]$k } }
+  $secs = [Math]::Round(([double]$ElapsedMs / 1000.0), 1).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+  $state = if ($Done) { (& $w 'stateReturned') } else { (& $w 'stateRunning') }
+  $shape = & $w (Get-WpmProgressShape -Action $Action)
+  $title = ((& $w 'progressTitle') -f $Step.ToString(), $state)
+  $body = ((& $w 'progressBody') -f $Step.ToString(), $secs, $InjectedChars.ToString())
+  if ($Done) { $body = ((& $w 'progressDoneLine') -f $secs) }
+  return @{ title = $title; subtitle = $shape; body = $body; state = $state; shape = $shape }
+}
 if (-not (Get-Variable -Name WpmProgressRunspace -Scope Script -ErrorAction SilentlyContinue)) {
   $script:WpmProgressRunspace = $null
   $script:WpmProgressPowerShell = $null
@@ -188,7 +256,7 @@ function Start-WpmProgress {
     -Width/-Height are CLAMPED, not rejected: 240..1600 is the range the plan allows a caller to pick
     from, and the number actually used is reported back rather than assumed.
   #>
-  param([int]$Width = 360, [int]$Height = 240, [int]$WaitMs = 2500)
+  param([int]$Width = 360, [int]$Height = 240, [int]$WaitMs = 2500, [string]$Lang = '')
   $w = [Math]::Max(240, [Math]::Min(1600, $Width))
   $h = [Math]::Max(240, [Math]::Min(1600, $Height))
   if ($script:WpmProgressRunspace -and $script:WpmProgressRunspace.RunspaceStateInfo.State -eq 'Opened') {
@@ -198,9 +266,19 @@ function Start-WpmProgress {
   [WpmCtl]::ProgressAffinity = -1
   [WpmCtl]::ProgressTicks = 0
   [WpmCtl]::ProgressRendered = $false
-  [WpmCtl]::ProgressTitle = 'WPM'
-  [WpmCtl]::ProgressSubtitle = ''
-  [WpmCtl]::ProgressBody = ''
+  # THE LANGUAGE IS RESOLVED HERE, ONCE, EXACTLY AS THE HUD DOES IT: the pump's runspace cannot call
+  # Get-WpmHudWord, so the resolved tag and the ONE matching table are copied in as data. A card that
+  # looked the words up per tick would also be free to change language mid-life, which is a new bug.
+  $resolvedLang = Resolve-WpmHudLang -Lang $Lang
+  $words = @{}
+  $table = $script:WpmHudStrings[$resolvedLang]
+  if ($table) { foreach ($k in $script:WpmHudKeys) { $words[$k] = [string]$table[$k] } }
+  [WpmCtl]::ProgressLang = [string]$resolvedLang
+  [WpmCtl]::ProgressWords = $words
+  $initial = Get-WpmProgressLines -Words $words -Action '' -Step 1 -ElapsedMs 0 -InjectedChars 0
+  [WpmCtl]::ProgressTitle = [string]$initial.title
+  [WpmCtl]::ProgressSubtitle = [string]$initial.subtitle
+  [WpmCtl]::ProgressBody = [string]$initial.body
   $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2()
   $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($iss)
   $rs.ApartmentState = [System.Threading.ApartmentState]::STA
@@ -255,6 +333,21 @@ function Get-WpmProgressState {
 
 function Test-WpmProgressReady {
   return [bool]([WpmCtl]::ProgressOn -and [WpmCtl]::ProgressHwnd -ne 0)
+}
+
+function Set-WpmProgressFromTurn {
+  <#
+    THE ONE CALLER-FACING UPDATE (0.30.0-rc.3). Everything the card shows is derived here, from the turn's
+    NUMBERS and the action's NAME -- never from the arguments. A caller cannot put a string on the card:
+    there is no parameter that carries one, which is a stronger guarantee than filtering one.
+  #>
+  param([string]$Action = '', [int]$Step = 1, [int]$ElapsedMs = 0, [int]$InjectedChars = 0, [switch]$Done)
+  $lines = Get-WpmProgressLines -Words ([hashtable][WpmCtl]::ProgressWords) -Action $Action -Step $Step -ElapsedMs $ElapsedMs -InjectedChars $InjectedChars -Done:$Done
+  [WpmCtl]::ProgressTitle = [string]$lines.title
+  [WpmCtl]::ProgressSubtitle = [string]$lines.subtitle
+  [WpmCtl]::ProgressBody = [string]$lines.body
+  [WpmCtl]::ProgressDone = [bool]$Done
+  return $lines
 }
 
 function Set-WpmProgressText {

@@ -33,7 +33,16 @@ $script:WpmHudKeys = @(
   'chordActive',   # the hint next to the keycap while active
   'btnCancel',
   'btnStop',
-  'btnDone'
+  'btnDone',
+  'progressTitle',
+  'stateRunning',
+  'stateReturned',
+  'progressBody',
+  'progressDoneLine',
+  'shapeRead',
+  'shapeWrite',
+  'shapeTakeover',
+  'actionOther'
 )
 
 # The ten languages the repository already ships docs in. Keys are the LANGUAGE TAGS, matching the
@@ -50,6 +59,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Cancel'
     btnStop      = 'Stop'
     btnDone      = 'Done'
+    progressTitle = 'WPM · step {0} · {1}'
+    stateRunning  = 'running'
+    stateReturned = 'returned'
+    progressBody  = '{0} calls · {1}s · {2} chars'
+    progressDoneLine = 'Returned · {0}s total'
+    shapeRead     = 'reading'
+    shapeWrite    = 'acting on a window'
+    shapeTakeover = 'real pointer'
+    actionOther   = 'an action'
   }
   zh = @{
     armingLine   = '即将使用你的鼠标/键盘/焦点 · {0}'
@@ -62,6 +80,15 @@ $script:WpmHudStrings = @{
     btnCancel    = '取消'
     btnStop      = '停止'
     btnDone      = '完成'
+    progressTitle = 'WPM · 第 {0} 步 · {1}'
+    stateRunning  = '进行中'
+    stateReturned = '已归还'
+    progressBody  = '第 {0} 次调用 · {1}s · 已注入 {2} 字'
+    progressDoneLine = '已归还 · 总耗时 {0}s'
+    shapeRead     = '读取'
+    shapeWrite    = '操作窗口'
+    shapeTakeover = '真实光标'
+    actionOther   = '某个动作'
   }
   ja = @{
     armingLine   = 'マウス/キーボード/フォーカスを使用します · {0}'
@@ -74,6 +101,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'キャンセル'
     btnStop      = '停止'
     btnDone      = '完了'
+    progressTitle = 'WPM · ステップ {0} · {1}'
+    stateRunning  = '実行中'
+    stateReturned = '返却済み'
+    progressBody  = '{0} 回目の呼び出し · {1}秒 · {2} 文字'
+    progressDoneLine = '返却済み · 合計 {0}秒'
+    shapeRead     = '読み取り'
+    shapeWrite    = 'ウィンドウ操作'
+    shapeTakeover = '実際のカーソル'
+    actionOther   = 'ある操作'
   }
   ko = @{
     armingLine   = '마우스/키보드/포커스를 사용합니다 · {0}'
@@ -86,6 +122,15 @@ $script:WpmHudStrings = @{
     btnCancel    = '취소'
     btnStop      = '중지'
     btnDone      = '완료'
+    progressTitle = 'WPM · {0}단계 · {1}'
+    stateRunning  = '실행 중'
+    stateReturned = '반환됨'
+    progressBody  = '{0}번 호출 · {1}초 · {2}자'
+    progressDoneLine = '반환됨 · 총 {0}초'
+    shapeRead     = '읽기'
+    shapeWrite    = '창 조작'
+    shapeTakeover = '실제 커서'
+    actionOther   = '어떤 동작'
   }
   fr = @{
     armingLine   = 'Utilisation imminente de votre souris/clavier/focus · {0}'
@@ -98,6 +143,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Annuler'
     btnStop      = 'Arrêter'
     btnDone      = 'Terminé'
+    progressTitle = 'WPM · étape {0} · {1}'
+    stateRunning  = 'en cours'
+    stateReturned = 'rendu'
+    progressBody  = '{0} appels · {1}s · {2} car.'
+    progressDoneLine = 'Rendu · {0}s au total'
+    shapeRead     = 'lecture'
+    shapeWrite    = 'action sur une fenêtre'
+    shapeTakeover = 'vrai curseur'
+    actionOther   = 'une action'
   }
   de = @{
     armingLine   = 'Maus/Tastatur/Fokus wird gleich benutzt · {0}'
@@ -110,6 +164,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Abbrechen'
     btnStop      = 'Stopp'
     btnDone      = 'Fertig'
+    progressTitle = 'WPM · Schritt {0} · {1}'
+    stateRunning  = 'läuft'
+    stateReturned = 'zurückgegeben'
+    progressBody  = '{0} Aufrufe · {1}s · {2} Zeichen'
+    progressDoneLine = 'Zurückgegeben · {0}s gesamt'
+    shapeRead     = 'Lesen'
+    shapeWrite    = 'Fensteraktion'
+    shapeTakeover = 'echter Zeiger'
+    actionOther   = 'eine Aktion'
   }
   it = @{
     armingLine   = 'Sto per usare mouse/tastiera/focus · {0}'
@@ -122,6 +185,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Annulla'
     btnStop      = 'Ferma'
     btnDone      = 'Fatto'
+    progressTitle = 'WPM · passo {0} · {1}'
+    stateRunning  = 'in corso'
+    stateReturned = 'restituito'
+    progressBody  = '{0} chiamate · {1}s · {2} caratteri'
+    progressDoneLine = 'Restituito · {0}s in totale'
+    shapeRead     = 'lettura'
+    shapeWrite    = 'azione su una finestra'
+    shapeTakeover = 'puntatore reale'
+    actionOther   = 'un''azione'
   }
   es = @{
     armingLine   = 'A punto de usar tu ratón/teclado/enfoque · {0}'
@@ -134,6 +206,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Cancelar'
     btnStop      = 'Detener'
     btnDone      = 'Hecho'
+    progressTitle = 'WPM · paso {0} · {1}'
+    stateRunning  = 'en curso'
+    stateReturned = 'devuelto'
+    progressBody  = '{0} llamadas · {1}s · {2} caracteres'
+    progressDoneLine = 'Devuelto · {0}s en total'
+    shapeRead     = 'lectura'
+    shapeWrite    = 'acción sobre una ventana'
+    shapeTakeover = 'cursor real'
+    actionOther   = 'una acción'
   }
   pt = @{
     armingLine   = 'Prestes a usar seu mouse/teclado/foco · {0}'
@@ -146,6 +227,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Cancelar'
     btnStop      = 'Parar'
     btnDone      = 'Concluído'
+    progressTitle = 'WPM · passo {0} · {1}'
+    stateRunning  = 'em execução'
+    stateReturned = 'devolvido'
+    progressBody  = '{0} chamadas · {1}s · {2} caracteres'
+    progressDoneLine = 'Devolvido · {0}s no total'
+    shapeRead     = 'leitura'
+    shapeWrite    = 'ação numa janela'
+    shapeTakeover = 'cursor real'
+    actionOther   = 'uma ação'
   }
   ru = @{
     armingLine   = 'Сейчас будут использованы мышь/клавиатура/фокус · {0}'
@@ -158,6 +248,15 @@ $script:WpmHudStrings = @{
     btnCancel    = 'Отмена'
     btnStop      = 'Стоп'
     btnDone      = 'Готово'
+    progressTitle = 'WPM · шаг {0} · {1}'
+    stateRunning  = 'выполняется'
+    stateReturned = 'возвращено'
+    progressBody  = '{0} вызовов · {1}с · {2} символов'
+    progressDoneLine = 'Возвращено · всего {0}с'
+    shapeRead     = 'чтение'
+    shapeWrite    = 'действие с окном'
+    shapeTakeover = 'настоящий курсор'
+    actionOther   = 'действие'
   }
 }
 
