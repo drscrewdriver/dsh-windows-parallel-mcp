@@ -134,7 +134,8 @@
     "verify:install": "node scripts/verify-install.mjs",
     "check:desc": "node scripts/check-description-budget.mjs",
     "check:version": "node scripts/star-version.mjs --check",
-    "test:tdd": "node scripts/check.mjs && powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/decide-test.ps1 && node test/plugin-test.mjs && node test/client-surface.mjs && node test/client-runtime.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs",
-    "test:refusals:pure": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/refusals-test.ps1 -NoDesktop"
+    "test:tdd": "node scripts/check.mjs && powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/decide-test.ps1 && powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/fade-test.ps1 && node test/plugin-test.mjs && node test/client-surface.mjs && node test/client-runtime.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs",
+    "test:refusals:pure": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/refusals-test.ps1 -NoDesktop",
+    "test:fade": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/fade-test.ps1"
   }
 }

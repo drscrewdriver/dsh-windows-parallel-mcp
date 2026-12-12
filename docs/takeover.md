@@ -45,6 +45,25 @@
 （`HwndSource` 的 hook 收得到 `WM_NCHITTEST`，但返回值不影响命中测试——实测失败方案，见
 `scripts/probe-hittest-children.ps1`。）
 
+### 半透在画刷上，不在窗口上（0.27.0）
+
+HUD 的「半透明」曾经是整窗 `Opacity=0.94`。窗口级 opacity 会混合它画出的**每一个像素**，字形也在内，
+于是文字吃到了背后的桌面：本机实测字芯亮度 206，而源色是 218.7——「文字」里约 13 个亮度级是桌面透上来的。
+0.27.0 改成**背景画刷的逐像素 alpha**：`AllowsTransparency=$true`（分层窗口是逐像素 alpha 的前提）
++ `Background=FromArgb(238, r, g, b)`，`Opacity` 回到 1.0，`$tb.Foreground` 保持不透明。
+alpha 238/255 = 0.933，肉眼与原来的 0.94 是同一个观感，但**文字不再跟着变虚**。
+
+### 淡出是泵自己拥有的曲线（0.27.0）
+
+`FadeOpacity(elapsed, at, duration)`（`src/engine/win.ps1` 的 `[WpmCtl]` 静态方法）由
+`HudElapsedMs` 驱动——那是消息泵本来就在读的时钟，所以调用方可以在不 sleep 的前提下问「第 80ms 的不透明度是多少」，
+测试也能逐点断言曲线。默认**不安排淡出**：`HudFadeAtMs = -1`、`HudFadeDurMs = 0`，窗口一直停在 1.0，
+只有被 `Stop-WpmHud` 收尾时才离开。两个退化输入都必须返回 1.0 而不是抛异常——泵的一 tick 抛错会把 HUD 一起带走。
+
+`test/fade-test.ps1`（13 条断言，不开窗、不碰 UIA、亚秒级）钉住：t=0→1.0 / t=半程→0.5 / t≥时长→0.0、
+整段单调不回弹、淡出时刻未到时保持 1.0、`HudFadeAtMs=-1` 与 `HudFadeDurMs=0` 两个退化输入、负 elapsed 不抛，
+以及 `Get-WpmHudFadeOpacity` 包装与静态方法同值。
+
 ## 三个键，别记混
 
 | 想做什么 | 键 | 说明 |

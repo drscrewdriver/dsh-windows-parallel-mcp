@@ -269,6 +269,13 @@ window, so the phase is encoded twice — the whole surface tint **and** a 5px a
 `test/hud-test.ps1` reads the real pixels to assert the three are distinct (C18). Amber = not yet
 (cancellable), red = holding something of yours right now, green = returned.
 
+Those tints are **per-pixel alpha on the background brush** (`alpha 238/255`), not window-level
+`Opacity`: a window opacity blends the glyphs too, so the text would take on whatever is behind it.
+Measured on this machine, the old form left glyph cores at luma 206 against a source of 218.7 — about
+thirteen levels of the "text" were the desktop showing through. The fade out at the end of `done` is
+the same idea: `FadeOpacity(elapsed, at, duration)` is driven off the pump's own clock, and
+`test/fade-test.ps1` asserts the curve (0→1.0, half→0.5, full→0.0) without opening a window.
+
 **The keys, which are easy to mix up:**
 
 | | key |
