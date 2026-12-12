@@ -241,6 +241,15 @@ public static class WpmWin
         return v | bits;
     }
 
+    /// <summary>Clear ex-style bits and return the new value. The pair exists because a card that can
+    /// become click-through must be able to become clickable again -- a one-way OR is how a surface ends
+    /// up permanently untouchable and nobody can close it.</summary>
+    public static int RemoveExStyles(IntPtr h, int bits) {
+        int v = GetWindowLong(h, GWL_EXSTYLE);
+        SetWindowLong(h, GWL_EXSTYLE, v & ~bits);
+        return v & ~bits;
+    }
+
     // ---- 0.32.0: capture exclusion (spec.md R1) ------------------------------------------------
     // The two flags are declared and NOTHING else: WDA_MONITOR (1) is deliberately absent, because
     // it is the Windows-7-era "black out the window for everyone" mode and would put a hole in the
@@ -820,6 +829,34 @@ public static class WpmCtl {
     public static string ProgressLang = "";
     public static object ProgressWords = null;
     public static volatile bool ProgressDone = false;
+
+    // ---- 0.30.0-rc.4: click-through by default, and a lock that the OWNER'S hand can open ---------
+    // ProgressPassThrough is the ex-style bit AS READ BACK by the pump (not the bit we asked for): a
+    // window that says "click-through" while the OS has the bit off is a card the model's clicks pass
+    // through and the owner's clicks land on -- exactly backwards.
+    public static volatile bool ProgressPassThrough = true;
+    public static volatile bool ProgressUnlocked = false;
+    public static volatile int ProgressHoverMs = 0;
+    public static volatile int ProgressAwayMs = 0;
+    // The lock's hit box in PHYSICAL pixels, published by the pump after layout, so the hover test and
+    // the test suite read the same rectangle the window actually uses.
+    public static volatile int ProgressLockLeft = 0;
+    public static volatile int ProgressLockTop = 0;
+    public static volatile int ProgressLockRight = 0;
+    public static volatile int ProgressLockBottom = 0;
+    // WHERE THE ENGINE LAST PUT THE CURSOR ITSELF. A cursor that matches this (within 2px) is the agent's
+    // own move, not the owner's hand, and must never unlock the card -- the plan's rule, implemented
+    // without a low-level mouse hook by comparing against the only writer that is ours.
+    public static volatile bool ProgressProgrammaticValid = false;
+    public static volatile int ProgressProgrammaticX = 0;
+    public static volatile int ProgressProgrammaticY = 0;
+    public static volatile int ProgressCursorX = 0;
+    public static volatile int ProgressCursorY = 0;
+    public static volatile int ProgressExStyle = 0;
+    // The close button writes THIS and nothing else; the engine owns the teardown, exactly as it does for
+    // the HUD. A window that shut itself down would be a second owner of a lifecycle the host has to be
+    // able to explain.
+    public static volatile bool ProgressCloseRequested = false;
 }
 '@
 }

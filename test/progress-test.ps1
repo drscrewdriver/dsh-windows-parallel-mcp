@@ -132,6 +132,74 @@ $l5 = Get-WpmProgressLines -Words $zhWords2 -Action 'click' -Step 1 -ElapsedMs 5
 Ok 'content: a zh card is drawn from the zh table' ([string]$l5.subtitle -eq [string]$zhWords2['shapeWrite']) ([string]$l5.subtitle)
 Ok 'content: a zh title has no English left in it' (-not ([string]$l5.title -match 'step|running')) ([string]$l5.title)
 
+
+# ---- 7. CLICK-THROUGH BY DEFAULT, AND THE LOCK OPENS ONLY FOR THE OWNER'S HAND (0.30.0-rc.4) -----
+# The card is decoration over the owner's desktop: a click meant for the window underneath must never
+# land on it. So WS_EX_TRANSPARENT is on at creation, read back from the OS (not from the flag we set),
+# and it comes off ONLY while the lock is open -- which takes a hover the engine did not perform.
+$start2 = Start-WpmProgress -Width 360 -Height 240 -WaitMs 3000
+Ok 'lock: the card starts again' ([bool]$start2.started) ([string]$start2.reason)
+Start-Sleep -Milliseconds 500
+$lp = Get-WpmProgressState -WaitMs 800
+Ok 'lock: the OS says the window is click-through at rest' ([bool]$lp.transparent) $lp.exStyle
+Ok 'lock: the card reports itself click-through from the readback' ([bool][WpmCtl]::ProgressPassThrough) ([string][WpmCtl]::ProgressPassThrough)
+Ok 'lock: the lock is closed at rest' (-not [bool][WpmCtl]::ProgressUnlocked) ([string][WpmCtl]::ProgressUnlocked)
+Ok 'lock: the badge hit box was measured by the layout' ([int][WpmCtl]::ProgressLockRight -gt [int][WpmCtl]::ProgressLockLeft -and [int][WpmCtl]::ProgressLockBottom -gt [int][WpmCtl]::ProgressLockTop) (([string][WpmCtl]::ProgressLockLeft) + ',' + ([string][WpmCtl]::ProgressLockTop) + ' ' + ([string][WpmCtl]::ProgressLockRight) + 'x' + ([string][WpmCtl]::ProgressLockBottom))
+
+# The decision function, driven with points instead of a hand: this is the arm that makes the hover
+# rules falsifiable without moving the real pointer (which would be a disturbance the suite must not
+# cause on the owner's desktop).
+$bx = [int][WpmCtl]::ProgressLockLeft
+$by = [int][WpmCtl]::ProgressLockTop
+$br = [int][WpmCtl]::ProgressLockRight
+$bb = [int][WpmCtl]::ProgressLockBottom
+$cx = [int](($bx + $br) / 2); $cy = [int](($by + $bb) / 2)
+[WpmCtl]::ProgressHoverMs = 0; [WpmCtl]::ProgressAwayMs = 0; [WpmCtl]::ProgressUnlocked = $false
+$d1 = Update-WpmProgressLock -CursorX $cx -CursorY $cy -Programmatic $false -HoverMs 400 -AwayMs 1500 -TickMs 100
+Ok 'lock: one tick of hover is not enough' (-not [bool]$d1.unlocked) ('hoverMs=' + [string]$d1.hoverMs)
+for ($i = 0; $i -lt 3; $i++) { $d1 = Update-WpmProgressLock -CursorX $cx -CursorY $cy -Programmatic $false -HoverMs 400 -AwayMs 1500 -TickMs 100 }
+Ok 'lock: 400ms of real hover opens it' ([bool]$d1.unlocked) ('hoverMs=' + [string]$d1.hoverMs)
+Ok 'lock: an open lock is no longer click-through' (-not [bool]$d1.passThrough)
+$d2 = Update-WpmProgressLock -CursorX 0 -CursorY 0 -Programmatic $false -HoverMs 400 -AwayMs 1500 -TickMs 100
+Ok 'lock: leaving does not close it on the first tick' ([bool]$d2.unlocked) ('awayMs=' + [string]$d2.awayMs)
+for ($i = 0; $i -lt 14; $i++) { $d2 = Update-WpmProgressLock -CursorX 0 -CursorY 0 -Programmatic $false -HoverMs 400 -AwayMs 1500 -TickMs 100 }
+Ok 'lock: 1500ms away closes it again' (-not [bool]$d2.unlocked) ('awayMs=' + [string]$d2.awayMs)
+Ok 'lock: a closed lock is click-through again' ([bool]$d2.passThrough)
+
+# THE AGENT'S OWN MOVE IS NOT THE OWNER'S HAND. The takeover path moves the cursor with SetCursorPos; a
+# card that unlocked for that would be a card the agent opened by acting, which is the one thing the
+# plan says must never happen.
+[WpmCtl]::ProgressHoverMs = 0; [WpmCtl]::ProgressAwayMs = 0; [WpmCtl]::ProgressUnlocked = $false
+for ($i = 0; $i -lt 10; $i++) { $dp = Update-WpmProgressLock -CursorX $cx -CursorY $cy -Programmatic $true -HoverMs 400 -AwayMs 1500 -TickMs 100 }
+Ok 'lock: a programmatic move over the badge never opens it' (-not [bool]$dp.unlocked) ('hoverMs=' + [string]$dp.hoverMs)
+Ok 'lock: the programmatic move resets the hover clock instead of pausing it' ([int]$dp.hoverMs -eq 0) ('hoverMs=' + [string]$dp.hoverMs)
+
+# The live path reads the REAL cursor and must not unlock while the pointer is somewhere else entirely.
+[WpmCtl]::ProgressHoverMs = 0; [WpmCtl]::ProgressAwayMs = 0; [WpmCtl]::ProgressUnlocked = $false
+$live = Step-WpmProgressLock -HoverMs 400 -AwayMs 1500 -TickMs 100
+Ok 'lock: the live tick reads the cursor' ([bool]$live.ok) ([string]$live.reason)
+$cursorOverBadge = ([int]$live.cursorX -ge $bx -and [int]$live.cursorX -le $br -and [int]$live.cursorY -ge $by -and [int]$live.cursorY -le $bb)
+if ($cursorOverBadge) {
+  Skip 'lock: the live tick stays closed with the pointer elsewhere' 'the pointer happens to be over the badge on this desktop'
+} else {
+  Ok 'lock: the live tick stays closed with the pointer elsewhere' (-not [bool]$live.unlocked) ('cursor=' + [string]$live.cursorX + ',' + [string]$live.cursorY)
+}
+
+# THE EX-STYLE REALLY MOVES. The pump owns the bit because it owns the window; this arm drives the flag
+# and waits for the pump to apply it, then reads the OS answer.
+[WpmCtl]::ProgressUnlocked = $true
+Start-Sleep -Milliseconds 400
+$lo = Get-WpmProgressState -WaitMs 600
+Ok 'lock: unlocking really removes WS_EX_TRANSPARENT from the window' (-not [bool]$lo.transparent) $lo.exStyle
+[WpmCtl]::ProgressUnlocked = $false
+Start-Sleep -Milliseconds 400
+$lc = Get-WpmProgressState -WaitMs 600
+Ok 'lock: locking really puts WS_EX_TRANSPARENT back' ([bool]$lc.transparent) $lc.exStyle
+
+# THE CLOSE BUTTON IS A REQUEST, AND THE ENGINE OWNS THE TEARDOWN.
+Ok 'close: no close request is pending before anyone clicks' (-not [bool][WpmCtl]::ProgressCloseRequested)
+[void](Stop-WpmProgress -WaitMs 3000)
+Ok 'close: the card is down before the last arms' (-not [bool][WpmCtl]::ProgressOn)
 Write-Output ('progress-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0

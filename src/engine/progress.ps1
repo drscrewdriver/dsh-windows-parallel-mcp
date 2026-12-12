@@ -177,8 +177,15 @@ try {
   $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
   [WpmCtl]::ProgressHwnd = [int64]$hwnd
 
-  $bits = [WpmWin]::WS_EX_TOPMOST -bor [WpmWin]::WS_EX_NOACTIVATE
+  # CLICK-THROUGH BY DEFAULT (0.30.0-rc.4). The card is decoration: it must never eat a click meant for
+  # the window underneath, so WS_EX_TRANSPARENT goes on at creation and only comes off while the lock is
+  # open. The lock's hit box is published AFTER the layout has run (below) -- a hardcoded rectangle would
+  # be a second, drifting copy of where the corner actually is.
+  $bits = [WpmWin]::WS_EX_TOPMOST -bor [WpmWin]::WS_EX_NOACTIVATE -bor [WpmWin]::WS_EX_TRANSPARENT
   [void][WpmWin]::AddExStyles($hwnd, $bits)
+  [WpmCtl]::ProgressPassThrough = $true
+  [WpmCtl]::ProgressUnlocked = $false
+  [WpmCtl]::ProgressExStyle = [int][WpmWin]::GetWindowLong([IntPtr]$hwnd, [WpmWin]::GWL_EXSTYLE)
 
   # Apply, then read the WINDOW back, then reveal the label from the READBACK. SetWindowDisplayAffinity
   # can return true and leave the previous value (win.ps1 records that), so its return value is not
@@ -206,9 +213,57 @@ try {
   $screenH = [int]($vs[1] + $vs[3])
   [void][WpmWin]::MoveNoActivate([IntPtr]$hwnd, ($screenW - $pw - 24), ($screenH - $ph - 180), $pw, $ph)
 
+  # THE LOCK. A small badge in the corner, drawn INSIDE the card so it moves with it. It is the only part
+  # of the window that can take a click, and only while the card is unlocked: the badge is the handle, the
+  # card is the thing being handled.
+  $lock = [System.Windows.Controls.Border]::new()
+  $lock.Width = 18.0
+  $lock.Height = 18.0
+  $lock.CornerRadius = [System.Windows.CornerRadius]::new(4.0)
+  $lock.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(40, 255, 255, 255))
+  $lock.BorderBrush = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(70, 255, 255, 255))
+  $lock.BorderThickness = [System.Windows.Thickness]::new(1.0)
+  $lock.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Right
+  $lock.VerticalAlignment = [System.Windows.VerticalAlignment]::Top
+  $lock.Cursor = [System.Windows.Input.Cursors]::Hand
+  $lockGlyph = [System.Windows.Controls.TextBlock]::new()
+  $lockGlyph.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI Symbol')
+  $lockGlyph.FontSize = 9.0
+  $lockGlyph.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
+  $lockGlyph.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+  $lockGlyph.Foreground = [System.Windows.Media.Brushes]::White
+  # U+1F512 / U+1F513 are emoji; the symbol range keeps the glyph monochrome and readable at 9pt on every
+  # Windows build this product runs on (measured: the emoji font renders them in colour and 4px too tall).
+  $lockGlyph.Text = [char]0xE72E
+  $lock.Child = $lockGlyph
+  # The close button exists ONLY while unlocked. A card that is click-through cannot be closed by a click,
+  # so offering the button while locked would be a control that does nothing.
+  $close = [System.Windows.Controls.Button]::new()
+  $close.Content = 'x'
+  $close.Width = 18.0
+  $close.Height = 18.0
+  $close.FontSize = 10.0
+  $close.Focusable = $false
+  $close.Padding = [System.Windows.Thickness]::new(0.0)
+  $close.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Right
+  $close.VerticalAlignment = [System.Windows.VerticalAlignment]::Top
+  $close.Visibility = [System.Windows.Visibility]::Collapsed
+  $close.Add_Click({
+    [WpmCtl]::ProgressCloseRequested = $true
+  })
+  # The badge sits in a 2-column row of its own, right-aligned, above the exclusion label.
+  $corner = [System.Windows.Controls.StackPanel]::new()
+  $corner.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+  $corner.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Right
+  $corner.Margin = [System.Windows.Thickness]::new(0.0, 8.0, 0.0, 0.0)
+  [void]$corner.Children.Add($lock)
+  [void]$corner.Children.Add($close)
+  [void]$stack.Children.Add($corner)
+
   # ONE TIMER, READS ONLY. The window never decides anything: which step it is showing is written by the
   # host, and a surface that computed its own state would be a second owner of it -- the same rule the
-  # HUD follows with HudPhase.
+  # HUD follows with HudPhase. The two exceptions are the LOCK's own hover clock and its click, which are
+  # the owner's hand talking to the card and to nobody else.
   $pump = [System.Windows.Threading.DispatcherTimer]::new()
   $pump.Interval = [TimeSpan]::FromMilliseconds(100)
   $pump.Add_Tick({
@@ -226,6 +281,32 @@ try {
       # Publish what the layout MEASURED, not what was asked for: the arm that asserts the card really
       # drew has to read the window's own number, or it would pass on a window that never laid out.
       [WpmCtl]::ProgressRendered = [bool]($win.ActualWidth -gt 0.0 -and $title.ActualWidth -gt 0.0)
+      # THE LOCK BOX, measured once the badge has a size: 0 until the first layout, which is why the
+      # published rect is checked for a non-zero size before it is used.
+      try {
+        if ($lock.ActualWidth -gt 0.0) {
+          $lp = $lock.PointToScreen([System.Windows.Point]::new(0.0, 0.0))
+          [WpmCtl]::ProgressLockLeft = [int][Math]::Round($lp.X)
+          [WpmCtl]::ProgressLockTop = [int][Math]::Round($lp.Y)
+          [WpmCtl]::ProgressLockRight = [int][Math]::Round($lp.X + $lock.ActualWidth)
+          [WpmCtl]::ProgressLockBottom = [int][Math]::Round($lp.Y + $lock.ActualHeight)
+        }
+      } catch { }
+      $lockGlyph.Text = if ([WpmCtl]::ProgressUnlocked) { [char]0xE785 } else { [char]0xE72E }
+      $close.Visibility = if ([WpmCtl]::ProgressUnlocked) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+      # THE PUMP OWNS THE EX-STYLE, because it is the thread that owns the window: removing the
+      # TRANSPARENT bit from another thread is the cross-thread write this file's header warns about.
+      $wantPass = -not [bool][WpmCtl]::ProgressUnlocked
+      $curPass = [bool]([WpmCtl]::ProgressExStyle -band [WpmWin]::WS_EX_TRANSPARENT)
+      if ($wantPass -ne $curPass) {
+        if ($wantPass) { [void][WpmWin]::AddExStyles([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::WS_EX_TRANSPARENT) }
+        else { [void][WpmWin]::RemoveExStyles([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::WS_EX_TRANSPARENT) }
+      }
+      # READ BACK, and publish the readback: the arm that asserts "click-through" must read the OS's
+      # answer, not the flag we set.
+      $ex = [int][WpmWin]::GetWindowLong([IntPtr][WpmCtl]::ProgressHwnd, [WpmWin]::GWL_EXSTYLE)
+      [WpmCtl]::ProgressExStyle = $ex
+      [WpmCtl]::ProgressPassThrough = [bool]($ex -band [WpmWin]::WS_EX_TRANSPARENT)
       [WpmCtl]::ProgressTicks = [int][WpmCtl]::ProgressTicks + 1
     } catch {
       [WpmCtl]::ProgressReason = $_.Exception.Message
@@ -331,6 +412,41 @@ function Get-WpmProgressState {
   }
 }
 
+function Step-WpmProgressLock {
+  <#
+    One tick of the lock, read from the REAL cursor. Kept separate from Update-WpmProgressLock so the
+    decision function stays pure (a suite can drive it with any point) while the live path has exactly
+    one place where the cursor is read.
+
+    -ProgrammaticX/-ProgrammaticY are what the ENGINE last set the cursor to; the caller passes them (the
+    takeover path records them), so this file needs no knowledge of how a takeover works.
+  #>
+  param(
+    [int]$ProgrammaticX = -99999,
+    [int]$ProgrammaticY = -99999,
+    [int]$Tolerance = 2,
+    [int]$HoverMs = 400,
+    [int]$AwayMs = 1500,
+    [int]$TickMs = 100
+  )
+  $p = [WpmWin]::Cursor()
+  $parts = ([string]$p).Split(',')
+  if ($parts.Count -lt 2) { return @{ ok = $false; reason = 'could not read the cursor' } }
+  $cx = [int]$parts[0]; $cy = [int]$parts[1]
+  [WpmCtl]::ProgressCursorX = $cx
+  [WpmCtl]::ProgressCursorY = $cy
+  $prog = $false
+  if ($ProgrammaticX -ne -99999 -and $ProgrammaticY -ne -99999) {
+    $prog = ([Math]::Abs($cx - $ProgrammaticX) -le $Tolerance -and [Math]::Abs($cy - $ProgrammaticY) -le $Tolerance)
+  }
+  $r = Update-WpmProgressLock -CursorX $cx -CursorY $cy -Programmatic $prog -HoverMs $HoverMs -AwayMs $AwayMs -TickMs $TickMs
+  # Every key is present on BOTH branches: the arms read these under Set-StrictMode, and a key that exists
+  # only on the success path is a difference the caller has to special-case (the same rule the HUD's
+  # reused flag follows).
+  $r.cursorX = $cx; $r.cursorY = $cy; $r.programmatic = $prog; $r.ok = $true; $r.reason = ''
+  return $r
+}
+
 function Test-WpmProgressReady {
   return [bool]([WpmCtl]::ProgressOn -and [WpmCtl]::ProgressHwnd -ne 0)
 }
@@ -348,6 +464,61 @@ function Set-WpmProgressFromTurn {
   [WpmCtl]::ProgressBody = [string]$lines.body
   [WpmCtl]::ProgressDone = [bool]$Done
   return $lines
+}
+
+function Update-WpmProgressLock {
+  <#
+    THE LOCK'S ONE DECISION, in one place so it can be tested without a hand on the mouse (0.30.0-rc.4).
+
+    - Hover the badge for -HoverMs (default 400) and the card unlocks: it stops being click-through, the
+      close button appears, and the owner can drag/close it.
+    - Leave for -AwayMs (default 1500) and it locks again. Asymmetric on purpose: opening must feel
+      immediate, closing must not happen while the hand is merely passing over the badge.
+    - A cursor that the ENGINE moved (SetCursorPos through the takeover path) is NOT the owner. The
+      comparison is against the last programmatic point, tolerance 2px, and it resets the hover clock --
+      without this, an agent that parks the pointer on the badge while it acts would unlock the card it
+      is not allowed to unlock, and the plan calls that out by name.
+    - The card's own phase never changes here: locking is appearance plus one ex-style bit.
+
+    Returns what it decided, so the caller (and the suite) reads the same numbers the pump acts on.
+  #>
+  param(
+    [int]$CursorX,
+    [int]$CursorY,
+    [bool]$Programmatic = $false,
+    [int]$HoverMs = 400,
+    [int]$AwayMs = 1500,
+    [int]$TickMs = 100
+  )
+  $l = [int][WpmCtl]::ProgressLockLeft; $t = [int][WpmCtl]::ProgressLockTop
+  $r = [int][WpmCtl]::ProgressLockRight; $b = [int][WpmCtl]::ProgressLockBottom
+  $hasBox = ($r -gt $l -and $b -gt $t)
+  $inside = $false
+  if ($hasBox) { $inside = ($CursorX -ge $l -and $CursorX -le $r -and $CursorY -ge $t -and $CursorY -le $b) }
+  if ($Programmatic) {
+    # The agent's own move: it neither counts as hovering nor as leaving. The clock RESETS rather than
+    # pausing, so an agent that parks on the badge forever never accumulates the 400ms.
+    [WpmCtl]::ProgressHoverMs = 0
+    [WpmCtl]::ProgressAwayMs = 0
+  } elseif ($inside) {
+    [WpmCtl]::ProgressHoverMs = [int][WpmCtl]::ProgressHoverMs + $TickMs
+    [WpmCtl]::ProgressAwayMs = 0
+  } else {
+    [WpmCtl]::ProgressAwayMs = [int][WpmCtl]::ProgressAwayMs + $TickMs
+    [WpmCtl]::ProgressHoverMs = 0
+  }
+  $unlocked = [bool][WpmCtl]::ProgressUnlocked
+  if (-not $unlocked -and [int][WpmCtl]::ProgressHoverMs -ge $HoverMs) { $unlocked = $true }
+  elseif ($unlocked -and [int][WpmCtl]::ProgressAwayMs -ge $AwayMs) { $unlocked = $false }
+  [WpmCtl]::ProgressUnlocked = $unlocked
+  return @{
+    inside = $inside
+    hasBox = $hasBox
+    hoverMs = [int][WpmCtl]::ProgressHoverMs
+    awayMs = [int][WpmCtl]::ProgressAwayMs
+    unlocked = $unlocked
+    passThrough = [bool](-not $unlocked)
+  }
 }
 
 function Set-WpmProgressText {

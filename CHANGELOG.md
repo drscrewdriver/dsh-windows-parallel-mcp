@@ -18,6 +18,38 @@ one is a promise to anyone installing it.
 
 
 
+## 0.30.0-rc.4 — 2026-12-13
+
+### The card gets out of the way, and the lock opens only for your hand
+
+`progressOverlay` draws a card over the desktop, so the first thing it owes you is that a click meant for
+the window underneath still lands there. `WS_EX_TRANSPARENT` is on at creation, and the state the product
+reports is the OS's readback of that bit, not the flag it asked for — the same rule the capture guardrail
+follows, for the same reason: a surface that says "click-through" while the bit is off is a card your
+clicks land on and the model's pass through, which is exactly backwards.
+
+Taking a click is a privilege the card has to be granted, and the grant is a hover. 400 ms on the corner
+badge unlocks it: the bit comes off, the close button appears, and the card can be moved or closed. Leave
+for 1500 ms and it locks again. The asymmetry is deliberate — opening should feel immediate, closing must
+not happen because your hand crossed the corner on its way somewhere else.
+
+**A cursor the engine moved is not your hand.** A takeover calls `SetCursorPos`, so an agent that parked
+the pointer on the badge would otherwise unlock the card it is not allowed to unlock. The engine's own
+writes are recorded and compared against the live cursor with a 2 px tolerance; a match resets the hover
+clock instead of accumulating it, so parking there forever never reaches 400 ms. This replaces the
+low-level mouse hook the plan sketched: comparing against the only writer that is ours answers the same
+question with no global hook, no thread, and nothing to unhook when the process dies.
+
+Two details that only show up when the window is real. The pump owns the ex-style bit, because it owns the
+window — clearing `WS_EX_TRANSPARENT` from the engine's thread is the cross-thread write `hud.ps1` warns
+about. And the badge's hit box is published by the pump after the layout runs, so the test that asks "is
+the pointer on the badge" reads the rectangle the window actually uses rather than a second, drifting copy
+of where the corner ought to be.
+
+`test/progress-test.ps1` grows to 56 assertions, including four red-green pairs: removing the creation bit
+turns the at-rest arms red, letting a programmatic move count as hover turns the agent arms red, and never
+closing the lock turns the away arms red.
+
 ## 0.30.0-rc.3 — 2026-12-13
 
 ### The card says which step of the task it is, in the owner's language
