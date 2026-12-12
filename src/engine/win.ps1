@@ -701,6 +701,15 @@ public static class WpmCtl {
     // -1 means "no cap is showing" (the degraded no-chord state), which is a third answer again.
     public static double HudKeycapWidth = -1.0;
     public static string HudKeycapText = "";
+    // 0.28.0-rc.1: what the content ACTUALLY measured after layout, in DIPs. A second row was added for
+    // the keycap and the window is a fixed 470x104, so "does the message plus the cap still fit" stopped
+    // being obvious -- and an overflowing HUD clips the abort hint, which is the one line that tells the
+    // owner how to stop the takeover. Published from the pump because layout is measured on the thread
+    // that owns the visual, and asserted against the window's own size rather than against a constant.
+    public static double HudContentWidth = -1.0;
+    public static double HudContentHeight = -1.0;
+    public static double HudWindowWidth = -1.0;
+    public static double HudWindowHeight = -1.0;
     /// <summary>
     /// The fade curve, as code rather than as prose. It lives on this type because the HUD pump runs on its
     /// own runspace, which is a separate session state: a PowerShell function defined at hud.ps1 file scope

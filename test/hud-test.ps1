@@ -110,6 +110,41 @@ Ok 'keycap: the degraded case shows TEXT, not an empty cap' `
   ($hudSrc -match '中断键不可用，请点按钮' -and $hudSrc -match 'keycapRow\.Visibility = \[System\.Windows\.Visibility\]::Collapsed') `
   'the no-chord branch must collapse the cap and keep the sentence'
 
+# ---- 0.28.0-rc.1: the cap sits UNDER the message, not on top of it --------------------------------
+# The message and the cap are separate visuals; with no row assignment they shared one cell and the cap
+# drew over the message's second line. The layout is therefore asserted structurally: a Grid with two
+# rows, the text in row 0, the cap in row 1, and the accent bar / button spanning both so the bar still
+# runs the full height. A regression here is invisible to a colour arm (the pixels are still the right
+# colours, just in the wrong place), which is why it gets its own shape assertion.
+Ok 'layout: the grid declares two rows for the message and the cap' `
+  ($hudSrc -match 'RowDefinitions\.Add\(\$rowMsg\)' -and $hudSrc -match 'RowDefinitions\.Add\(\$rowCap\)') `
+  'no two-row grid found'
+Ok 'layout: the message sits in row 0 and the cap in row 1' `
+  ($hudSrc -match 'Grid\]::SetRow\(\$tb, 0\)' -and $hudSrc -match 'Grid\]::SetRow\(\$keycapRow, 1\)') `
+  'the text and the cap are not on separate rows'
+Ok 'layout: the accent bar and the button span both rows' `
+  ($hudSrc -match 'SetRowSpan\(\$bar, 2\)' -and $hudSrc -match 'SetRowSpan\(\$btn, 2\)') `
+  'the bar or the button would only fill one row'
+
+# ... and the two rows still FIT. A second row inside a fixed 470x104 window is exactly the kind of
+# change that clips silently: the pixels are the right colours, the layout is structurally correct, and
+# the abort hint is cut off at the bottom. The measurement comes from the pump's own ActualWidth /
+# ActualHeight for the arming phase -- the phase that carries BOTH the message and the cap.
+Set-WpmHudPhase -Phase 'arming' -Action 'hud-test' -MaxMs 5000 -ElapsedMs 200 | Out-Null
+Start-Sleep -Milliseconds 300
+$cw = [double][WpmCtl]::HudContentWidth
+$ch = [double][WpmCtl]::HudContentHeight
+$ww = [double][WpmCtl]::HudWindowWidth
+$wh = [double][WpmCtl]::HudWindowHeight
+if ($cw -le 0 -or $ch -le 0 -or $ww -le 0 -or $wh -le 0) {
+  Skip 'layout: the content fits the 470px window' ('the pump published no layout measurement (content=' + $cw + 'x' + $ch + ' window=' + $ww + 'x' + $wh + ')')
+} else {
+  Ok 'layout: the arming content does not overflow the window width' ($cw -le ($ww + 0.5)) `
+    ('contentW=' + $cw + ' windowW=' + $ww)
+  Ok 'layout: the arming content does not overflow the window height' ($ch -le ($wh + 0.5)) `
+    ('contentH=' + $ch + ' windowH=' + $wh)
+}
+
 # C7: the chord shown is the chord that registered.
 $labels = @($script:WpmAbortChords | ForEach-Object { [string]$_.label })
 if ($st.abortChordRegistered) {

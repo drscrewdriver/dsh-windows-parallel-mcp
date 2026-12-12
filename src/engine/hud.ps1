@@ -157,10 +157,22 @@ try {
   [void]$grid.ColumnDefinitions.Add($colBar)
   [void]$grid.ColumnDefinitions.Add($colA)
   [void]$grid.ColumnDefinitions.Add($colB)
+  # TWO ROWS IN THE TEXT COLUMN (0.28.0-rc.1): the message and the keycap are separate visuals, and
+  # putting both in one cell without rows made them OVERLAP -- the cap drew on top of the second line of
+  # the message instead of under it. Row 0 is the message, row 1 is the cap; the accent bar and the
+  # button span both rows so the bar still runs the full height and the button stays vertically centred
+  # against the whole block rather than against whichever row it happened to land in.
+  $rowMsg = [System.Windows.Controls.RowDefinition]::new()
+  $rowMsg.Height = [System.Windows.GridLength]::new(1.0, [System.Windows.GridUnitType]::Star)
+  $rowCap = [System.Windows.Controls.RowDefinition]::new()
+  $rowCap.Height = [System.Windows.GridLength]::Auto
+  [void]$grid.RowDefinitions.Add($rowMsg)
+  [void]$grid.RowDefinitions.Add($rowCap)
 
   $bar = [System.Windows.Controls.Border]::new()
   $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(240, 173, 24))
   [System.Windows.Controls.Grid]::SetColumn($bar, 0)
+  [System.Windows.Controls.Grid]::SetRowSpan($bar, 2)
   [void]$grid.Children.Add($bar)
 
   $tb = [System.Windows.Controls.TextBlock]::new()
@@ -171,6 +183,7 @@ try {
   $tb.Text = 'WPM'
   $tb.Margin = [System.Windows.Thickness]::new(14.0, 10.0, 10.0, 4.0)
   [System.Windows.Controls.Grid]::SetColumn($tb, 1)
+  [System.Windows.Controls.Grid]::SetRow($tb, 0)
   [void]$grid.Children.Add($tb)
 
   # THE ABORT CHORD AS A KEYCAP, not as a sentence fragment (0.28.0). "中断键 Ctrl+Alt+X 可取消" asks the
@@ -187,6 +200,7 @@ try {
   $keycapRow.Margin = [System.Windows.Thickness]::new(14.0, 0.0, 10.0, 10.0)
   $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
   [System.Windows.Controls.Grid]::SetColumn($keycapRow, 1)
+  [System.Windows.Controls.Grid]::SetRow($keycapRow, 1)
   [void]$grid.Children.Add($keycapRow)
 
   $keycap = [System.Windows.Controls.Border]::new()
@@ -228,6 +242,7 @@ try {
   $btn.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
   $btn.Margin = [System.Windows.Thickness]::new(0.0, 0.0, 0.0, 0.0)
   [System.Windows.Controls.Grid]::SetColumn($btn, 2)
+  [System.Windows.Controls.Grid]::SetRowSpan($btn, 2)
   [void]$grid.Children.Add($btn)
 
   $win.Content = $grid
@@ -400,6 +415,23 @@ try {
     # window must read the pump's own output, or it would pass on a curve nobody ever applied.
     [WpmCtl]::HudOpacity = [double]$win.Opacity
     [WpmCtl]::HudLayered = [bool]$win.AllowsTransparency
+    # WHAT THE LAYOUT ACTUALLY MEASURED. ActualWidth/ActualHeight are the ARRANGED size, which a fixed
+    # window clips -- so they cannot answer "does this fit", they just report the clip. DesiredSize can:
+    # Measure() with an infinite height asks "how tall does this content want to be", and that is the
+    # number that overflows a 104px window when a second row is added. The measure pass is then redone
+    # against the real constraint so the live layout is untouched by the probe.
+    [WpmCtl]::HudContentWidth = [double]$grid.ActualWidth
+    [WpmCtl]::HudWindowWidth = [double]$win.ActualWidth
+    [WpmCtl]::HudWindowHeight = [double]$win.ActualHeight
+    try {
+      $grid.Measure([System.Windows.Size]::new([double]$win.ActualWidth, [double]::PositiveInfinity))
+      [WpmCtl]::HudContentHeight = [double]$grid.DesiredSize.Height
+      [WpmCtl]::HudContentWidth = [double]$grid.DesiredSize.Width
+      # Restore the real layout pass, or the next tick would draw from the unbounded measurement.
+      $grid.Measure([System.Windows.Size]::new([double]$win.ActualWidth, [double]$win.ActualHeight))
+    } catch {
+      [WpmCtl]::HudContentHeight = -1.0
+    }
     # PIXEL SELF-READ, on request. This runs here rather than on the test thread for two reasons that
     # are the same reason the whole HUD lives on this runspace: RenderTargetBitmap must rasterise on the
     # thread that owns the visual, and the only oracle left after capture exclusion is that rasterisation

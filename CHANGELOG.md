@@ -18,6 +18,40 @@ one is a promise to anyone installing it.
 
 
 
+## 0.28.0-rc.1 — 2026-12-13
+
+### The cap gets its own row, and the layout gets a measurement
+
+The keycap was drawn in the same Grid cell as the message, so it landed **on top of** the message's
+second line instead of under it. That is the kind of defect no colour arm can see: the pixels are the
+right colours, just in the wrong place.
+
+The grid now declares two rows — the message in row 0, the cap in row 1 — with the accent bar and the
+button spanning both, so the 5 px bar still runs the full height and the button stays centred against
+the whole block. The three phase colours and their dominance relationships are unchanged, and the
+pre-existing C18 arms still assert them.
+
+### Why the overflow arm had to change its instrument
+
+The first version of "does it still fit" read `ActualWidth`/`ActualHeight`. That cannot answer the
+question: those are the **arranged** size, and a fixed 470×104 window clips rather than grows, so they
+report the clip instead of the overflow. Verified by shrinking the window to 40 px tall — the arm stayed
+green while the content was being cut off.
+
+The pump now publishes `DesiredSize` from a `Measure()` pass with an infinite height, which is the
+question actually being asked ("how tall does this content want to be"), then re-measures against the
+real constraint so the live layout is untouched. The same 40 px mutation now fails with
+`contentH=74 windowH=40`.
+
+### Assertions
+
+`test/hud-test.ps1` grows five arms: the grid declares two rows; the message is in row 0 and the cap in
+row 1; the bar and the button span both; the arming content does not overflow the window width; and it
+does not overflow the height. Red-green for the row arm is removing the `SetRow` call; for the overflow
+arms it is the 40 px window above.
+
+`hud-test: 49 passed, 0 failed, 0 skipped`; `npm run check` is **GATE GREEN**.
+
 ## 0.28.0-rc.0 — 2026-12-13
 
 ### The abort chord is a key, drawn as one
