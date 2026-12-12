@@ -21,6 +21,45 @@ one is a promise to anyone installing it.
 
 
 
+## 0.32.0-rc.3 — 2026-12-13
+
+### The HUD leaves the capture too, and the BOM lesson that came with it
+
+`hud.ps1` now applies `WDA_EXCLUDEFROMCAPTURE` at the same point in its life as the marker does — right
+after the ex-style bits, before anything else touches the window — and stores the readback in
+`WpmCtl.HudAffinity`. The HUD is the layer that says what is happening ("clicking your mouse", the
+abort chord, the elapsed seconds); having it inside the model's own screenshot is how a model ends up
+reasoning about its own UI instead of the app it was asked to drive.
+
+### What this rung actually caught
+
+After the edit, `hud-test.ps1` went from `35 passed, 0 failed` to `17 passed, 12 failed` — and the
+failure looked nothing like the change. `Start-WpmHud` reported `ready=false` with an **empty reason**,
+the HUD never got an hwnd, and the fade arms reported `opacity=1` forever. The same file at `HEAD` was
+green, so the suspicion was the new code.
+
+It was not the new code. The editor that rewrote `hud.ps1` dropped the file's UTF-8 BOM, and PowerShell
+5.1 decodes a BOM-less file with the ANSI codepage (GBK here). The file's Chinese literals became
+mojibake **inside a here-string that is compiled in the HUD's own runspace**, so the body threw at
+compile time, the runspace died before writing any reason, and `Start-WpmHud` correctly reported "not
+ready" with nothing to say. Restoring the BOM brought it back to `39 passed, 0 failed, 0 skipped`.
+
+`scripts/check.mjs`'s PowerShell encoding arm already catches exactly this and did — it is the reason
+the rung was diagnosable at all rather than a mystery. It is recorded here because the trap will be
+hit again by anyone editing these files with a tool that normalises BOMs away, and the symptom (an
+empty `reason` from a runspace that never started) points at the wrong place.
+
+### Assertions
+
+`test/hud-test.ps1` gains the exclusion quartet, all read from the WINDOW rather than from a field we
+wrote: the hwnd yields a readable affinity; the affinity is `WDA_EXCLUDEFROMCAPTURE`; the engine's
+stored value equals the readback it observed; the derived `HudExcluded` agrees. Red-green was run by
+pointing the apply at `WDA_NONE` instead — `the HUD is excluded from capture` fails with
+`readback=0 expected=17`, and the restored tree is `39 passed, 0 failed, 0 skipped`.
+
+The pre-existing C18 arms remain the control that keeps this honest: they prove the HUD is still
+painting (in-process `RenderTargetBitmap`), which is what distinguishes "excluded" from "not drawing".
+
 ## 0.32.0-rc.2 — 2026-12-13
 
 ### The marker is excluded from capture, and the readback is what says so

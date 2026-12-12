@@ -193,6 +193,17 @@ try {
   $bits = [WpmWin]::WS_EX_TOPMOST -bor [WpmWin]::WS_EX_NOACTIVATE
   [void][WpmWin]::AddExStyles($hwnd, $bits)
 
+  # CAPTURE EXCLUSION, the same three steps as the marker: apply, read the WINDOW back, store the
+  # READBACK. The HUD is the layer that says what is happening ("clicking your mouse", the abort
+  # chord, the elapsed seconds) -- having it appear inside the model's own screenshot is how a
+  # model ends up reasoning about its own UI instead of the app it was asked to drive.
+  # CaptureAffinitySupported is the STATIC method, not the file-scope function: this code runs on the
+  # HUD's own runspace, where win.ps1's file scope does not exist (the marker's first attempt at the
+  # function form threw and took the whole overlay down).
+  if ([WpmWin]::CaptureAffinitySupported()) {
+    [WpmCtl]::HudAffinity = [int][WpmWin]::ApplyDisplayAffinity([IntPtr]$hwnd, [WpmWin]::WDA_EXCLUDEFROMCAPTURE)
+  }
+
   # Physical placement bottom-right. WPF's Left/Top are device independent and did not agree with this
   # desktop at 150% (overlay.ps1 recorded marker at (303,263) for a target of (470,410)), so placement
   # is SetWindowPos in physical pixels after reading the real rect once.

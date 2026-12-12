@@ -50,6 +50,27 @@ $fgAfter = [WpmWin]::Fg()
 Ok 'C6: the foreground is unchanged across HUD start' ($fgBefore -eq $fgAfter) ("before=" + $fgBefore + ' after=' + $fgAfter)
 Ok 'Test-WpmHudReady agrees the HUD is up' ([bool](Test-WpmHudReady))
 
+# ---- 0.32.0: the HUD is out of the capture, and the READBACK is what says so ---------------------
+# Read from the window, not from a field we wrote: SetWindowDisplayAffinity returns true and leaves the
+# old value on some windows/compositions, so the call's return value is not evidence. The pair below is
+# the same shape as overlay-test's, and the reason is the same -- "excluded" and "never drew anything"
+# produce the same empty screen read, so the C18 arms further down (which prove the HUD is painting,
+# in-process) are the control that makes this one mean something.
+$hudAffHwnd = [IntPtr][int64]$st.hwnd
+$hudAffRead = [WpmWin]::ReadDisplayAffinity($hudAffHwnd)
+Ok 'capture affinity: the HUD hwnd yields a readable affinity' ($hudAffRead -ge 0) ('hwnd=' + $st.hwnd + ' readback=' + $hudAffRead)
+if ([WpmWin]::CaptureAffinitySupported()) {
+  Ok 'capture affinity: the HUD is excluded from capture (readback == WDA_EXCLUDEFROMCAPTURE)' `
+    ($hudAffRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE) ('readback=' + $hudAffRead + ' expected=' + [WpmWin]::WDA_EXCLUDEFROMCAPTURE)
+  Ok 'capture affinity: the engine recorded the same readback it observed' `
+    ([WpmCtl]::HudAffinity -eq $hudAffRead) ('HudAffinity=' + [WpmCtl]::HudAffinity + ' readback=' + $hudAffRead)
+} else {
+  Skip 'capture affinity: this build cannot exclude a window from capture' ('build ' + [Environment]::OSVersion.Version.Build + ' predates 19041')
+}
+Ok 'capture affinity: the derived flag agrees with the readback' `
+  ([WpmCtl]::HudExcluded -eq ($hudAffRead -eq [int64][WpmWin]::WDA_EXCLUDEFROMCAPTURE)) `
+  ('HudExcluded=' + [WpmCtl]::HudExcluded + ' readback=' + $hudAffRead)
+
 # C7: the chord shown is the chord that registered.
 $labels = @($script:WpmAbortChords | ForEach-Object { [string]$_.label })
 if ($st.abortChordRegistered) {
