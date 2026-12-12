@@ -21,6 +21,50 @@ one is a promise to anyone installing it.
 
 
 
+## 0.27.1 — 2026-12-12
+
+### The fade and the translucency shipped in 0.27.0; nothing asserted them
+
+0.27.0 moved the HUD's translucency from window-level `Opacity` to a per-pixel alpha on the
+background brush, and added `FadeOpacity(elapsed, at, duration)` as the whole fade mechanism. Both
+are real, and both were unchecked: `hud-test.ps1` needs a live window and only samples the three
+phase colours, so a curve that returned 1.0 forever — a fade that never fades — would have passed
+every gate in this repository.
+
+This release adds the missing proof and the missing prose. No contract change: `ACTIONS` is still
+nineteen, the refusal vocabulary is unchanged, and every argument surface is byte-identical.
+
+### The curve, asserted without opening a window
+
+`test/fade-test.ps1` (13 assertions, sub-second, no UIA, no P/Invoke) pins the three points the
+design names — t=0 → 1.0, half the duration → 0.5, t ≥ duration → 0.0 — plus the monotonicity of the
+ramp, the hold before a scheduled fade starts, and the two degenerate inputs the pump can actually
+produce: `HudFadeAtMs = -1` (nothing scheduled) and `HudFadeDurMs = 0`. Both must return 1.0 rather
+than throw, because a pump tick that throws takes the HUD down with it. The wrapper the HUD calls is
+asserted to return the same value as the static method, so the pump cannot drift from what is tested.
+
+### Three arms that read the window the pump actually painted
+
+- **D5** — the window is layered (`AllowsTransparency`), which is what makes a per-pixel alpha legal.
+  Published by the pump as `HudLayered`, so the arm reads the applied state rather than the source.
+- **The fade reaches the window** — the pump publishes `HudOpacity`, the value it last wrote, so the
+  arm cannot pass on a curve nobody applied.
+- **The click-through zone** — `ZoneLeft..ZoneBottom` is published at install time, so the arm asks
+  "is THIS point click-through" about the rect the window installed instead of one the test guessed.
+
+### The prose caught up
+
+`docs/takeover.md` gains two sections (why the translucency lives on the brush, and why the fade is a
+curve the pump owns), and the ten READMEs gain a paragraph naming the alpha channel separation. The
+measured number is in both: the old form left glyph cores at luma 206 against a source colour of
+218.7, so about thirteen levels of the "text" were the desktop showing through.
+
+### Also in this release
+
+- `npm run test:fade` is a new script, and `test:tdd` now runs it, so the curve is checked in the
+  developer loop and not only at release time.
+- The `fade` suite joins the shipped `files` list through `test/`, which the tarball already carries.
+
 ## 0.27.0 — 2026-12-12
 
 ### The HUD fades its surface, not its window — and the test proves it by rendering it
