@@ -60,6 +60,25 @@ jobs:
         shell: bash
         run: npm install --no-audit --no-fund
 
+      # ②b 装宿主 peer（schema 库）
+      # 为什么必须有这一步：`lib/config.js` 先试 `@deepseek-ai/schemastery`，拿不到才退到本地 shim。
+      # 本包不声明它为依赖（声明了会把第二份 schema 库拖进 profile），所以干净 checkout 上它必然缺席。
+      # 后果不是"降级"，是**两条路径的形状不同**：shim 有 `toJSON()`、schemastery 实例没有，
+      # `test/client-surface.mjs` 走的是真实 envelope，于是在 CI 上抛 `schema.toJSON is not a function`
+      # ——v0.25.1 的 tag 就是这样红的，而同一棵树在开发机上（宿主装了这个库）是绿的。
+      # 所以 CI 必须复现宿主环境，而不是复现一个没有宿主的裸 Node。
+      # 非致命：拿不到就照旧走 shim（0.25.2 起 shim 也有 toJSON，两条路径都能过）。
+      - name: 安装宿主 peer（schema 库）
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          npm install --no-save --no-audit --no-fund @deepseek-ai/schemastery@3 || {
+            echo "::warning::@deepseek-ai/schemastery 未装上，门禁将走本地 shim 路径"
+            exit 0
+          }
+          node -e "console.log('schemastery resolved:', require.resolve('@deepseek-ai/schemastery'))"
+
       # ③ 门禁（fallback：test 含 check.mjs + plugin-test + worker-smoke；check 单独再跑一次契约校验）
       - name: 门禁
         shell: bash
