@@ -21,6 +21,45 @@ one is a promise to anyone installing it.
 
 
 
+## 0.27.0 — 2026-12-12
+
+### The HUD fades its surface, not its window — and the test proves it by rendering it
+
+The overlay's translucency was window-level `Opacity`. That blends every pixel the window draws,
+glyphs included, so the text took on whatever happened to be behind it: measured on this machine,
+glyph core luma 206 against a source colour of 218.7 — about thirteen levels of the "text" were the
+desktop showing through. A per-pixel alpha on the background brush fades the body and leaves the text
+at full strength. That is only legal once the window is layered, which is what `AllowsTransparency`
+asks for; the tint keeps the same visible colour at alpha 238/255 = 0.933, essentially the 0.94 it
+replaces.
+
+### The fade is a curve the pump already owns
+
+`FadeOpacity(elapsed, at, duration)` is driven off `HudElapsedMs`, the clock the message pump already
+reads, so a caller can ask for the opacity at any point of the ramp without sleeping and a test can
+assert the curve exactly. No fade is scheduled by default: the window holds at 1.0 and only leaves
+when someone stops it.
+
+### The pixel oracle moved to the thread that owns the visual
+
+`RenderTargetBitmap` must rasterise on the thread that owns the visual, and after capture exclusion
+that rasterisation is the only oracle left — measured: under `WDA_EXCLUDEFROMCAPTURE` both the screen
+BitBlt and `PrintWindow(..., 2)` return nothing, so the colour assertion would otherwise be reading
+black. The request crosses to the HUD runspace as a counter and the answer comes back as two packed
+pixels; no scriptblock is marshalled. The window is rendered rather than `$win.Content`, because the
+phase tint lives on `$win.Background` and the content grid is unpainted wherever it does not draw.
+
+What this does **not** prove: rendering the visual cannot say the window is on screen. "The human can
+see it" stays a separate arm that clears affinity and reads the screen.
+
+### Also in this release
+
+- `scripts/probe-capture-affinity.ps1` — the probe that measured what `WDA_EXCLUDEFROMCAPTURE` does to
+  both of this repo's pixel oracles, run before any production file depended on the answer (three arms
+  × three reads, 2026-12-06). Four files cite it in their comments; it now ships with them.
+- No contract change: `ACTIONS` is still nineteen, the refusal vocabulary is unchanged, and every
+  argument surface is byte-identical. This is a rendering and measurement release.
+
 ## 0.26.0 — 2026-12-12
 
 **Promotes the `0.26.0-rc.3` line unchanged.**
