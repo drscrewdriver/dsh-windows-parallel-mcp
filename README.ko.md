@@ -5,7 +5,7 @@
 > 에이전트가 **자신의** Windows 창을 조작하도록 하는 DSH 플러그인입니다. 기본은 조용히, 요청 시에는 눈에 보이게 동작합니다. 창이 창 메시지를 받으면 포커스를 전혀 빼앗지 않고, UI Automation으로만 도달 가능하면 포커스가 한 번의 제한된 플래시로 이동한 뒤 자동 복구됩니다. 테이크오버를 명시적으로 요청하면 커서가 동작 지점으로 이동해 항상 복원되며 HUD가 세 가지 중단 수단을 제공합니다. 그 밖의 경우에는 코드와 이유를 붙여 거부합니다.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.29.0-rc.3** — this document describes the contract as of that version. What
+> **Current release: 0.29.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -322,6 +322,27 @@ a key that never registered is exactly the fake-key failure this surface exists 
 and the cap sit on their own rows of the same grid, and the layout is measured (`DesiredSize`, not the
 arranged size, which a fixed window clips) so "the two rows still fit in 470×104" is an assertion rather
 than a hope.
+
+### The HUD speaks the language the process is in
+
+The ten README languages had ten CHANGELOGs but only one HUD language. The words now live in
+`src/engine/strings.ps1` — ten tables keyed `armingLine`, `chordCancel`, `activeLine`, `btnCancel` and
+so on — and the pump draws every visible word through them; a hardcoded Chinese literal in the body is a
+gate failure, not a style question.
+
+`hudLanguage` decides which table: `auto` (default) resolves through **Node's `Intl`** in the host
+half, because the host's locale is a CLIENT service this plugin deliberately does not import, and `Intl`
+answers the question the setting actually asks. The resolved tag rides the same worker request as
+`takeover`, and the engine reports the language it **actually used** as `hudLang=` in `status` — the
+same rule as `pauseHotkey`: a setting that asked for Japanese and got English has to be visible, not
+inferred. An explicit tag is passed through untouched; clamping it in Node would make `status` report a
+language the owner did not choose.
+
+The zh table is the 0.28.0 text **character for character**, so the language that was already shipping
+did not drift while nine more were added. Two gates keep the promise honest: `test/strings-test.ps1`
+and `test/hud-test.ps1` assert it by running the engine, and `npm run check` asserts the tables as
+text (key sets, placeholders, Han script only in `zh`/`ja`, no two tables identical) plus one more arm
+that the MCP stdio form inherits the resolution through `apply()` instead of growing a second copy.
 
 **The keys, which are easy to mix up:**
 
@@ -666,6 +687,7 @@ when one is present, and the gate reports a named SKIP rather than a red when on
 | `policyIdleMs` | `3000` | how recently a physical input counts as "the owner is here". A takeover-tier call then refuses with `user_active` and opens no dialog; `0` disables the check |
 | `appLaunchAllowed` | `false` | allow `action=launch` at all. Independent of `takeoverAllowed`: being allowed to move a pointer is not being allowed to start a program |
 | `appLaunchAllow` | `[]` | the launch whitelist — exact names or absolute paths, matched case-insensitively and in full. Empty means nothing may launch even with the gate on; no wildcard, no prefix |
+| `hudLanguage` | `auto` | the language the takeover HUD speaks: `auto` follows this process's locale, or pin one of `en` `zh` `ja` `ko` `fr` `de` `it` `es` `pt` `ru`. A tag the engine does not ship does not fail — it falls back to English and `status` reports the language it **actually used** as `hudLang=`, so a typo is visible instead of silently English |
 | `auditKeep` | `2000` | how many lines `%LOCALAPPDATA%\wpm\audit.log` holds before the oldest are pruned |
 
 ## What measurement established
