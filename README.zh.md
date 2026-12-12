@@ -5,7 +5,7 @@
 > 一个让代理驱动**自己**的 Windows 窗口的 DSH 插件——默认静默，按需可见。窗口接受窗口消息时完全不夺焦点；只有 UI Automation 可达时，焦点仅发生一次有界闪烁并自动还原；显式请求接管档时，光标移动到目标点并始终还原，HUD 提供三种中断方式。其他情况一律拒绝，并给出代码与原因。
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.30.0-rc.5** — this document describes the contract as of that version. What
+> **Current release: 0.30.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -367,6 +367,48 @@ click. Success is reported as `effect=reported-by-send`, never as "verified". Un
 carries no hardware scancode, which is why a rare scancode-only target would ignore it — documented,
 not a bug.
 
+## The task-level card (opt-in, 0.30.0)
+
+`progressOverlay` (default **off**) draws one small card that says which step of the current task is
+running: the step number and its state, what the step is doing in plain words, and how long it has been
+going plus how many characters were typed. It exists because the HUD answers "what is being held right
+now" for one call, while a task is several calls — and "step 3 of 7" is a different question from "a
+takeover is in progress".
+
+**It is not a safety surface and it is not a setting that follows another one.** Turning takeover on does
+not turn this on; turning it on authorises nothing. It draws, it reports, it goes away.
+
+The card gets out of your way by default. It is click-through (`WS_EX_TRANSPARENT`, read back from the OS
+rather than assumed), so a click meant for the window underneath still lands there. Hover the corner badge
+for 400 ms and it unlocks — the bit comes off and the close button appears — and it locks again 1500 ms
+after your pointer leaves. Asymmetric on purpose: opening should feel immediate, closing must not happen
+because your hand crossed the corner on its way somewhere else.
+
+**A cursor the engine moved is not your hand.** A takeover calls `SetCursorPos`, so an agent that parked
+the pointer on the badge would otherwise unlock the card it is not allowed to unlock. The engine records
+its own writes and compares them against the live cursor with a 2 px tolerance; a match resets the hover
+clock instead of accumulating it. This is a comparison against the only writer that is ours — no global
+mouse hook, no extra thread, nothing to unhook if the process dies.
+
+`progressPosition` picks where it sits: `bottom-right` (default), `bottom-left`, `top-right`, `top-left`,
+`center`, `custom`. An unknown name falls back to `bottom-right` and `status` reports the preset actually
+used, so a typo is visible rather than silently default. `custom` is clamped to the desktop and says so —
+a position dragged past the edge comes back instead of disappearing. Placement is arithmetic on the
+virtual-screen box, which is what makes a monitor with a negative origin work.
+
+A turn's card stays 20 seconds after the turn ends, on an **absolute** stamp rather than a countdown —
+20 s is 20 s, not "20 s since the last thing that happened", which is how a card that was supposed to
+leave stays for the session. The next turn **owns** the surface: its key replaces the leftover's and the
+takeover is counted, so "did the leftover get replaced, or did two cards stack up" is a number.
+
+The card never appears in this plugin's own screenshots: it applies `WDA_EXCLUDEFROMCAPTURE`, reads the
+window back, and reveals its `capture-excluded` label only when the readback says 17. One measured limit,
+written down next to the assertion rather than smoothed over: the pixel arm also passes when the WDA call
+is replaced by a hardcoded 17, because this card is a layered window and the plugin's own BitBlt backend
+does not composite those at all. So the pixel arm proves the promise ("no card in the picture the model
+gets") and the readback arm proves the mechanism (affinity 17, read from the window). Both are kept.
+
+
 ## Desktop actions: launch, clipboard, window (0.7.0)
 
 Three capabilities that were missing outright — "you cannot even start a program" was the honest answer
@@ -688,6 +730,8 @@ when one is present, and the gate reports a named SKIP rather than a red when on
 | `appLaunchAllowed` | `false` | allow `action=launch` at all. Independent of `takeoverAllowed`: being allowed to move a pointer is not being allowed to start a program |
 | `appLaunchAllow` | `[]` | the launch whitelist — exact names or absolute paths, matched case-insensitively and in full. Empty means nothing may launch even with the gate on; no wildcard, no prefix |
 | `hudLanguage` | `auto` | the language the takeover HUD speaks: `auto` follows this process's locale, or pin one of `en` `zh` `ja` `ko` `fr` `de` `it` `es` `pt` `ru`. A tag the engine does not ship does not fail — it falls back to English and `status` reports the language it **actually used** as `hudLang=`, so a typo is visible instead of silently English |
+| `progressOverlay` | `false` | draw the task-level card (step number, elapsed time, characters typed) while a task runs. Off by default; independent of every other switch, because it is a convenience and not a safety surface. Click-through until you hover its corner badge for 400ms, re-locked 1500ms after your pointer leaves, and a cursor the engine moved itself never unlocks it. It stays 20s after a turn ends and the next turn replaces it, and it does not appear in this plugin's own screenshots |
+| `progressPosition` | `bottom-right` | where that card sits: `bottom-right` `bottom-left` `top-right` `top-left` `center` `custom`. An unknown name falls back to `bottom-right` and `status` reports the preset actually used; `custom` is the last dragged position, clamped to the desktop |
 | `auditKeep` | `2000` | how many lines `%LOCALAPPDATA%\wpm\audit.log` holds before the oldest are pruned |
 
 ## What measurement established

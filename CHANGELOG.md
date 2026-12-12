@@ -18,6 +18,38 @@ one is a promise to anyone installing it.
 
 
 
+## 0.30.0 — 2026-12-13
+
+### A task is several calls, so the surface follows the turn
+
+Every release in this line moved one thing up a level. `0.30.0-rc.0` gave the plugin a turn object — what
+this session is doing right now, counted outside any single call. `rc.1` let the HUD live for the turn
+instead of being built and torn down around each action, so a click-then-type-then-screenshot reads as one
+piece of work rather than three flashes. `rc.2`–`rc.5` added the task-level card those two made possible:
+off by default, click-through until your own hand opens its lock, placed by arithmetic rather than a drag,
+and gone 20 seconds after the turn ends.
+
+Nothing about the safety stance changed. The card is a convenience, not a surface that authorises anything:
+turning takeover on does not turn it on, and turning it on authorises nothing. The HUD is still mandatory
+for a takeover, still reports the language it actually drew in, and still leaves the model's screenshots
+alone — and so does the card, whose `capture-excluded` label appears only when the OS readback says so.
+
+**Two things are worth reading the code for, because they are the failure modes this line was written
+against.** First, a cursor the engine moved itself never unlocks the card: the engine compares the live
+cursor against the last point it set, 2 px tolerance, and a match resets the hover clock instead of
+accumulating it — an agent that parked the pointer on the badge while it worked would otherwise unlock the
+surface it is not allowed to unlock. Second, the card's ending is an absolute stamp, not a countdown: a
+countdown restarted by every tick is how "20 seconds" becomes "until you restart the plugin".
+
+One limit is recorded rather than smoothed over. The pixel arm that proves no card appears in a full-screen
+shot also passes when the WDA call is replaced by a hardcoded 17, because this card is a layered window and
+the plugin's own BitBlt backend does not composite those at all. The arm therefore proves the promise; the
+readback arm (affinity 17, read from the window) proves the mechanism. Both are kept and the limit is
+written next to them.
+
+`latest=0.30.0`, `rc=0.30.0-rc.5`. The 0.31.0 line (edge rail / banner) is carried by
+`wpm-edge-rail-visual-layer` and is not part of this release.
+
 ## 0.30.0-rc.5 — 2026-12-13
 
 ### The card has a home, a setting, and an ending
