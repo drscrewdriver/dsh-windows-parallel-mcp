@@ -21,6 +21,65 @@ one is a promise to anyone installing it.
 
 
 
+## 0.28.0 — 2026-12-13
+
+### The interrupt chord is a key, drawn as one
+
+The HUD used to say `中断键 Ctrl+Alt+X 可取消` — a sentence fragment asking the owner to parse a line
+while an agent was holding their pointer. It is now a keycap: a 24 px block, 5 px radius, white at alpha
+34 over the phase tint with an alpha-64 edge, `Segoe UI 8.5pt Bold`, with the explanation beside it as
+plain text. Two channels again — one for the eye, one for the reader — the same reason the phase already
+has both a tint and a 5 px accent bar.
+
+The cap is its own visual so its **width can come from the real string**: `FormattedText` measures the
+chord in the same typeface the cap renders in, plus padding and border. A hardcoded width fits
+`Ctrl+Alt+X` and clips `Ctrl+Alt+Shift+X`, and a clipped key label is worse than no cap at all — it
+names a key nobody can press. The pump publishes the width it actually assigned, for the same reason it
+publishes the fade opacity: an arm that asserted the formula would still pass with a literal in the
+pump, because the test would never see the number the window got.
+
+Visibility follows the phases rather than decorating them:
+
+| phase | cap |
+| --- | --- |
+| `arming` | shown, hint `可取消` — this is the cancellable window |
+| `active` | shown, hint `可中断` — this is when it matters most |
+| `done` | collapsed — nothing is held, and a key on screen after the takeover ended invites a press that does nothing |
+| no chord registered | collapsed, and the sentence `中断键不可用，请点按钮` stays as text |
+
+That last row is the degraded arm the surface already had, and it is the one this line must not break:
+a cap drawn around a key that never registered would be the fake-key failure the whole HUD exists to
+prevent.
+
+### Two defects this line found by measuring, not by looking
+
+**The cap drew on top of the message.** The message and the cap are separate visuals and, with no row
+assignment, they shared one grid cell — the cap landed over the message's second line. No colour arm can
+see that: the pixels are the right colours, just in the wrong place. The grid now declares two rows with
+the accent bar and the button spanning both, so the 5 px bar still runs the full height.
+
+**The first overflow arm could not fail.** It read `ActualWidth`/`ActualHeight`, which are the
+*arranged* size — a fixed 470×104 window clips rather than grows, so those report the clip instead of
+the overflow. Verified by shrinking the window to 40 px tall: the arm stayed green while content was
+being cut off. The pump now publishes `DesiredSize` from a `Measure()` pass with an infinite height and
+then re-measures against the real constraint; the same 40 px mutation fails with `contentH=74
+windowH=40`.
+
+### Assertions
+
+`test/hud-test.ps1` grows eight arms over the two rungs: the pump published a width for the chord it is
+showing; that text is the chord that actually registered; the published number equals the measured text
+width plus padding within one pixel; the source carries `FormattedText`-driven measurement rather than a
+literal; the degraded case shows text with no cap; the grid declares two rows with the message in row 0
+and the cap in row 1 and the bar and button spanning both; and the arming content does not overflow the
+window in either dimension. Each was checked red-green — a literal `120.0` fails the width arm
+(`published=120 measured=57`), removing `SetRow` fails the layout arm, and the 40 px window fails the
+overflow arm.
+
+`hud-test: 49 passed, 0 failed, 0 skipped`; `npm run check` is **GATE GREEN**. The three phase colours
+and their dominance relationships are unchanged — the pre-existing C18 arms still assert them, which is
+what makes this a visual addition rather than a redesign.
+
 ## 0.28.0-rc.1 — 2026-12-13
 
 ### The cap gets its own row, and the layout gets a measurement

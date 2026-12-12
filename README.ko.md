@@ -5,7 +5,7 @@
 > 에이전트가 **자신의** Windows 창을 조작하도록 하는 DSH 플러그인입니다. 기본은 조용히, 요청 시에는 눈에 보이게 동작합니다. 창이 창 메시지를 받으면 포커스를 전혀 빼앗지 않고, UI Automation으로만 도달 가능하면 포커스가 한 번의 제한된 플래시로 이동한 뒤 자동 복구됩니다. 테이크오버를 명시적으로 요청하면 커서가 동작 지점으로 이동해 항상 복원되며 HUD가 세 가지 중단 수단을 제공합니다. 그 밖의 경우에는 코드와 이유를 붙여 거부합니다.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.28.0-rc.1** — this document describes the contract as of that version. What
+> **Current release: 0.28.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -300,6 +300,28 @@ Measured on this machine, the old form left glyph cores at luma 206 against a so
 thirteen levels of the "text" were the desktop showing through. The fade out at the end of `done` is
 the same idea: `FadeOpacity(elapsed, at, duration)` is driven off the pump's own clock, and
 `test/fade-test.ps1` asserts the curve (0→1.0, half→0.5, full→0.0) without opening a window.
+
+### The interrupt key is drawn as a key
+
+`中断键 Ctrl+Alt+X 可取消` asked the owner to parse a sentence while an agent was holding their pointer.
+The interrupt chord is now a **keycap**: a 24 px block, 5 px radius, white at alpha 34 over the phase
+tint with an alpha-64 edge, in `Segoe UI 8.5pt Bold`, with the explanation beside it as plain text — two
+channels again, one for the eye and one for the reader.
+
+The cap's **width comes from the real string**, measured with `FormattedText` in the same typeface the
+cap renders in plus padding and border. A hardcoded width fits `Ctrl+Alt+X` and clips
+`Ctrl+Alt+Shift+X`, and a clipped key label is worse than no cap at all: it names a key nobody can
+press. The pump publishes the width it actually assigned (`status` does not show it; the test reads it),
+for the same reason it publishes the fade opacity — an assertion about the formula would pass with a
+literal in the pump, because the test would never see the number the window got.
+
+Visibility follows the phases rather than decorating them: shown while arming (`可取消`) and active
+(`可中断`), collapsed once `done` — a key on screen after the takeover ended invites a press that does
+nothing — and collapsed **with the sentence kept** when no chord registered, because a cap drawn around
+a key that never registered is exactly the fake-key failure this surface exists to prevent. The message
+and the cap sit on their own rows of the same grid, and the layout is measured (`DesiredSize`, not the
+arranged size, which a fixed window clips) so "the two rows still fit in 470×104" is an assertion rather
+than a hope.
 
 **The keys, which are easy to mix up:**
 
