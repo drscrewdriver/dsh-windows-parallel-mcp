@@ -185,6 +185,30 @@ try {
   $pump = [System.Windows.Threading.DispatcherTimer]::new()
   $pump.Interval = [TimeSpan]::FromMilliseconds(16)
   $pump.Add_Tick({
+    # PIXEL SELF-READ, answered BEFORE the OverlayOn guard: a paused overlay still has to answer a
+    # pending request, or the waiting test times out for a reason that has nothing to do with paint.
+    # Why this replaces PrintWindow(hwnd,hdc,2): measured 2026-12-06 that a window carrying
+    # WDA_EXCLUDEFROMCAPTURE returns NOTHING through PrintWindow either, so the marker's pixel arms would
+    # go red the moment capture exclusion lands. An in-process RenderTargetBitmap is unaffected, and it
+    # reads the marker's own paint rather than a blend with whatever desktop was behind it -- which is
+    # what these arms always meant to assert. Alpha comes back with it: an unpainted corner is alpha 0,
+    # a stronger statement than the old "channels are near zero" proxy for "not a white tile".
+    if ([WpmCtl]::OvPixelReq -ne [WpmCtl]::OvPixelDone) {
+      try {
+        $mw = [int] [Math]::Ceiling([double] $grid.ActualWidth)
+        $mh = [int] [Math]::Ceiling([double] $grid.ActualHeight)
+        if ($mw -le 0) { $mw = [int] $MarkerSize }
+        if ($mh -le 0) { $mh = [int] $MarkerSize }
+        [WpmCtl]::OvPixelCentre = [WpmPixel]::RenderArgb($grid, $mw, $mh, [int] ($mw / 2), [int] ($mh / 2))
+        [WpmCtl]::OvPixelCorner = [WpmPixel]::RenderArgb($grid, $mw, $mh, 1, 1)
+        [WpmCtl]::PixelError = ''
+      } catch {
+        [WpmCtl]::OvPixelCentre = -1
+        [WpmCtl]::OvPixelCorner = -1
+        [WpmCtl]::PixelError = $_.Exception.Message
+      }
+      [WpmCtl]::OvPixelDone = [WpmCtl]::OvPixelReq
+    }
     $w = [WpmCtl]::Window
     if (-not $w -or -not [WpmCtl]::OverlayOn) { return }
     $seq = [WpmCtl]::MarkerSeq

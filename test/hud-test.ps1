@@ -72,31 +72,45 @@ foreach ($phase in @('arming', 'active', 'done')) {
 # the target window while an agent borrows their pointer; reading a sentence on a 470x104 window at the
 # screen edge is not something to rely on. The assertion reads the real pixels: the accent bar (5px on the
 # left edge) must be amber-ish while arming, red-dominant while active, and green-dominant once returned.
+#
+# WHY THE HUD READS ITS OWN PIXELS. This arm used to PrintWindow the hwnd from here. That oracle dies the
+# moment the HUD carries WDA_EXCLUDEFROMCAPTURE -- measured 2026-12-06 (scripts/probe-capture-affinity.ps1)
+# that PrintWindow returns nothing for an excluded window, exactly like the screen BitBlt. So the HUD's own
+# pump rasterises the visual on request (WpmCtl::HudPixelReq/Done) and hands back two samples. What the
+# swap buys besides survival: it reads the SOURCE colours instead of a blend with whatever wallpaper was
+# behind the HUD, so the thresholds below no longer depend on the desktop. What it loses: it cannot say
+# the window is on screen. That claim needs its own arm, and it is the one that clears affinity and reads
+# the screen -- see the note in src/engine/hud.ps1. One read must not be asked to answer both questions.
 $script:PhaseColour = {
   param([string]$phase)
   Set-WpmHudPhase -Phase $phase -Action 'hud-test' -MaxMs 5000 -ElapsedMs 800 | Out-Null
-  Start-Sleep -Milliseconds 200
-  $h = [IntPtr][int64][WpmCtl]::HudHwnd
-  if ($h -eq [IntPtr]::Zero) { return $null }
-  $rc = New-Object 'WpmHudPixel+RECT'
-  [void][WpmHudPixel]::GetWindowRect($h, [ref]$rc)
-  $w = $rc.Right - $rc.Left; $hh = $rc.Bottom - $rc.Top
-  if ($w -le 0 -or $hh -le 0) { return $null }
-  Add-Type -AssemblyName System.Drawing
-  $bmp = New-Object System.Drawing.Bitmap($w, $hh)
-  $g = [System.Drawing.Graphics]::FromImage($bmp)
-  $hdc = $g.GetHdc()
-  try { [void][WpmHudPixel]::PrintWindow($h, $hdc, 2) } catch { }
-  $g.ReleaseHdc($hdc); $g.Dispose()
-  $bar = $bmp.GetPixel(2, [int]($hh / 2))
-  $bg = $bmp.GetPixel([int]($w / 2), [int]($hh / 2) - 20)
-  $bmp.Dispose()
-  return @{ bar = @([int]$bar.R, [int]$bar.G, [int]$bar.B); bg = @([int]$bg.R, [int]$bg.G, [int]$bg.B) }
+  Start-Sleep -Milliseconds 200          # let the pump apply the brushes before it rasterises them
+  if (-not (Test-WpmPixelReady)) { $script:PixelSkipReason = 'WpmPixel type unavailable (no WPF assemblies)'; return $null }
+  [WpmCtl]::HudPixelReq = [WpmCtl]::HudPixelReq + 1
+  $byDeadline = (Get-Date).AddSeconds(3)
+  while ([WpmCtl]::HudPixelDone -ne [WpmCtl]::HudPixelReq -and (Get-Date) -lt $byDeadline) { Start-Sleep -Milliseconds 25 }
+  if ([WpmCtl]::HudPixelDone -ne [WpmCtl]::HudPixelReq) { $script:PixelSkipReason = 'the HUD pump never answered the pixel request'; return $null }
+  $bar = [int64] [WpmCtl]::HudPixelBar
+  $bg = [int64] [WpmCtl]::HudPixelBg
+  if ($bar -lt 0 -or $bg -lt 0) { $script:PixelSkipReason = [string] [WpmCtl]::PixelError; return $null }
+  return @{
+    bar = @((($bar -shr 16) -band 255), (($bar -shr 8) -band 255), ($bar -band 255))
+    bg = @((($bg -shr 16) -band 255), (($bg -shr 8) -band 255), ($bg -band 255))
+    barAlpha = (($bar -shr 24) -band 255)
+    bgAlpha = (($bg -shr 24) -band 255)
+  }
 }
+$script:PixelSkipReason = ''
 $cArm = & $script:PhaseColour 'arming'
 $cAct = & $script:PhaseColour 'active'
 $cDone = & $script:PhaseColour 'done'
 if ($cArm -and $cAct -and $cDone) {
+  # Say it outright rather than letting a transparent read look like a colour failure: alpha 0 would
+  # deliver (0,0,0) for every phase and the three hue arms would go red for a reason the message hides.
+  # The bar is not exactly 255 because the window carries Opacity (0.94 today), which the render of the
+  # WINDOW includes -- so the honest bound is "substantially opaque", and the hue arms below are what
+  # the un-premultiply step is really for.
+  Ok 'C18: the sampled bar pixel is substantially opaque' ($cArm.barAlpha -ge 200) ('alpha=' + $cArm.barAlpha)
   # Amber: red and green both high, blue low -- the one hue that cannot be confused with the other two.
   Ok 'C18: arming is amber (red+green high, blue low)' ($cArm.bar[0] -gt 180 -and $cArm.bar[1] -gt 120 -and $cArm.bar[2] -lt 90) (($cArm.bar) -join ',')
   # Red: red dominant by a clear margin.
@@ -108,6 +122,7 @@ if ($cArm -and $cAct -and $cDone) {
 } else {
   $skips++
   '  SKIP  C18: could not read the HUD pixels for the phase-colour arms'
+  if ($script:PixelSkipReason) { '        reason: ' + $script:PixelSkipReason }
 }
 
 # The stop button writes the ONE abort flag. The click handler is asserted structurally here (sending a

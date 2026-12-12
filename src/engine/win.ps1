@@ -635,12 +635,192 @@ public static class WpmCtl {
     public static string AbortChordLabel = "";
     public static volatile int HudElapsedMs = 0;
     public static volatile int HudMaxMs = 0;
+    // Fade-out schedule, in the SAME clock the pump already reads (HudElapsedMs), not in wall time. The
+    // HUD has no clock of its own -- the host drives elapsed, and a test that wants opacity at t=+120ms of
+    // a fade must be able to ask for exactly that without sleeping. -1 / 0 means "no fade": the window
+    // holds at full opacity, which is every behaviour shipped before 0.26.0.
+    public static volatile int HudFadeAtMs = -1;
+    public static volatile int HudFadeDurMs = 0;
+    /// <summary>
+    /// The fade curve, as code rather than as prose. It lives on this type because the HUD pump runs on its
+    /// own runspace, which is a separate session state: a PowerShell function defined at hud.ps1 file scope
+    /// is simply not resolvable from inside the pump's tick, and the first attempt at this killed the pump
+    /// silently (the pixel handshake stopped answering and C18 skipped). A static method is reachable from
+    /// both threads, so the pump applies exactly the curve the test asserts instead of a copy of it.
+    /// </summary>
+    public static double FadeOpacity(int elapsedMs, int fadeAtMs, int fadeDurMs) {
+        if (fadeAtMs < 0) return 1.0;
+        if (fadeDurMs <= 0) return 1.0;
+        if (elapsedMs < fadeAtMs) return 1.0;
+        double p = (elapsedMs - fadeAtMs) / (double)fadeDurMs;
+        if (p >= 1.0) return 0.0;
+        return System.Math.Round(1.0 - p, 4);
+    }
     public static volatile int HudSeq = 0;
     public static volatile int InjectedChars = 0;
     public static long HudHwnd = 0;
+
+    // ---- PIXEL SELF-READ: the oracle that survives capture exclusion ---------------------------
+    // Measured 2026-12-06 (scripts/probe-capture-affinity.ps1, three arms x three reads): once a window
+    // carries WDA_EXCLUDEFROMCAPTURE, BOTH external reads go to zero -- the screen BitBlt the model's
+    // screenshot uses (which is the point) AND PrintWindow(hwnd,hdc,2), which is how test/hud-test.ps1
+    // C18 and test/overlay-test.ps1 used to get their pixels. An in-process RenderTargetBitmap still
+    // returns full pixels, because it rasterises the visual tree and never touches the compositor or a
+    // window DC. RenderTargetBitmap must run on the thread that owns the visual, so the request crosses
+    // as a counter and each pump answers it from its own tick -- the same three-fields rule the marker
+    // placement already uses, with no scriptblock marshalled anywhere.
+    public static volatile int HudPixelReq = 0;
+    public static volatile int HudPixelDone = 0;
+    public static volatile int OvPixelReq = 0;
+    public static volatile int OvPixelDone = 0;
+    // volatile is illegal on long in C# (compiler-rejected, which is the point) and a colour is 32 bits
+    // in the end: these are packed as A<<24|R<<16|G<<8|B and returned as long so the alpha survives.
+    // Plain static is the honest declaration here -- one writer (that pump), one reader (the test),
+    // and the Done counter is what actually orders them.
+    public static long HudPixelBar = -1;
+    public static long HudPixelBg = -1;
+    public static long OvPixelCentre = -1;
+    public static long OvPixelCorner = -1;
+    // Full-frame evidence shot, answered by the HUD pump and written by that thread (the file is only
+    // ever touched by the thread that owns the visual it renders).
+    public static volatile int HudShotReq = 0;
+    public static volatile int HudShotDone = 0;
+    public static volatile int HudShotBright = -1;
+    public static string HudShotPath = "";
+    public static string PixelError = "";   // volatile is illegal on string; written only on error paths
 }
 '@
 }
+
+# The pixel oracle is compiled SEPARATELY from WpmWin/WpmCtl, on purpose. It is the only part of this
+# file that needs the WPF assemblies, and folding it into WpmCtl would mean that a machine without
+# PresentationCore fails to build the class the whole engine depends on -- a trimmed desktop feature or
+# a Server Core session would take the engine down instead of just losing the pixel test. So: try, and
+# if it does not come up, Test-WpmPixelReady says so and the pixel arms skip with a reason.
+# Reference paths are resolved from the already-loaded assemblies because Add-Type on PowerShell 5.1
+# does not resolve -ReferencedAssemblies by simple name (measured: "no namespace Media in System.Windows").
+# System.Xaml is in the list because BitmapFrame implements IUriContext, which lives there -- leaving it
+# out compiles RenderArgb fine and only fails the moment RenderToPng touches PngBitmapEncoder.
+$script:WpmPixelRefs = @()
+foreach ($asmName in @('WindowsBase', 'PresentationCore', 'PresentationFramework', 'System.Xaml')) {
+  try { Add-Type -AssemblyName $asmName } catch { }
+}
+foreach ($asmName in @('WindowsBase', 'PresentationCore', 'PresentationFramework', 'System.Xaml')) {
+  $loaded = [System.AppDomain]::CurrentDomain.GetAssemblies() |
+    Where-Object { $_.GetName().Name -eq $asmName } | Select-Object -First 1
+  if ($loaded -and $loaded.Location) { $script:WpmPixelRefs += $loaded.Location }
+}
+
+if (-not ('WpmPixel' -as [type]) -and $script:WpmPixelRefs.Count -ge 2) {
+  try {
+    Add-Type -TypeDefinition @'
+using System;
+
+/// <summary>In-process visual rasterisation -- the pixel oracle that survives capture exclusion.
+/// Measured 2026-12-06 (scripts/probe-capture-affinity.ps1): under WDA_EXCLUDEFROMCAPTURE the screen
+/// BitBlt AND PrintWindow(hwnd,hdc,2) both return nothing, while this returns full pixels, because it
+/// never asks the compositor or a window DC for anything.</summary>
+public static class WpmPixel
+{
+    /// <summary>Rasterise the visual on ITS OWN DISPATCHER THREAD (call it from the pump, never from
+    /// the engine thread) and return the sample at x/y packed as A&lt;&lt;24|R&lt;&lt;16|G&lt;&lt;8|B, or -1 on failure.
+    /// A fully transparent sample returns 0 -- alpha 0 is a stronger statement than the "is it dark"
+    /// proxy the PrintWindow oracle had to settle for. Colours are UN-PREMULTIPLIED on purpose:
+    /// RenderTargetBitmap hands back Pbgra32, so a 60/255 sky-blue fill would otherwise read as a muddy
+    /// near-black and the assertion would be measuring alpha instead of hue.</summary>
+    public static long RenderArgb(object visualObj, int width, int height, int x, int y)
+    {
+        var v = visualObj as System.Windows.Media.Visual;
+        if (v == null || width <= 0 || height <= 0) return -1;
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96,
+            System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(v);
+        // The buffer has to match what the bitmap ACTUALLY came out as, not what was asked for: the
+        // rasterised size can differ from the requested DIP size (measured -- CopyPixels rejected a
+        // buffer sized from the request with "value must not be less than 849840", i.e. it wanted a
+        // taller image than the caller assumed). PixelWidth/PixelHeight are the truth here.
+        int pw = rtb.PixelWidth;
+        int ph = rtb.PixelHeight;
+        if (pw <= 0 || ph <= 0) return -1;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x >= pw) x = pw - 1;
+        if (y >= ph) y = ph - 1;
+        int stride = pw * 4;
+        var buf = new byte[stride * ph];
+        // Signature read off the loaded type, not assumed: this framework has
+        //   CopyPixels(Int32Rect, Array pixels, int stride, int offset)
+        // and NOT the (rect, pixels, bufferSize, stride) shape the docs for the other overload suggest
+        // (that 4-int form exists only with an IntPtr buffer). Passing buffer-length third makes WPF
+        // treat it as the row pitch and demand stride*height+offset bytes -- measured as a rejection
+        // asking for 849840 bytes for a 60x60 Pbgra32 image, i.e. 14400*59 + 240.
+        rtb.CopyPixels(new System.Windows.Int32Rect(0, 0, pw, ph), buf, stride, 0);
+        int i = y * stride + x * 4;
+        int a = buf[i + 3];
+        if (a == 0) return 0;
+        int b = Unpremul(buf[i], a);
+        int g = Unpremul(buf[i + 1], a);
+        int r = Unpremul(buf[i + 2], a);
+        // Cast to uint before shifting: Add-Type compiles with warnings-as-errors, and OR-ing
+        // sign-extended ints trips CS6754 ("bitwise OR on a sign-extended operand"). The channels are
+        // already clamped to 0..255, so the unsigned widening is exactly what is meant here.
+        return (long) (((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b);
+    }
+
+    private static int Unpremul(int channel, int alpha)
+    {
+        int v = (int)Math.Round(channel * 255.0 / alpha);
+        if (v < 0) return 0;
+        return v > 255 ? 255 : v;
+    }
+
+    /// <summary>Rasterise the visual to PNG on ITS OWN DISPATCHER THREAD and return how many sampled
+    /// pixels came out bright, or -1 on failure. scripts/capture-hud.ps1 used to do this with
+    /// PrintWindow, for the reason stated in its own header -- "capture the HUD's own pixels, not whatever
+    /// the owner happens to have on screen" -- which is exactly what an in-process rasterisation does,
+    /// except that PrintWindow stops working the moment the window carries WDA_EXCLUDEFROMCAPTURE. An
+    /// evidence script that silently writes a black rectangle is worse than one that fails, so the bright
+    /// count comes back with the file: it is the artefact's own proof that something was rendered.
+    /// Sampling every third pixel over a premultiplied buffer keeps the old script's cheap semantics
+    /// (HUD text is light on a dark tint; the tint itself sums under the threshold).</summary>
+    public static int RenderToPng(object visualObj, int width, int height, string path)
+    {
+        var v = visualObj as System.Windows.Media.Visual;
+        if (v == null || width <= 0 || height <= 0 || string.IsNullOrEmpty(path)) return -1;
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96,
+            System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(v);
+        int pw = rtb.PixelWidth;
+        int ph = rtb.PixelHeight;
+        if (pw <= 0 || ph <= 0) return -1;
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Create))
+        {
+            enc.Save(fs);
+        }
+        int stride = pw * 4;
+        var buf = new byte[stride * ph];
+        rtb.CopyPixels(new System.Windows.Int32Rect(0, 0, pw, ph), buf, stride, 0);
+        int bright = 0;
+        for (int y = 0; y < ph; y += 3)
+        {
+            for (int x = 0; x < pw; x += 3)
+            {
+                int i = y * stride + x * 4;
+                if (buf[i] + buf[i + 1] + buf[i + 2] > 120) bright++;
+            }
+        }
+        return bright;
+    }
+}
+'@ -ReferencedAssemblies $script:WpmPixelRefs
+  } catch {
+    [WpmCtl]::PixelError = 'WpmPixel compile failed: ' + $_.Exception.Message
+  }
+}
+
+function Test-WpmPixelReady { return [bool]('WpmPixel' -as [type]) }
 
 # Before anything can create a window. See EnsureDpiAware: an unaware process virtualises the same
 # coordinates the engine uses for clicks, which is how the marker ended up off by the display scale.

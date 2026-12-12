@@ -128,8 +128,16 @@ try {
   $win.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
   # The surface colour is a PHASE SIGNAL, not decoration (see the pump). It starts on the arming tint so a
   # window that somehow never gets a pump tick is still telling the truth about what it is waiting for.
-  $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(58, 44, 12))
-  $win.Opacity = 0.94
+  # 0.26.0-rc.0 moves the translucency from the WINDOW onto the SURFACE COLOUR. Window-level Opacity blends
+  # every pixel the window draws -- glyphs included -- so the text takes on whatever happens to be behind
+  # it and reads soft, and what is behind it is not under our control (measured on this machine: glyph core
+  # luma 206 against a source colour of 218.7, so ~13 levels of the text are the desktop, not the text).
+  # A per-pixel alpha on the background brush fades the body and leaves the text at full strength. That is
+  # only legal once the window is a layered one, which is what AllowsTransparency asks for; the tint keeps
+  # the same visible colour at alpha 238/255 = 0.933, essentially the 0.94 it replaces.
+  $win.AllowsTransparency = $true
+  $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
+  $win.Opacity = 1.0
 
   # THREE COLUMNS: a 5px accent bar, the text, the button. The bar is the second channel for the phase
   # colour, because a tinted background alone is easy to miss when the window is 470x104 at the screen edge
@@ -248,7 +256,7 @@ try {
     # green = over -- and the accent stays the most saturated element so it reads at a glance.
     if ($phase -eq 'arming') {
       # AMBER: about to borrow. Nothing has moved yet; this is the cancellable window.
-      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(58, 44, 12))
+      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(240, 173, 24))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 216, 138))
       $chordLine = if ($chord) { '中断键 ' + $chord + ' 可取消' } else { '中断键不可用，请点按钮' }
@@ -257,7 +265,7 @@ try {
       $btn.IsEnabled = $true
     } elseif ($phase -eq 'active') {
       # RED: the pointer/focus are actually held. The one state that costs the owner something right now.
-      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(58, 18, 18))
+      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 18, 18))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(232, 64, 64))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(255, 190, 190))
       $tb.Text = '占用中 · ' + $act + [char]0x000A + ('已用 ' + $secs.ToString() + 's / 上限 ' + $maxSecs.ToString() + 's') + [char]0x000A + ('已注入 ' + $injected.ToString() + ' 字')
@@ -265,7 +273,7 @@ try {
       $btn.IsEnabled = $true
     } else {
       # GREEN: returned. A completed state that says "nothing is being held" without needing to be read.
-      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(14, 46, 30))
+      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 14, 46, 30))
       $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(52, 199, 123))
       $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(178, 240, 205))
       $tb.Text = '已归还：光标已复位'
@@ -273,6 +281,57 @@ try {
       $btn.IsEnabled = $false
     }
     $lastPhase = $phase
+    # FADE-OUT. Driven off HudElapsedMs, the clock the pump already reads, so a caller can ask for the
+    # opacity at any point of the ramp without sleeping and a test can assert the curve exactly.
+    # No fade is scheduled by default: the window holds at 1.0 and only leaves when someone stops it.
+    $wantOpacity = [WpmCtl]::FadeOpacity($elapsed, [int][WpmCtl]::HudFadeAtMs, [int][WpmCtl]::HudFadeDurMs)
+    if ([Math]::Abs([double]$win.Opacity - [double]$wantOpacity) -gt 0.0005) { $win.Opacity = $wantOpacity }
+    # PIXEL SELF-READ, on request. This runs here rather than on the test thread for two reasons that
+    # are the same reason the whole HUD lives on this runspace: RenderTargetBitmap must rasterise on the
+    # thread that owns the visual, and the only oracle left after capture exclusion is that rasterisation
+    # (measured 2026-12-06: under WDA_EXCLUDEFROMCAPTURE both the screen BitBlt and PrintWindow(...,2)
+    # return nothing, so test/hud-test.ps1 C18 would otherwise be reading black). The request crosses as
+    # a counter and the answer as two packed pixels -- no scriptblock is marshalled, same rule as above.
+    # NOTE what this does NOT prove: it renders the visual, so it cannot say the window is on screen.
+    # "The human can see it" is a separate arm that clears affinity and reads the screen.
+    if ([WpmCtl]::HudPixelReq -ne [WpmCtl]::HudPixelDone) {
+      try {
+        # Render the WINDOW, not $win.Content. Measured the difference: the phase tint lives on
+        # $win.Background, and the content grid is unpainted wherever it does not draw, so rasterising
+        # the content returned alpha 0 at the tint sample point and the second channel looked dead while
+        # the accent bar (which IS in the content) read perfectly. Rendering the window covers both.
+        # The cost is that the window-level Opacity now comes back in the alpha channel -- which is the
+        # truth of what the owner sees, and why the test asserts "substantially opaque" rather than 255.
+        $cw = [int] [Math]::Ceiling([double] $win.ActualWidth)
+        $ch = [int] [Math]::Ceiling([double] $win.ActualHeight)
+        [WpmCtl]::HudPixelBar = [WpmPixel]::RenderArgb($win, $cw, $ch, 2, [int] ($ch / 2))
+        [WpmCtl]::HudPixelBg = [WpmPixel]::RenderArgb($win, $cw, $ch, [int] ($cw / 2), [int] ($ch / 2) - 20)
+        [WpmCtl]::PixelError = ''
+      } catch {
+        [WpmCtl]::HudPixelBar = -1
+        [WpmCtl]::HudPixelBg = -1
+        [WpmCtl]::PixelError = $_.Exception.Message
+      }
+      [WpmCtl]::HudPixelDone = [WpmCtl]::HudPixelReq
+    }
+    # FULL-FRAME EVIDENCE SHOT. scripts/capture-hud.ps1 asks for a PNG of the HUD; the file is written
+    # HERE rather than by the caller because the render has to happen on the thread that owns the visual
+    # -- the same reason the pixel read above does. PrintWindow is gone from this path too: it is the
+    # exact call that capture exclusion kills, and an evidence script that quietly produces a black
+    # rectangle is worse than one that errors, which is why the bright-pixel count comes back through
+    # WpmCtl and the script refuses to claim success on a zero.
+    if ([WpmCtl]::HudShotReq -ne [WpmCtl]::HudShotDone) {
+      try {
+        $sw = [int] [Math]::Ceiling([double] $win.ActualWidth)
+        $sh = [int] [Math]::Ceiling([double] $win.ActualHeight)
+        [WpmCtl]::HudShotBright = [WpmPixel]::RenderToPng($win, $sw, $sh, [string] [WpmCtl]::HudShotPath)
+        if ([WpmCtl]::HudShotBright -lt 0) { [WpmCtl]::PixelError = 'the HUD render produced no pixels' }
+      } catch {
+        [WpmCtl]::HudShotBright = -1
+        [WpmCtl]::PixelError = $_.Exception.Message
+      }
+      [WpmCtl]::HudShotDone = [WpmCtl]::HudShotReq
+    }
   })
   $pump.Start()
 
@@ -368,6 +427,28 @@ function Set-WpmHudPhase {
   if ($MaxMs -ge 0) { [WpmCtl]::HudMaxMs = $MaxMs }
   if ($ElapsedMs -ge 0) { [WpmCtl]::HudElapsedMs = $ElapsedMs }
   return @{ phase = $Phase; hudOn = [bool][WpmCtl]::HudOn }
+}
+
+function Get-WpmHudFadeOpacity {
+  <#
+    Read the fade curve. Thin wrapper over [WpmCtl]::FadeOpacity, which is the same code the pump runs --
+    the wrapper exists so a caller can ask "what opacity will the HUD have at elapsed 3400" without
+    touching a live window, not as a second implementation that is free to drift.
+  #>
+  param([int]$ElapsedMs, [int]$FadeAtMs, [int]$FadeDurMs)
+  return [WpmCtl]::FadeOpacity($ElapsedMs, $FadeAtMs, $FadeDurMs)
+}
+
+function Set-WpmHudFade {
+  <#
+    Schedule a fade-out on the running HUD: opacity ramps 1.0 -> 0.0 starting at -AtMs of HudElapsedMs and
+    lasting -DurationMs. -AtMs -1 cancels and holds at full opacity. This only changes the appearance; it
+    never closes the window and never releases anything -- who tears the HUD down stays the host's call.
+  #>
+  param([Parameter(Mandatory = $true)][int]$AtMs, [Parameter(Mandatory = $true)][int]$DurationMs)
+  [WpmCtl]::HudFadeAtMs = $AtMs
+  [WpmCtl]::HudFadeDurMs = $DurationMs
+  return @{ ok = $true; atMs = $AtMs; durationMs = $DurationMs }
 }
 
 function Stop-WpmHud {

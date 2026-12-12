@@ -9,6 +9,13 @@
 #
 # It also prints the marker's own rendered colours so 'the ring is still there' is checked rather than
 # assumed after the background fix.
+#
+# WHAT THIS PROBE CANNOT DO ANY MORE, LOUDLY. It reads another thread's window from OUT of process, so
+# the surviving oracle -- an in-process RenderTargetBitmap asked for over WpmCtl::OvPixelReq -- is not
+# available to it. PrintWindow is the call capture exclusion kills (measured 2026-12-06,
+# scripts/probe-capture-affinity.ps1), so once the marker carries WDA_EXCLUDEFROMCAPTURE this script would
+# see an all-zero surface and report "corners transparent" as if that were the finding. It now reads the
+# affinity first and refuses instead of printing a black rectangle with a confident ok.
 param([string]$Hwnd = '')
 Set-StrictMode -Version 2.0
 Add-Type -AssemblyName System.Drawing
@@ -24,6 +31,7 @@ public static class WpmPixelProbe {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr FindWindowW(string cls, string title);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(IntPtr h, out uint affinity);
 }
 '@
 }
@@ -64,12 +72,25 @@ $center = & $sample ([int]($w / 2)) ([int]($h / 2))
 $edge = & $sample ([int]($w / 2)) 1
 $bmp.Dispose()
 
+$affinity = [uint32]0
+[void][WpmPixelProbe]::GetWindowDisplayAffinity($hwnd, [ref]$affinity)
+$allEmpty = ($corner.a -eq 0 -and $corner2.a -eq 0 -and $center.a -eq 0 -and $edge.a -eq 0)
+# The refusal: excluded window + nothing read is the exclusion talking, not the marker's paint. Saying
+# "corners transparent" here would be a false green on the very defect this probe exists to catch.
+if ($affinity -eq 0x11 -and $allEmpty) {
+  @{ ok = $false; hwnd = [int64]$hwnd; affinity = [int]$affinity
+     reason = 'the marker window is capture-excluded (WDA_EXCLUDEFROMCAPTURE), so this out-of-process PrintWindow read sees nothing; the colour verdict now lives in test/overlay-test.ps1, which drives the in-pump RenderTargetBitmap handshake' } |
+    ConvertTo-Json -Compress
+  exit 0
+}
+
 $out = @{
   ok = $true
   hwnd = [int64]$hwnd
   rect = "$($r.Left),$($r.Top),$($r.Right),$($r.Bottom)"
   size = "$w x $h"
   printWindow = [bool]$printed
+  affinity = [int]$affinity
   cornerTopLeft = $corner
   cornerBottomRight = $corner2
   center = $center

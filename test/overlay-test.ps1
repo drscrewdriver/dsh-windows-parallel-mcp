@@ -104,31 +104,37 @@ if ($fgBefore -eq $fgAfter) {
 # at Opacity 0.85 over black) versus 0,0,0 (nothing painted), while the centre kept the ring.
 # The assertion is therefore about PAINT, not about a style flag: a transparent corner is one whose
 # channels are all near zero, and a drawn ring is a centre that is clearly not the corner colour.
+#
+# THE READ IS NOW THE MARKER RASTERISING ITSELF, and the reason is the same one hud-test.ps1 records:
+# PrintWindow(hwnd,hdc,2) -- what these arms used -- returns nothing once the window carries
+# WDA_EXCLUDEFROMCAPTURE (measured 2026-12-06, scripts/probe-capture-affinity.ps1), so the arms would go
+# red on the capture-exclusion release for a reason that has nothing to do with paint. The in-process
+# RenderTargetBitmap is immune, and it hands back ALPHA as well as colour: the corner is now asserted as
+# "nothing was painted there" (alpha 0) instead of the older, weaker "it happens to be dark" -- a black
+# wallpaper could have faked that one, and the white-tile defect this arm exists to catch cannot.
 [void](Set-WpmOverlayMarker -X 700 -Y 500)
 Start-Sleep -Milliseconds 350
-$mkRect = New-Object 'WpmWin+RECT'
-$mkHwnd = [IntPtr][int64][WpmCtl]::OverlayHwnd
-if ($mkHwnd -ne [IntPtr]::Zero -and [WpmWin]::GetWindowRect($mkHwnd, [ref]$mkRect)) {
-  Add-Type -AssemblyName System.Drawing
-  $mw = $mkRect.Right - $mkRect.Left; $mh = $mkRect.Bottom - $mkRect.Top
-  $bmp = New-Object System.Drawing.Bitmap($mw, $mh)
-  $mg = [System.Drawing.Graphics]::FromImage($bmp)
-  $mhdc = $mg.GetHdc()
-  $printed = $false
-  try { $printed = [bool][WpmWinPrint]::PrintWindow($mkHwnd, $mhdc, 2) } catch { }
-  $mg.ReleaseHdc($mhdc); $mg.Dispose()
-  $corner = $bmp.GetPixel(1, 1)
-  $mid = $bmp.GetPixel([int]($mw / 2), [int]($mh / 2))
-  $bmp.Dispose()
-  $cornerSum = [int]$corner.R + [int]$corner.G + [int]$corner.B
-  $midSum = [int]$mid.R + [int]$mid.G + [int]$mid.B
-  # (No backslash continuation: PowerShell joins lines with a backtick, so a trailing "" became the
-  # detail argument and the message was silently dropped. Written on one line instead of "fixed prettily".)
-  Assert-Ov 'marker surface: the corners are unpainted (no white background tile)' ($cornerSum -lt 30) ("corner rgb={0},{1},{2} printWindow={3}" -f $corner.R, $corner.G, $corner.B, $printed)
-  Assert-Ov 'marker surface: the ring is still painted at the centre' ($midSum -gt 30) ("center rgb={0},{1},{2}" -f $mid.R, $mid.G, $mid.B)
-} else {
+if (-not (Test-WpmPixelReady)) {
   $skip++
-  "  SKIP  marker surface: could not read the marker window rect"
+  '  SKIP  marker surface: WpmPixel type unavailable (no WPF assemblies on this box)'
+} else {
+  [WpmCtl]::OvPixelReq = [WpmCtl]::OvPixelReq + 1
+  $ovBy = (Get-Date).AddSeconds(3)
+  while ([WpmCtl]::OvPixelDone -ne [WpmCtl]::OvPixelReq -and (Get-Date) -lt $ovBy) { Start-Sleep -Milliseconds 20 }
+  $centre = [int64] [WpmCtl]::OvPixelCentre
+  $corner = [int64] [WpmCtl]::OvPixelCorner
+  if ([WpmCtl]::OvPixelDone -ne [WpmCtl]::OvPixelReq -or $centre -lt 0 -or $corner -lt 0) {
+    $skip++
+    "  SKIP  marker surface: the overlay pump never answered the pixel request (error: $([WpmCtl]::PixelError))"
+  } else {
+    $cA = (($centre -shr 24) -band 255); $cR = (($centre -shr 16) -band 255); $cG = (($centre -shr 8) -band 255); $cB = ($centre -band 255)
+    $kA = (($corner -shr 24) -band 255); $kR = (($corner -shr 16) -band 255); $kG = (($corner -shr 8) -band 255); $kB = ($corner -band 255)
+    # (No backslash continuation: PowerShell joins lines with a backtick, so a trailing "" became the
+    # detail argument and the message was silently dropped. Written on one line instead of "fixed prettily".)
+    Assert-Ov 'marker surface: the corner carries no paint at all (alpha 0, so no white background tile)' ($kA -eq 0) ("corner argb={0},{1},{2},{3}" -f $kA, $kR, $kG, $kB)
+    Assert-Ov 'marker surface: the ring is painted at the centre' ($cA -gt 0) ("centre argb={0},{1},{2},{3}" -f $cA, $cR, $cG, $cB)
+    Assert-Ov 'marker surface: the centre is sky-blue and NOT white (blue dominant, red lowest)' ($cB -gt ($cR + 100) -and $cG -gt ($cR + 100)) ("centre rgb={1},{2},{3} a={0}" -f $cA, $cR, $cG, $cB)
+  }
 }
 
 # 3: click-through. Park the marker over the base window's centre and hit-test that point.
