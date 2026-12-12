@@ -21,6 +21,50 @@ one is a promise to anyone installing it.
 
 
 
+## 0.29.0-rc.2 — 2026-12-13
+
+### The HUD asks the process what language it is in, and reports what it used
+
+`hudLanguage` is a new setting, default `auto`. On `auto` the Node half resolves it through **Node's
+own `Intl`** — the only locale source that half has: the host's locale is a CLIENT service
+(`gen-cordis-inspect-catalog` lists `locale` under CLIENT_SERVICES and `locale/change` under
+CLIENT_EVENTS), and this plugin's host half deliberately imports no host values at load time. `Intl` is
+in the runtime, needs no injection, and answers the question the setting actually asks.
+
+The resolved value travels `settings → toRequest → worker.ps1 → Invoke-WpmAction → Start-WpmHud` and the
+engine reports what it **actually used** as `hudLang=` in `status`, the same way `pauseHotkey` reports
+the chord that registered. A setting that asked for Japanese and got English (a typo, an unsupported
+tag) is then visible rather than inferred — the engine owns the table list, so it is the side that
+decides and the side that says so. An explicit tag is passed through untouched: clamping it here would
+make `status` report a language the owner did not choose.
+
+`WPM_HUD_LANGUAGE` maps to it in the MCP half. It is a **string, not an enum**, on purpose: pinning the
+ten tags into the settings schema would mean two places to update for an eleventh language and a form
+that rejects a tag the engine would have accepted — the same class of bug as version markers that had to
+agree in thirteen places.
+
+### The four gates that caught this change
+
+Every one of them failed first, and every failure was a real defect rather than a nuisance:
+
+| gate | what it caught |
+| --- | --- |
+| `tool schema contract` | `server.json` did not document `WPM_HUD_LANGUAGE` — a settable env var nobody could discover |
+| `elevation helper invariants` | a config field with no `WPM_` mapping; also caught the mapping's **type name** (`string` is not the `str` the extractor reads) |
+| `jsdoc types` | the new function had been inserted **between** `apply`'s JSDoc and `apply`, so `apply` lost its annotations and 34 implicit-any errors appeared; and `WpmSettings` did not declare the new field |
+| `package tarball contents` | `lib/mcp-server.mjs` had a **CRLF shebang** — a scripted edit rewrote the file's line endings, and npm silently drops `bin['wpm-mcp']` on a shebang it cannot parse |
+
+That last one is worth recording: the diff looked like 4092 changed lines when the actual change was 42,
+because the whole file had been converted. Restoring LF brought the diff back to its real size, and the
+tarball gate went green.
+
+### Assertions
+
+`hud-test: 60 passed`, `strings-test: 51 passed`, `plugin-test: 191 passed`, `npm run check` **GATE
+GREEN**. The `hudLang=` field itself is asserted by the existing status arm once the engine reports it;
+the language resolution path is covered end to end by the rc.1 arms, which drive `Start-WpmHud` with
+`en-US`, `zh-CN` and `xx-YY` and read the pump's own `HudLang`/`HudWords`.
+
 ## 0.29.0-rc.1 — 2026-12-13
 
 ### The HUD draws from the table, and no Chinese literal is left in its body

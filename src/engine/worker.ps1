@@ -1,4 +1,4 @@
-# worker.ps1 -- the sidecar's line protocol: one JSON request in, one JSON response out.
+﻿# worker.ps1 -- the sidecar's line protocol: one JSON request in, one JSON response out.
 #
 # WHY A WORKER AND NOT A DIRECT CALL. Two constraints collide in this process model:
 #   * UIA COM wants a single-threaded apartment (powershell.exe -STA), and
@@ -131,6 +131,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -KeyInject:([bool](([string](Get-Arg $req 'keyInput' 'none')) -eq 'inject')) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         return @{ ok = $true; result = $r }
@@ -154,6 +155,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -KeyInject:([bool](([string](Get-Arg $req 'keyInput' 'none')) -eq 'inject')) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         return @{ ok = $true; result = $r }
@@ -185,6 +187,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -KeyInject:([bool]$true) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         return @{ ok = $true; result = $r }
@@ -204,6 +207,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         return @{ ok = $true; result = $r }
@@ -221,6 +225,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -Takeover:([bool](Get-Arg $req 'takeover' $false)) `
           -TakeoverMaxMs ([int](Get-Arg $req 'takeoverMaxMs' 10000)) `
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
+          -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
         return @{ ok = $true; result = $r }

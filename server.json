@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "Drive a Windows window over MCP stdio: quiet by default, one policy ceiling, coded refusals.",
-  "version": "0.29.0-rc.1",
+  "version": "0.29.0-rc.2",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.29.0-rc.1",
+      "version": "0.29.0-rc.2",
       "transport": {
         "type": "stdio"
       },
@@ -94,6 +94,10 @@
         {
           "name": "WPM_TAKEOVER_ARM_MS",
           "description": "The HUD's arm phase before the cursor moves. Default 800, so a human sees it coming and can use the stop button or the pause chord."
+        },
+        {
+          "name": "WPM_HUD_LANGUAGE",
+          "description": "Language the takeover HUD draws in. \"auto\" (default) follows this process's locale; a tag such as zh-CN, ja or de selects one of the ten shipped languages. Anything else falls back to English, and wpm_status reports the language actually used as hudLang=."
         },
         {
           "name": "WPM_SNAPSHOT_MAX_ELEMENTS",

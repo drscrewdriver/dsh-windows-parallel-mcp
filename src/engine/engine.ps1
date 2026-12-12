@@ -73,6 +73,10 @@ function Get-WpmStatus {
     # answer and must not read as "no".
     hudExcluded = [bool][WpmCtl]::HudExcluded
     hudAffinity = [int][WpmCtl]::HudAffinity
+    # 0.29.0: the language the HUD is ACTUALLY drawing in, resolved by hud.ps1 from whatever the settings
+    # asked for. Reported for the same reason pauseHotkey reports the chord that registered: a setting
+    # that asked for Japanese and got English (a typo, an unsupported tag) has to be visible, not inferred.
+    hudLang = [string][WpmCtl]::HudLang
     overlayAffinity = [int][WpmCtl]::OverlayAffinity
     abortChord = [string][WpmCtl]::AbortChordLabel
     abortRequested = [bool][WpmCtl]::TakeoverAbort
@@ -232,6 +236,10 @@ function Invoke-WpmAction {
     [switch]$KeyInject,
     [int]$TakeoverArmMs = 800,
     [int]$HudDoneMs = 1500,
+    # 0.29.0: the HUD's language, resolved by the Node half (Node's Intl is the only locale source that
+    # half has) and passed through untouched. Empty means "nobody said", which hud.ps1 resolves to
+    # English -- not to this machine's locale, because guessing is how a Japanese desktop gets German.
+    [string]$HudLanguage = '',
     # ---- 0.5.0 read paths and element addressing ------------------------------------------------
     # `Space` is the coordinate space of X/Y for click. 'image' means the numbers came from a
     # screenshot and the ENGINE converts them: the caller never multiplies a scale factor, which is
@@ -354,6 +362,7 @@ function Invoke-WpmAction {
     $result.hudExcluded = [bool]$st.hudExcluded
     $result.hudAffinity = [int]$st.hudAffinity
     $result.overlayAffinity = [int]$st.overlayAffinity
+    $result.hudLang = [string]$st.hudLang
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
     return $result
   }
@@ -726,7 +735,7 @@ function Invoke-WpmAction {
     Reset-WpmTakeoverAbort | Out-Null
     $armClamped = [Math]::Max(0, [Math]::Min(5000, $TakeoverArmMs))
     $maxClamped = [Math]::Max(500, [Math]::Min(60000, $TakeoverMaxMs))
-    $hud = Start-WpmHud -Action $Action -MaxMs $maxClamped -ArmMs $armClamped
+    $hud = Start-WpmHud -Action $Action -MaxMs $maxClamped -ArmMs $armClamped -Lang $HudLanguage
     $hudStarted = [bool]$hud.ready
     $facts.hudReady = $hudStarted
     if ($facts.keyInjectRequested -and $hudStarted -and -not $facts.elevatedTarget) {
