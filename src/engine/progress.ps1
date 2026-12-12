@@ -98,7 +98,7 @@ if (-not (Get-Variable -Name WpmProgressRunspace -Scope Script -ErrorAction Sile
 }
 
 $script:WpmProgressBody = @'
-param([int]$Width, [int]$Height)
+param([int]$Width, [int]$Height, [int]$PlaceLeft, [int]$PlaceTop)
 try {
   Add-Type -AssemblyName PresentationFramework
   Add-Type -AssemblyName PresentationCore
@@ -197,21 +197,16 @@ try {
     $excl.Text = 'capture-excluded'
     $excl.Visibility = [System.Windows.Visibility]::Visible
   }
-  # Physical placement bottom-right, above where the HUD sits: WPF's Left/Top are device independent and
-  # did not agree with this desktop at 150%, so placement is SetWindowPos in physical pixels after
-  # reading the real rect once (same sequence as hud.ps1).
+  # Physical placement, from the rect the caller computed. WPF's Left/Top are device independent and did
+  # not agree with this desktop at 150%, so placement is SetWindowPos in physical pixels after reading
+  # the real rect once (same sequence as hud.ps1). The preset itself is decided OUTSIDE this runspace:
+  # the window places itself where it is told, and the thing that decided is the thing that can be asked.
   $rc0 = New-Object 'WpmWin+RECT'
   [void][WpmWin]::GetWindowRect([IntPtr]$hwnd, [ref]$rc0)
   $pw = [int]($rc0.Right - $rc0.Left); $ph = [int]($rc0.Bottom - $rc0.Top)
   if ($pw -le 0) { $pw = $Width }
   if ($ph -le 0) { $ph = $Height }
-  # Physical pixels, all monitors: WpmWin's VirtualScreen is the only metric this class exposes, and it
-  # is also the right one -- a window placed against the PRIMARY screen would land off-screen on a
-  # multi-monitor desktop whose origin is negative.
-  $vs = [WpmWin]::VirtualScreen()
-  $screenW = [int]($vs[0] + $vs[2])
-  $screenH = [int]($vs[1] + $vs[3])
-  [void][WpmWin]::MoveNoActivate([IntPtr]$hwnd, ($screenW - $pw - 24), ($screenH - $ph - 180), $pw, $ph)
+  [void][WpmWin]::MoveNoActivate([IntPtr]$hwnd, $PlaceLeft, $PlaceTop, $pw, $ph)
 
   # THE LOCK. A small badge in the corner, drawn INSIDE the card so it moves with it. It is the only part
   # of the window that can take a click, and only while the card is unlocked: the badge is the handle, the
@@ -329,6 +324,77 @@ try {
   [WpmCtl]::ProgressHwnd = 0
 }
 '@
+function Get-WpmProgressPresetNames {
+  # SIX PRESETS, fixed and named, because a free-floating card the owner cannot describe is a card they
+  # cannot ask for again. `custom` is the seventh answer: the last position the owner dragged it to.
+  return @('bottom-right', 'bottom-left', 'top-right', 'top-left', 'center', 'custom')
+}
+
+function Get-WpmProgressRect {
+  <#
+    WHERE THE CARD GOES, as arithmetic (0.30.0-rc.5). A PURE function: no window, no screen read -- the
+    caller passes the screen box, which is what lets the suite assert all six presets plus the clamps
+    without moving a real window six times.
+
+    -CustomX/-CustomY are only consulted for 'custom', and they are CLAMPED so the card can never be
+    placed off the desktop: a position the owner dragged past the edge has to come back, not disappear.
+  #>
+  param(
+    [string]$Preset = 'bottom-right',
+    [int]$ScreenLeft = 0,
+    [int]$ScreenTop = 0,
+    [int]$ScreenWidth = 1920,
+    [int]$ScreenHeight = 1080,
+    [int]$Width = 360,
+    [int]$Height = 240,
+    [int]$CustomX = 0,
+    [int]$CustomY = 0,
+    [int]$Margin = 24
+  )
+  $maxLeft = $ScreenLeft + [Math]::Max(0, $ScreenWidth - $Width)
+  $maxTop = $ScreenTop + [Math]::Max(0, $ScreenHeight - $Height)
+  $minLeft = $ScreenLeft
+  $minTop = $ScreenTop
+  $left = 0; $top = 0
+  switch ($Preset) {
+    'bottom-left'  { $left = $minLeft + $Margin;  $top = $maxTop - $Margin }
+    'top-right'    { $left = $maxLeft - $Margin;  $top = $minTop + $Margin }
+    'top-left'     { $left = $minLeft + $Margin;  $top = $minTop + $Margin }
+    'center'       { $left = [int]($ScreenLeft + ($ScreenWidth - $Width) / 2); $top = [int]($ScreenTop + ($ScreenHeight - $Height) / 2) }
+    'custom'       { $left = $CustomX; $top = $CustomY }
+    default        { $left = $maxLeft - $Margin; $top = $maxTop - $Margin }
+  }
+  # A preset that computes off the desktop is a preset that hides the card; clamp, and report the clamp.
+  $clamped = $false
+  if ($left -lt $minLeft) { $left = $minLeft; $clamped = $true }
+  if ($top -lt $minTop) { $top = $minTop; $clamped = $true }
+  if ($left -gt $maxLeft) { $left = $maxLeft; $clamped = $true }
+  if ($top -gt $maxTop) { $top = $maxTop; $clamped = $true }
+  $known = (Get-WpmProgressPresetNames) -contains $Preset
+  return @{
+    preset = $Preset
+    known = [bool]$known
+    left = [int]$left
+    top = [int]$top
+    width = [int]$Width
+    height = [int]$Height
+    clamped = [bool]$clamped
+  }
+}
+
+function Get-WpmProgressLingerRemaining {
+  <#
+    HOW LONG THE CARD HAS LEFT, in ms, from two absolute stamps (0.30.0-rc.5). Pure, so the linger can be
+    asserted at any instant instead of by sleeping 20 seconds in a suite: -LingerAtMs 0 means no linger is
+    scheduled, and the answer is -1 rather than 0 so 'no timer' and 'expired' stay different facts.
+  #>
+  param([long]$NowMs, [long]$LingerAtMs)
+  if ($LingerAtMs -le 0) { return -1 }
+  $left = $LingerAtMs - $NowMs
+  if ($left -lt 0) { return 0 }
+  return [int]$left
+}
+
 function Start-WpmProgress {
   <#
     Create the progress surface. OFF unless called: this is the only entry point, and nothing else in the
@@ -337,7 +403,7 @@ function Start-WpmProgress {
     -Width/-Height are CLAMPED, not rejected: 240..1600 is the range the plan allows a caller to pick
     from, and the number actually used is reported back rather than assumed.
   #>
-  param([int]$Width = 360, [int]$Height = 240, [int]$WaitMs = 2500, [string]$Lang = '')
+  param([int]$Width = 360, [int]$Height = 240, [int]$WaitMs = 2500, [string]$Lang = '', [string]$Preset = 'bottom-right', [int]$CustomX = 0, [int]$CustomY = 0)
   $w = [Math]::Max(240, [Math]::Min(1600, $Width))
   $h = [Math]::Max(240, [Math]::Min(1600, $Height))
   if ($script:WpmProgressRunspace -and $script:WpmProgressRunspace.RunspaceStateInfo.State -eq 'Opened') {
@@ -370,7 +436,13 @@ function Start-WpmProgress {
   }
   $ps = [PowerShell]::Create()
   $ps.Runspace = $rs
-  [void]$ps.AddScript($script:WpmProgressBody).AddArgument($w).AddArgument($h)
+  # The placement is computed HERE, on the caller's thread, and travels as four numbers: the window's own
+  # runspace has no business reading the screen layout, and a rect that arrives as data is one a suite can
+  # predict without owning a desktop.
+  $vs = [WpmWin]::VirtualScreen()
+  $rect = Get-WpmProgressRect -Preset $Preset -ScreenLeft ([int]$vs[0]) -ScreenTop ([int]$vs[1]) -ScreenWidth ([int]$vs[2]) -ScreenHeight ([int]$vs[3]) -Width $w -Height $h -CustomX $CustomX -CustomY $CustomY
+  [WpmCtl]::ProgressPreset = [string]$rect.preset
+  [void]$ps.AddScript($script:WpmProgressBody).AddArgument($w).AddArgument($h).AddArgument([int]$rect.left).AddArgument([int]$rect.top)
   $script:WpmProgressHandle = $ps.BeginInvoke()
   $script:WpmProgressRunspace = $rs
   $script:WpmProgressPowerShell = $ps
@@ -528,6 +600,53 @@ function Set-WpmProgressText {
   [WpmCtl]::ProgressSubtitle = $Subtitle
   [WpmCtl]::ProgressBody = $Body
   return @{ title = [string][WpmCtl]::ProgressTitle; subtitle = $Subtitle; body = $Body }
+}
+
+function Set-WpmProgressLinger {
+  <#
+    Schedule the card's own departure (0.30.0-rc.5): -AfterMs from NOW, or -Cancel to hold it open.
+    The stamp is absolute so repeated ticks cannot extend it -- the plan's 20s is 20s, not '20s since the
+    last thing that happened', which is how a card stays on screen for the rest of the session.
+  #>
+  param([int]$AfterMs = 20000, [switch]$Cancel)
+  if ($Cancel) {
+    [WpmCtl]::ProgressLingerAtMs = [long]0
+    return @{ ok = $true; lingerAtMs = [long]0; remainingMs = -1 }
+  }
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + [Math]::Max(0, $AfterMs)
+  [WpmCtl]::ProgressLingerAtMs = [long]$at
+  return @{ ok = $true; lingerAtMs = [long]$at; remainingMs = [int]$AfterMs }
+}
+
+function Test-WpmProgressExpired {
+  <#
+    Has the linger run out? A pure read of two numbers, so the caller can ask without stopping anything
+    and the suite can assert the boundary (0 ms left is EXPIRED; -1 is 'nothing scheduled', not expired).
+  #>
+  param([long]$NowMs)
+  $at = [long][WpmCtl]::ProgressLingerAtMs
+  $left = Get-WpmProgressLingerRemaining -NowMs $NowMs -LingerAtMs $at
+  return @{ scheduled = [bool]($at -gt 0); remainingMs = [int]$left; expired = [bool]($at -gt 0 -and $left -eq 0) }
+}
+
+function Update-WpmProgressTurn {
+  <#
+    Bind the card to a TURN, and report whether the caller is taking over a leftover (0.30.0-rc.5).
+
+    A card left from the previous turn is NOT reused as-is: the new turn owns the surface, so its key and
+    step replace the old ones and `replaces` counts the takeover. That counter is the honest answer to
+    'did the leftover get taken over, or did two cards stack up', which is the failure a linger invites.
+  #>
+  param([string]$TurnKey = '', [int]$TurnStep = 1)
+  $prevKey = [string][WpmCtl]::ProgressTurnKey
+  $replaced = 0
+  if ($TurnKey -and $prevKey -and $prevKey -ne $TurnKey) {
+    $replaced = 1
+    [WpmCtl]::ProgressReplaces = [int][WpmCtl]::ProgressReplaces + 1
+  }
+  if ($TurnKey) { [WpmCtl]::ProgressTurnKey = $TurnKey }
+  [WpmCtl]::ProgressTurnStep = [int]$TurnStep
+  return @{ turnKey = [string][WpmCtl]::ProgressTurnKey; turnStep = [int][WpmCtl]::ProgressTurnStep; replaced = $replaced; replaces = [int][WpmCtl]::ProgressReplaces }
 }
 
 function Stop-WpmProgress {

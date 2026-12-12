@@ -200,6 +200,124 @@ Ok 'lock: locking really puts WS_EX_TRANSPARENT back' ([bool]$lc.transparent) $l
 Ok 'close: no close request is pending before anyone clicks' (-not [bool][WpmCtl]::ProgressCloseRequested)
 [void](Stop-WpmProgress -WaitMs 3000)
 Ok 'close: the card is down before the last arms' (-not [bool][WpmCtl]::ProgressOn)
+
+# ---- 8. POSITION PRESETS ARE ARITHMETIC, NOT A DRAG (0.30.0-rc.5) --------------------------------
+# Six presets, asserted without moving a real window six times: the placement is a pure function of the
+# screen box and the card size, which is also why a multi-monitor desktop with a negative origin works.
+$sx = 0; $sy = 0; $sw = 1920; $sh = 1080; $cw = 360; $ch = 240
+$br = Get-WpmProgressRect -Preset 'bottom-right' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: bottom-right is inset by the margin from both edges' ([int]$br.left -eq (1920 - 360 - 24) -and [int]$br.top -eq (1080 - 240 - 24)) (([string]$br.left) + ',' + ([string]$br.top))
+$bl = Get-WpmProgressRect -Preset 'bottom-left' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: bottom-left is the same inset on the other side' ([int]$bl.left -eq 24 -and [int]$bl.top -eq (1080 - 240 - 24)) (([string]$bl.left) + ',' + ([string]$bl.top))
+$tr = Get-WpmProgressRect -Preset 'top-right' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: top-right is the vertical mirror of bottom-right' ([int]$tr.left -eq (1920 - 360 - 24) -and [int]$tr.top -eq 24) (([string]$tr.left) + ',' + ([string]$tr.top))
+$tl = Get-WpmProgressRect -Preset 'top-left' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: top-left is the fourth corner' ([int]$tl.left -eq 24 -and [int]$tl.top -eq 24) (([string]$tl.left) + ',' + ([string]$tl.top))
+$ce = Get-WpmProgressRect -Preset 'center' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: center is centred, not cornered' ([int]$ce.left -eq 780 -and [int]$ce.top -eq 420) (([string]$ce.left) + ',' + ([string]$ce.top))
+# A monitor whose origin is negative (this desktop has one) must not send the card to the wrong screen.
+$neg = Get-WpmProgressRect -Preset 'bottom-right' -ScreenLeft -1920 -ScreenTop -200 -ScreenWidth 1920 -ScreenHeight 1080 -Width $cw -Height $ch
+Ok 'preset: a negative screen origin is honoured' ([int]$neg.left -eq (-1920 + 1920 - 360 - 24) -and [int]$neg.top -eq (-200 + 1080 - 240 - 24)) (([string]$neg.left) + ',' + ([string]$neg.top))
+# CUSTOM IS CLAMPED: a position dragged past the edge comes back instead of vanishing.
+$cust = Get-WpmProgressRect -Preset 'custom' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch -CustomX 99999 -CustomY -99999
+Ok 'preset: custom is clamped to the desktop' ([int]$cust.left -eq (1920 - 360) -and [int]$cust.top -eq 0) (([string]$cust.left) + ',' + ([string]$cust.top))
+Ok 'preset: the clamp is reported, not silent' ([bool]$cust.clamped)
+$custOk = Get-WpmProgressRect -Preset 'custom' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch -CustomX 500 -CustomY 300
+Ok 'preset: a custom point inside the desktop is used as given' ([int]$custOk.left -eq 500 -and [int]$custOk.top -eq 300 -and -not [bool]$custOk.clamped) (([string]$custOk.left) + ',' + ([string]$custOk.top))
+$bogus = Get-WpmProgressRect -Preset 'middle-ish' -ScreenLeft $sx -ScreenTop $sy -ScreenWidth $sw -ScreenHeight $sh -Width $cw -Height $ch
+Ok 'preset: an unknown name falls back to bottom-right and says it is unknown' ([int]$bogus.left -eq (1920 - 360 - 24) -and -not [bool]$bogus.known) (([string]$bogus.left) + ',' + ([string]$bogus.top))
+Ok 'preset: the six names are exactly the six the engine implements' ((($s = Get-WpmProgressPresetNames) -join ',') -eq 'bottom-right,bottom-left,top-right,top-left,center,custom') ($s -join ',')
+
+# The live window really moves: ask for top-left and read the window's OWN rect.
+$pl = Start-WpmProgress -Width 360 -Height 240 -WaitMs 3000 -Preset 'top-left'
+Ok 'preset: a window started at top-left reports started' ([bool]$pl.started) ([string]$pl.reason)
+Start-Sleep -Milliseconds 400
+$pls = Get-WpmProgressState -WaitMs 800
+Ok 'preset: the preset that produced the rect is reported' ([string][WpmCtl]::ProgressPreset -eq 'top-left') ([string][WpmCtl]::ProgressPreset)
+Ok 'preset: the live window is near the top-left of the desktop' ([int]$pls.rect.left -lt 200 -and [int]$pls.rect.top -lt 200) (([string]$pls.rect.left) + ',' + ([string]$pls.rect.top))
+[void](Stop-WpmProgress -WaitMs 3000)
+
+# ---- 9. LINGER: AN ABSOLUTE STAMP, NOT A COUNTDOWN (0.30.0-rc.5) ----------------------------------
+# A countdown restarted by every tick is how a card that was supposed to leave after 20s stays forever.
+[void](Set-WpmProgressLinger -Cancel)
+$none = Test-WpmProgressExpired -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+Ok 'linger: nothing scheduled is not expired' (-not [bool]$none.scheduled -and -not [bool]$none.expired -and [int]$none.remainingMs -eq -1) ([string]$none.remainingMs)
+$sched = Set-WpmProgressLinger -AfterMs 20000
+Ok 'linger: scheduling reports the remaining time' ([int]$sched.remainingMs -eq 20000) ([string]$sched.remainingMs)
+$mid = Test-WpmProgressExpired -NowMs ([long]$sched.lingerAtMs - 15000)
+Ok 'linger: 5s in there are 15s left' ([int]$mid.remainingMs -eq 15000 -and -not [bool]$mid.expired) ([string]$mid.remainingMs)
+$edge = Test-WpmProgressExpired -NowMs ([long]$sched.lingerAtMs)
+Ok 'linger: the boundary itself is expired' ([bool]$edge.expired -and [int]$edge.remainingMs -eq 0) ([string]$edge.remainingMs)
+$late = Test-WpmProgressExpired -NowMs ([long]$sched.lingerAtMs + 60000)
+Ok 'linger: a stamp in the past clamps to zero rather than going negative' ([int]$late.remainingMs -eq 0) ([string]$late.remainingMs)
+Ok 'linger: the stamp does not move when it is read again' ([long][WpmCtl]::ProgressLingerAtMs -eq [long]$sched.lingerAtMs) ([string][WpmCtl]::ProgressLingerAtMs)
+[void](Set-WpmProgressLinger -Cancel)
+Ok 'linger: cancelling leaves nothing scheduled' ([long][WpmCtl]::ProgressLingerAtMs -eq 0) ([string][WpmCtl]::ProgressLingerAtMs)
+
+# ---- 10. A NEW TURN OWNS THE SURFACE -----------------------------------------------------------------
+[WpmCtl]::ProgressTurnKey = ''; [WpmCtl]::ProgressTurnStep = 0; [WpmCtl]::ProgressReplaces = 0
+$t1 = Update-WpmProgressTurn -TurnKey 'session#a' -TurnStep 1
+Ok 'turn: the first turn binds without replacing anything' ([string]$t1.turnKey -eq 'session#a' -and [int]$t1.replaced -eq 0) ([string]$t1.turnKey)
+$t2 = Update-WpmProgressTurn -TurnKey 'session#a' -TurnStep 2
+Ok 'turn: the same turn advances the step' ([int]$t2.turnStep -eq 2 -and [int]$t2.replaced -eq 0) ([string]$t2.turnStep)
+$t3 = Update-WpmProgressTurn -TurnKey 'session#b' -TurnStep 1
+Ok 'turn: a NEW turn takes the surface over' ([int]$t3.replaced -eq 1 -and [int]$t3.replaces -eq 1) ([string]$t3.replaces)
+Ok 'turn: the leftover key is replaced, not merged' ([string][WpmCtl]::ProgressTurnKey -eq 'session#b') ([string][WpmCtl]::ProgressTurnKey)
+$t4 = Update-WpmProgressTurn -TurnKey '' -TurnStep 0
+Ok 'turn: a caller with no turn keeps the binding rather than clearing it' ([string]$t4.turnKey -eq 'session#b') ([string]$t4.turnKey)
+
+# ---- 11. THE CARD IS NOT IN THIS PLUGIN'S OWN SCREENSHOTS (the reason it is excluded at all) -------
+# The plan's assertion is the two chains (preview->screenshot, takeover->screenshot) showing no card. The
+# mechanism both chains rely on is one fact: the card's pixels are not in the capture. Asserted directly
+# and harder than a chain would: take a FULL-SCREEN shot while the card is up and read the card's own
+# rectangle out of the PNG. A card that leaked into the capture paints its own dark fill there.
+#
+# MEASURED LIMIT OF THIS ARM, recorded rather than papered over: the same pixel read also comes back
+# clean when the WDA call is replaced by a hardcoded 17 (i.e. when the exclusion is CLAIMED but never
+# applied). The reason is that this card is a LAYERED window (AllowsTransparency) and the plugin's own
+# BitBlt backend does not composite layered windows at all -- so on THIS backend the card is absent
+# whether or not WDA ran. The arm therefore proves the shipped promise ("no card in the picture the
+# model gets") and cannot, by itself, prove that WDA is what produced it. What does prove the WDA half
+# is the readback arm above (affinity==17 read from the window, which goes red the moment the call is
+# removed) plus 0.32.0's independent measurement that the flag is what makes a window leave the
+# composition. Both are kept: one asserts the promise, the other asserts the mechanism.
+$cap = Start-WpmProgress -Width 360 -Height 240 -WaitMs 3000 -Preset 'bottom-right'
+Ok 'capture: the card is up for the screenshot arm' ([bool]$cap.started) ([string]$cap.reason)
+Start-Sleep -Milliseconds 500
+$capState = Get-WpmProgressState -WaitMs 800
+if (-not [bool]$capState.excluded) {
+  Skip 'capture: the card is absent from a full-screen shot' 'this build cannot exclude a window from capture'
+} else {
+  $shot = Get-WpmScreenshot -Hwnd ([IntPtr]::Zero) -FullScreen $true -Keep 10
+  Ok 'capture: a full-screen shot was taken' ([bool]$shot.ok) ([string]$shot.captureNote)
+  if ([bool]$shot.ok) {
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::FromFile([string]$shot.file)
+    try {
+      # Three points inside the card, converted to IMAGE pixels through the shot's OWN mapping
+      # (screenX = screenRect.left + imageX / scale, inverted here) -- never by assuming scale 1.0.
+      $sc = [double]$shot.scale
+      if ($sc -le 0) { $sc = 1.0 }
+      $ox = [int]$shot.screenRect.left; $oy = [int]$shot.screenRect.top
+      $rcx = [int]$capState.rect.left; $rcy = [int]$capState.rect.top
+      $w2 = [int]($capState.rect.right - $capState.rect.left); $h2 = [int]($capState.rect.bottom - $capState.rect.top)
+      function ToImg([int]$sx, [int]$sy) { return @([int][Math]::Round(($sx - $ox) * $sc), [int][Math]::Round(($sy - $oy) * $sc)) }
+      $p1 = ToImg ([int]($rcx + 12)) ([int]($rcy + 12))
+      $p2 = ToImg ([int]($rcx + [int]($w2 / 2))) ([int]($rcy + [int]($h2 / 2)))
+      $p3 = ToImg ([int]($rcx + $w2 - 12)) ([int]($rcy + $h2 - 12))
+      $pts = @($p1, $p2, $p3)
+      $leaked = 0
+      foreach ($p in $pts) {
+        $px = $bmp.GetPixel([int]$p[0], [int]$p[1])
+        # The card's own fill is #191D26 (25,29,38) at alpha 238 over whatever is behind it; anything
+        # within a few levels of that is the card showing through.
+        if ([Math]::Abs([int]$px.R - 25) -le 6 -and [Math]::Abs([int]$px.G - 29) -le 6 -and [Math]::Abs([int]$px.B - 38) -le 6) { $leaked++ }
+      }
+      Ok 'capture: none of the three points inside the card shows the card fill' ($leaked -eq 0) ('leaked=' + [string]$leaked)
+    } finally { $bmp.Dispose() }
+  }
+}
+[void](Stop-WpmProgress -WaitMs 3000)
 Write-Output ('progress-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0

@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "Drive a Windows window over MCP stdio: quiet by default, one policy ceiling, coded refusals.",
-  "version": "0.30.0-rc.4",
+  "version": "0.30.0-rc.5",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.30.0-rc.4",
+      "version": "0.30.0-rc.5",
       "transport": {
         "type": "stdio"
       },
@@ -98,6 +98,14 @@
         {
           "name": "WPM_HUD_LANGUAGE",
           "description": "Language the takeover HUD draws in. \"auto\" (default) follows this process's locale; a tag such as zh-CN, ja or de selects one of the ten shipped languages. Anything else falls back to English, and wpm_status reports the language actually used as hudLang=."
+        },
+        {
+          "name": "WPM_PROGRESS_OVERLAY",
+          "description": "Draw a small card that says which step of the current task is running (step number, elapsed time, characters typed). Off by default. The card is click-through -- a click meant for the window underneath still lands there -- until you hover its corner badge for 400ms; it locks again 1500ms after your pointer leaves, and a cursor the engine moved itself never unlocks it. It stays 20s after a turn ends and the next turn replaces it."
+        },
+        {
+          "name": "WPM_PROGRESS_POSITION",
+          "description": "Where the progress card sits: bottom-right (default), bottom-left, top-right, top-left, center, or custom. Anything else falls back to bottom-right and wpm_status reports the preset actually used; custom is the last position it was dragged to, clamped to the desktop."
         },
         {
           "name": "WPM_SNAPSHOT_MAX_ELEMENTS",

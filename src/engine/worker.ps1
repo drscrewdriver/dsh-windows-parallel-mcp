@@ -111,7 +111,12 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         . (Join-Path $EngineRoot 'progress.ps1')
         $on = [bool](Get-Arg $req 'on' $false)
         if ($on) {
-          $r = Start-WpmProgress -Width ([int](Get-Arg $req 'width' 360)) -Height ([int](Get-Arg $req 'height' 240)) -Lang ([string](Get-Arg $req 'lang' ''))
+          # 0.30.0-rc.5: WHERE it goes travels as a PRESET NAME plus the custom point. The engine resolves
+          # the name against the six it implements and reports the one it used, so a typo in the setting is
+          # visible in `state.preset` instead of silently meaning bottom-right.
+          $r = Start-WpmProgress -Width ([int](Get-Arg $req 'width' 360)) -Height ([int](Get-Arg $req 'height' 240)) -Lang ([string](Get-Arg $req 'lang' '')) `
+            -Preset ([string](Get-Arg $req 'preset' 'bottom-right')) `
+            -CustomX ([int](Get-Arg $req 'customX' 0)) -CustomY ([int](Get-Arg $req 'customY' 0))
           # 0.30.0-rc.3: the content is composed from the turn's NUMBERS and the action's NAME. There is no
           # field here that carries a caller's string, so a request cannot put one on the card.
           if ($r.started) {
@@ -120,6 +125,14 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
               -ElapsedMs ([int](Get-Arg $req 'turnElapsedMs' 0)) `
               -InjectedChars ([int](Get-Arg $req 'injectedChars' 0)) `
               -Done:([bool](Get-Arg $req 'done' $false)))
+            # 0.30.0-rc.5: the card belongs to a TURN. The key is written whether or not this call created
+            # the window, so a leftover from the previous turn is taken over (and counted) rather than
+            # inherited silently.
+            [void](Update-WpmProgressTurn -TurnKey ([string](Get-Arg $req 'turnKey' '')) -TurnStep ([int](Get-Arg $req 'turnStep' 1)))
+            # The linger is scheduled from the REQUEST's own answer, not from a timer that runs here: the
+            # worker is a request/response process, so a sleep would block the next call. 0 = no linger.
+            $lingerMs = [int](Get-Arg $req 'lingerMs' 20000)
+            if ($lingerMs -gt 0) { [void](Set-WpmProgressLinger -AfterMs $lingerMs) } else { [void](Set-WpmProgressLinger -Cancel) }
           }
           $st = Get-WpmProgressState -WaitMs 2500
         } else {

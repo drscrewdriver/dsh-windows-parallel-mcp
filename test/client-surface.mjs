@@ -12,7 +12,7 @@
 //      'id: windows-parallel' while the package is 'dsh-windows-parallel-mcp'. Reading the package
 //      name returns nothing forever.
 //
-// Everything else is the form contract: all 24 fields reachable, the three groups covering them
+// Everything else is the form contract: all 26 fields reachable, the three groups covering them
 // exactly once, and every rendered control having a branch.
 import { readFileSync } from 'node:fs';
 import { createConfigSchema, CONFIG_DEFAULTS } from '../lib/config.js';
@@ -75,7 +75,7 @@ const envelope = schema.toJSON();
 const refs = envelope.refs || {};
 const rootNode = refs[envelope.uid];
 const fieldKeys = Object.keys((rootNode && rootNode.dict) || {});
-ok('the shipped schema serializes 24 fields', fieldKeys.length === 24, String(fieldKeys.length));
+ok('the shipped schema serializes 26 fields', fieldKeys.length === 26, String(fieldKeys.length));
 
 const all = [...groups.GROUP_BASIC, ...groups.GROUP_POWER, ...groups.GROUP_APPROVAL];
 ok('the three groups together cover every schema field',
@@ -83,7 +83,7 @@ ok('the three groups together cover every schema field',
   'groups=' + all.length + ' schema=' + fieldKeys.length + ' missing=' + fieldKeys.filter(k => !all.includes(k)).join(','));
 ok('no field appears in two groups', new Set(all).size === all.length,
   'dupes=' + all.filter((k, i) => all.indexOf(k) !== i).join(','));
-ok('常规 group holds 11 fields', groups.GROUP_BASIC.length === 11, String(groups.GROUP_BASIC.length));
+ok('常规 group holds 13 fields', groups.GROUP_BASIC.length === 13, String(groups.GROUP_BASIC.length));
 ok('放权 group holds 11 fields', groups.GROUP_POWER.length === 11, String(groups.GROUP_POWER.length));
 ok('审批 group holds 2 fields', groups.GROUP_APPROVAL.length === 2, String(groups.GROUP_APPROVAL.length));
 

@@ -18,6 +18,41 @@ one is a promise to anyone installing it.
 
 
 
+## 0.30.0-rc.5 — 2026-12-13
+
+### The card has a home, a setting, and an ending
+
+`progressOverlay` (default **off**) turns the task-level card on; `progressPosition` says where it sits —
+`bottom-right`, `bottom-left`, `top-right`, `top-left`, `center`, or `custom`. Both are display settings, so
+they live in the always-visible group of the settings card rather than behind the permissions disclosure,
+and neither grants anything: the card is a convenience, not a safety surface, and turning takeover on does
+not turn it on.
+
+Placement is arithmetic, not a drag, which is what makes six presets testable without moving a real window
+six times: `Get-WpmProgressRect` takes the screen box and the card size and returns the rect, including
+for a monitor whose origin is negative (this desktop has one — a card placed against the *primary* screen
+would land on the wrong one). `custom` is clamped to the desktop and **says so** in `clamped`, because a
+position dragged past the edge has to come back rather than disappear.
+
+The ending is a stamp, not a countdown. A turn's card stays 20 seconds after the turn ends; the stamp is
+absolute, so the 20 s is 20 s and not "20 s since the last thing that happened", which is how a card that
+was supposed to leave stays for the session. The next turn **owns** the surface: its key replaces the
+leftover's and `ProgressReplaces` counts the takeover, so "did the leftover get replaced, or did two cards
+stack up" is a number rather than an opinion.
+
+The card also stopped being a thing you have to find to close: it is click-through, and the corner badge is
+the only part that takes a click. Two measured notes on this release. The pump owns the ex-style bit because
+it owns the window — clearing `WS_EX_TRANSPARENT` from another thread is the cross-thread write `hud.ps1`
+warns about. And the capture arm is honest about its own reach: a full-screen shot taken while the card is
+up contains none of the card's fill, but that also holds when the WDA call is replaced by a hardcoded 17,
+because this card is a layered window and the plugin's own BitBlt backend does not composite those at all.
+So the arm proves the promise ("no card in the picture the model gets") while the readback arm proves the
+mechanism (affinity 17, read from the window). Both are kept and the limit is written down next to them.
+
+`test/progress-test.ps1` grows to 85 assertions: six presets plus the negative-origin and two clamp cases,
+the linger boundary (nothing scheduled ≠ expired ≠ expired-at-zero), the turn takeover, and the capture
+read through the shot's own scale rather than an assumed 1.0.
+
 ## 0.30.0-rc.4 — 2026-12-13
 
 ### The card gets out of the way, and the lock opens only for your hand

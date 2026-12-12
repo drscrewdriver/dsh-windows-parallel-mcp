@@ -857,6 +857,18 @@ public static class WpmCtl {
     // the HUD. A window that shut itself down would be a second owner of a lifecycle the host has to be
     // able to explain.
     public static volatile bool ProgressCloseRequested = false;
+    // ---- 0.30.0-rc.5: where the card is, and when it goes away -----------------------------------
+    // ProgressPreset is the NAME that produced the current rect (one of the six, or 'custom'), reported
+    // because "the setting says top-left and the card is bottom-right" has to be visible, not inferred.
+    public static string ProgressPreset = "";
+    // The linger stamp is an absolute time, not a countdown: a countdown restarted by every tick is how a
+    // card that was supposed to leave after 20s stays forever. 0 = nothing scheduled.
+    public static long ProgressLingerAtMs = 0;
+    // WHICH TURN THE CARD BELONGS TO. A card left over from the previous turn is not reused: the new turn
+    // OWNS the surface, and the old one is replaced rather than inherited.
+    public static string ProgressTurnKey = "";
+    public static volatile int ProgressTurnStep = 0;
+    public static volatile int ProgressReplaces = 0;
 }
 '@
 }
