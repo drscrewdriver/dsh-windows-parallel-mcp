@@ -977,6 +977,8 @@ public static class WpmCtl {
     public static string RailCapState = "";
     public static object RailWords = null;   // the ONE table this window was handed, as data
     public static string RailLang = "";      // the language it resolved to
+    public static volatile bool RailBreathOn = true;   // paused does not breathe
+    public static volatile int RailBreathAlpha = 140;  // what the pump last applied
 
     /// <summary>
     /// N5's ONE implementation. t goes 0..1 over durMs from the transition start; below 1 the core line
@@ -1003,6 +1005,40 @@ public static class WpmCtl {
         int s = (int)Math.Round(minSide * 0.059);
         if (s < 40) return 40;
         return s > 96 ? 96 : s;
+    }
+
+    /// <summary>
+    /// THE BREATH (0.31.0-rc.3, D's first borrowed item). The band's alpha follows a slow sine so the rail
+    /// reads as alive rather than as a painted frame -- but the VALLEY is the whole design decision, not
+    /// the curve: an earlier reference ran the valley down to 25 and a reader described it as "about to
+    /// switch off", so the band here never goes below 50 and never above 140. The peak-to-valley gap is
+    /// what makes motion visible; the floor is what stops it reading as a fault.
+    ///
+    /// A PURE function of the tick, so the suite asserts the two ends without sleeping: that is the only
+    /// way "the valley is not near zero" stays true after someone tunes the curve.
+    /// </summary>
+    public static int BreathAlpha(int tickMs, int periodMs)
+    {
+        if (periodMs <= 0) return 140;
+        int phase = tickMs % periodMs;
+        if (phase < 0) phase += periodMs;
+        double t = (double)phase / (double)periodMs;
+        // 50..140, so the midpoint is 95 and the swing is +/-45: the delta is large enough to read as
+        // motion at the screen edge, and the floor is twice the value that read as "dying".
+        double v = 95.0 + 45.0 * Math.Cos(2.0 * Math.PI * t);
+        int a = (int)Math.Round(v);
+        if (a < 50) return 50;
+        return a > 140 ? 140 : a;
+    }
+
+    /// <summary>
+    /// Should this state breathe at all? A PAUSED rail is a still picture on purpose: motion means "work
+    /// is happening", and the one state that must not say that is the one where nothing is.
+    /// </summary>
+    public static bool BreathEnabled(string state)
+    {
+        if (string.IsNullOrEmpty(state)) return true;
+        return !string.Equals(state, "paused", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

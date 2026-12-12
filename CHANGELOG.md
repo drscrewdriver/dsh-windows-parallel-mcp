@@ -18,6 +18,37 @@ one is a promise to anyone installing it.
 
 
 
+## 0.31.0-rc.3 — 2026-12-13
+
+### The band breathes, and the floor does not
+
+A frame that never moves reads as painted on the glass. A slow sine on the band's alpha is what makes the
+rail read as alive — but the **valley** is the design decision here, not the curve. An earlier reference ran
+the valley down to 25 and a reader described it as "about to switch off", so this one never goes below 50
+and never above 140. The 90-level swing is what makes the motion visible at the screen edge; the floor is
+what stops it reading as a fault.
+
+**The breath moves the band layer only.** The double line pair is the visibility floor, and a floor that
+breathes is not a floor — so the pair sits outside the band canvas and its opacity never follows. That is
+asserted structurally (the breath drives `$band.Opacity`, never the pair) as well as at the two ends of the
+curve.
+
+**`paused` does not breathe at all.** Motion means work is happening, and the one state that must not say
+that is the one where nothing is. The rule lives in `BreathEnabled(state)` rather than inside the pump,
+because a rule that exists only inside a window body cannot be asserted — and an unset state breathes, so a
+missing state never freezes the surface silently.
+
+Both ends and the whole period are asserted: peak 140, valley 50, a gap of at least 60, and **no sample in
+a full period leaves the 50..140 band** (a curve that dipped between samples would pass the two-end checks
+and still flicker). The degenerate inputs are covered too — a negative tick is normalised, a zero period
+returns the resting value instead of dividing by zero.
+
+`test/rail-test.ps1` grows to 92 assertions, including the live half: the pump really applies an alpha in
+the band and that alpha **moves** between ticks, which is what separates a breath from a constant. Three
+red-green pairs recorded: a curve moved into the reference's failing range, `paused` allowed to breathe, and
+the breath moved onto the whole canvas (which turns the floor assertion red — the pair dimming with the
+band).
+
 ## 0.31.0-rc.2 — 2026-12-13
 
 ### The capsule says what is happening in words, and the six states have names in ten languages

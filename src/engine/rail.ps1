@@ -322,6 +322,7 @@ try {
     [void]$wins.Add($win)
   }
 
+  [WpmCtl]::RailBreathOn = [WpmCtl]::BreathEnabled([string][WpmCtl]::RailStateA)
   [WpmCtl]::RailWindows = [int]$wins.Count
   [WpmCtl]::RailOn = $true
   [WpmCtl]::RailDone = [int][WpmCtl]::RailSeq
@@ -344,6 +345,14 @@ try {
         [WpmCtl]::RailPixelArgb = [long]$argb
         [WpmCtl]::RailPixelDone = [int][WpmCtl]::RailPixelReq
       }
+      # THE BREATH. It moves the BAND LAYER only -- the line pair is the visibility floor and must not
+      # dim, because a floor that breathes is not a floor. paused does not breathe at all: motion means
+      # work is happening, and the one state that must not say that is the one where nothing is.
+      $tick = [int]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() % 100000000)
+      $a = 140
+      if ([bool][WpmCtl]::RailBreathOn) { $a = [WpmCtl]::BreathAlpha($tick, 2400) }
+      $band.Opacity = [double]$a / 140.0
+      [WpmCtl]::RailBreathAlpha = [int]$a
       [WpmCtl]::RailDone = [int][WpmCtl]::RailSeq
     } catch {
       [WpmCtl]::RailReason = $_.Exception.Message

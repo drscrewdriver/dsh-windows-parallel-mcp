@@ -211,6 +211,51 @@ Ok 'clip: the capsule trims with an ellipsis instead of clipping silently' ($rai
 Ok 'clip: the capsule is a full-radius capsule, not a rounded rectangle' ($railSrc -match 'CornerRadius = \[System\.Windows\.CornerRadius\]::new\(\$capH / 2\.0\)')
 Ok 'clip: the shadow is six alpha-9 layers, not one blurred halo' (([regex]::Matches($railSrc, 'FromArgb\(9, 0, 0, 0\)')).Count -eq 1 -and $railSrc -match 'for \(\$si = 6; \$si -ge 1; \$si--\)')
 [void](Stop-WpmRail -WaitMs 3000)
+
+# ---- 14. THE BREATH: A PURE CURVE WITH A FLOOR, AND ONE STATE THAT DOES NOT MOVE (rc.3) -----------
+# The valley is the design decision, not the curve. An earlier reference ran it to 25 and a reader called
+# it "about to switch off", so the band here never goes below 50. Asserted at the two ends and at the
+# floor, because that is the only way the promise survives someone tuning the sine later.
+$period = 2400
+$peak = [WpmCtl]::BreathAlpha(0, $period)
+$valley = [WpmCtl]::BreathAlpha([int]($period / 2), $period)
+Ok 'breath: the peak is the top of the documented range' ($peak -eq 140) ([string]$peak)
+Ok 'breath: the valley is the bottom of the documented range' ($valley -eq 50) ([string]$valley)
+Ok 'breath: the peak-to-valley gap is large enough to read as motion' (($peak - $valley) -ge 60) ([string]($peak - $valley))
+Ok 'breath: the valley never approaches zero (the reading that failed the reference)' ($valley -ge 50) ([string]$valley)
+Ok 'breath: the midpoint is between the two ends' ([WpmCtl]::BreathAlpha([int]($period / 4), $period) -gt $valley -and [WpmCtl]::BreathAlpha([int]($period / 4), $period) -lt $peak) ([string][WpmCtl]::BreathAlpha([int]($period / 4), $period))
+Ok 'breath: a full period returns to the peak' ([WpmCtl]::BreathAlpha($period, $period) -eq $peak)
+Ok 'breath: a negative tick is normalised, not thrown' ([WpmCtl]::BreathAlpha(-100, $period) -ge 50)
+Ok 'breath: a zero period falls back to the resting value instead of dividing by zero' ([WpmCtl]::BreathAlpha(100, 0) -eq 140)
+# EVERY value over a period stays inside the band: a curve that dipped below the floor between samples
+# would pass the two-end assertions and still flicker.
+$bad = @()
+for ($ms = 0; $ms -lt $period; $ms += 50) {
+  $a = [WpmCtl]::BreathAlpha($ms, $period)
+  if ($a -lt 50 -or $a -gt 140) { $bad += ([string]$ms + '=' + [string]$a) }
+}
+Ok 'breath: no sample in a whole period leaves the 50..140 band' ($bad.Count -eq 0) ($bad -join ',')
+# PAUSED DOES NOT BREATHE. Motion means work is happening, and the one state that must not say that is
+# the one where nothing is.
+Ok 'breath: paused is the state that does not breathe' (-not [WpmCtl]::BreathEnabled('paused'))
+Ok 'breath: every working state does breathe' ([WpmCtl]::BreathEnabled('acting') -and [WpmCtl]::BreathEnabled('thinking') -and [WpmCtl]::BreathEnabled('handoff') -and [WpmCtl]::BreathEnabled('preparing') -and [WpmCtl]::BreathEnabled('flash'))
+Ok 'breath: an unset state breathes rather than freezing silently' ([WpmCtl]::BreathEnabled(''))
+# THE PUMP REALLY APPLIES IT, and the LINE PAIR does not dim with it -- a floor that breathes is not a
+# floor.
+$startB = Start-WpmRail -StateA 'acting' -Action 'click' -Chord 'Ctrl+Alt+X' -Lang 'en-US' -WaitMs 4000
+Ok 'breath: the rail starts for the live arm' ([bool]$startB.started) ([string]$startB.reason)
+Start-Sleep -Milliseconds 700
+$b1 = [int][WpmCtl]::RailBreathAlpha
+Ok 'breath: the pump applied an alpha inside the band' ($b1 -ge 50 -and $b1 -le 140) ([string]$b1)
+Ok 'breath: the breath is on for a working state' ([bool][WpmCtl]::RailBreathOn)
+Start-Sleep -Milliseconds 600
+$b2 = [int][WpmCtl]::RailBreathAlpha
+Ok 'breath: the applied alpha MOVES between ticks (it is a breath, not a constant)' ($b2 -ne $b1) ([string]$b1 + ' -> ' + [string]$b2)
+# The line pair sits OUTSIDE the band layer, so its opacity cannot follow the breath. Asserted on the
+# structure, because that is the property: the pair is a sibling of the band canvas, not a child.
+$railSrc2 = Get-Content -Raw -LiteralPath (Join-Path $root 'src/engine/rail.ps1')
+Ok 'breath: the breath drives the band layer only, never the line pair' (($railSrc2 -match '\$band\.Opacity = ') -and -not ($railSrc2 -match '\$light\.Opacity'))
+[void](Stop-WpmRail -WaitMs 3000)
 Write-Output ('rail-test: ' + $script:pass + ' passed, ' + $script:fail + ' failed, ' + $script:skips + ' skipped')
 if ($script:fail -gt 0) { exit 1 }
 exit 0
