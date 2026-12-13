@@ -1,0 +1,17 @@
+{
+  "peer": "ok-use",
+  "upstream": "https://github.com/ok-oldking/ok-use",
+  "license": "Apache-2.0",
+  "commit": "1d83c487bc600b59e5f5c2d2dd5328f8bddc6f0d",
+  "commitDate": "2026-12-09T17:30:25+08:00",
+  "upstreamPath": "ok_use/server.py",
+  "frozenAs": "bench/peers/ok-use/okserver.py.ref",
+  "sha256": "56e2291c957c02987663d5c07b36d12409b93da6550dcf3b89822bcb264c798a",
+  "bytes": 40465,
+  "lines": 759,
+  "tools": 31,
+  "toolLines": [124, 444],
+  "fetchedAt": "2026-12-13",
+  "fetchedBy": "git clone --depth 1 (raw.githubusercontent.com reset the connection from this host)",
+  "note": "Verbatim copy. The name okserver.py.ref is historical (the earlier checkout kept the server as a single top-level okserver.py); upstream now ships ok_use/server.py. bench/peers/ok-use/tools.static.json is generated from this file only, never from the network."
+}

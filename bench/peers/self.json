@@ -1,0 +1,19 @@
+{
+  "id": "self",
+  "label": "dsh-windows-parallel-mcp",
+  "enabled": true,
+  "skipReason": null,
+  "transport": {
+    "kind": "stdio",
+    "command": "{node}",
+    "args": ["lib/mcp-server.mjs"],
+    "cwd": "."
+  },
+  "surface": {
+    "kind": "actions",
+    "tool": "wpm",
+    "source": "src/schema/tools.json",
+    "expectCount": 19
+  },
+  "notes": "One generic MCP tool (`wpm`) carrying an action enum; the 19 actions are the real surface. bench/self/tools.json is the crop used by the matrix."
+}

@@ -1,0 +1,893 @@
+{
+  "source": "github.com/ok-oldking/ok-use@1d83c487bc600b59e5f5c2d2dd5328f8bddc6f0d ok_use/server.py",
+  "captured": "2026-12-13",
+  "count": 31,
+  "tools": [
+    {
+      "name": "screenshot",
+      "params": [
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "monitor",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "max_size",
+          "type": "int",
+          "required": false,
+          "default": "1568"
+        },
+        {
+          "name": "format",
+          "type": "str",
+          "required": false,
+          "default": "'png'"
+        },
+        {
+          "name": "method",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Capture the screen (monitor index, -1 = all monitors; default primary) or a window's client area.",
+      "returns": "list",
+      "source_line": 125
+    },
+    {
+      "name": "zoom",
+      "params": [
+        {
+          "name": "region",
+          "type": "list[float]",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "max_size",
+          "type": "int",
+          "required": false,
+          "default": "1568"
+        },
+        {
+          "name": "format",
+          "type": "str",
+          "required": false,
+          "default": "'png'"
+        }
+      ],
+      "doc": "Look closer at [x, y, width, height] of the target's latest screenshot frame (full detail).",
+      "returns": "list",
+      "source_line": 137
+    },
+    {
+      "name": "list_windows",
+      "params": [
+        {
+          "name": "query",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "include_hidden",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        }
+      ],
+      "doc": "Top-level windows in z-order (topmost first): hwnd, title, class, pid, process, rect, client,",
+      "returns": "dict",
+      "source_line": 144
+    },
+    {
+      "name": "list_controls",
+      "params": [
+        {
+          "name": "window",
+          "type": "str | int",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "max_items",
+          "type": "int",
+          "required": false,
+          "default": "300"
+        }
+      ],
+      "doc": "Classic Win32 child windows (handle, class, text, rect in the screenshot frame). Pass a handle as",
+      "returns": "dict",
+      "source_line": 151
+    },
+    {
+      "name": "inspect_window",
+      "params": [
+        {
+          "name": "window",
+          "type": "str | int",
+          "required": true,
+          "default": null
+        }
+      ],
+      "doc": "What kind of app a window is (accessible desktop app, sparse tree, game/custom-drawn, the user's",
+      "returns": "dict",
+      "source_line": 162
+    },
+    {
+      "name": "find_elements",
+      "params": [
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "name",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "role",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "automation_id",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "interactive_only",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        },
+        {
+          "name": "within",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "max_results",
+          "type": "int",
+          "required": false,
+          "default": "40"
+        },
+        {
+          "name": "include_offscreen",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        }
+      ],
+      "doc": "Find UI elements in a window's accessibility tree, as one compact line each:",
+      "returns": "dict",
+      "source_line": 175
+    },
+    {
+      "name": "element_action",
+      "params": [
+        {
+          "name": "element",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "action",
+          "type": "str",
+          "required": false,
+          "default": "'invoke'"
+        },
+        {
+          "name": "value",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "allow_focus_change",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        }
+      ],
+      "doc": "Operate an element from find_elements without coordinates, the mouse or the keyboard, in the",
+      "returns": "dict",
+      "source_line": 190
+    },
+    {
+      "name": "element_text",
+      "params": [
+        {
+          "name": "element",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "max_chars",
+          "type": "int",
+          "required": false,
+          "default": "4000"
+        }
+      ],
+      "doc": "Read text without a screenshot: a document's or page's text (browsers, editors), a field's value,",
+      "returns": "dict",
+      "source_line": 202
+    },
+    {
+      "name": "list_monitors",
+      "params": [],
+      "doc": "Monitors in physical pixels; index 0 is the primary monitor.",
+      "returns": "dict",
+      "source_line": 209
+    },
+    {
+      "name": "cursor_position",
+      "params": [
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "Mouse cursor position in the target's screenshot frame (and in screen pixels).",
+      "returns": "dict",
+      "source_line": 215
+    },
+    {
+      "name": "get_status",
+      "params": [],
+      "doc": "Server privileges (elevated, integrity), user, session, monitors and the foreground window.",
+      "returns": "dict",
+      "source_line": 220
+    },
+    {
+      "name": "click",
+      "params": [
+        {
+          "name": "x",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "y",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "button",
+          "type": "str",
+          "required": false,
+          "default": "'left'"
+        },
+        {
+          "name": "clicks",
+          "type": "int",
+          "required": false,
+          "default": "1"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        },
+        {
+          "name": "modifiers",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "Click at (x, y) in the target's frame (screen mode: current cursor position when omitted).",
+      "returns": "dict",
+      "source_line": 232
+    },
+    {
+      "name": "double_click",
+      "params": [
+        {
+          "name": "x",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "y",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Double left click at (x, y).",
+      "returns": "dict",
+      "source_line": 241
+    },
+    {
+      "name": "mouse_move",
+      "params": [
+        {
+          "name": "x",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "y",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Move the mouse to (x, y) (hover). Background mode sends WM_MOUSEMOVE without moving the cursor.",
+      "returns": "dict",
+      "source_line": 246
+    },
+    {
+      "name": "mouse_down",
+      "params": [
+        {
+          "name": "button",
+          "type": "str",
+          "required": false,
+          "default": "'left'"
+        },
+        {
+          "name": "x",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "y",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Press and hold a mouse button (optionally at x, y). Release it with mouse_up.",
+      "returns": "dict",
+      "source_line": 251
+    },
+    {
+      "name": "mouse_up",
+      "params": [
+        {
+          "name": "button",
+          "type": "str",
+          "required": false,
+          "default": "'left'"
+        },
+        {
+          "name": "x",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "y",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Release a mouse button (optionally at x, y).",
+      "returns": "dict",
+      "source_line": 257
+    },
+    {
+      "name": "drag",
+      "params": [
+        {
+          "name": "start_x",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "start_y",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "x",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "y",
+          "type": "float",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "button",
+          "type": "str",
+          "required": false,
+          "default": "'left'"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        },
+        {
+          "name": "duration",
+          "type": "float",
+          "required": false,
+          "default": "0.6"
+        },
+        {
+          "name": "modifiers",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "hold",
+          "type": "float",
+          "required": false,
+          "default": "0.15"
+        }
+      ],
+      "doc": "Press at (start_x, start_y), hold `hold` seconds, glide to (x, y) over `duration` seconds,",
+      "returns": "dict",
+      "source_line": 263
+    },
+    {
+      "name": "scroll",
+      "params": [
+        {
+          "name": "x",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "y",
+          "type": "float | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "direction",
+          "type": "str",
+          "required": false,
+          "default": "'down'"
+        },
+        {
+          "name": "amount",
+          "type": "int",
+          "required": false,
+          "default": "3"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        }
+      ],
+      "doc": "Scroll the wheel at (x, y): direction up | down | left | right, amount in notches (one wheel",
+      "returns": "dict",
+      "source_line": 276
+    },
+    {
+      "name": "type_text",
+      "params": [
+        {
+          "name": "text",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        },
+        {
+          "name": "control",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "Type text as keystrokes (any Unicode; newlines press Enter) into the focused control, or into",
+      "returns": "dict",
+      "source_line": 284
+    },
+    {
+      "name": "key",
+      "params": [
+        {
+          "name": "keys",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "repeat",
+          "type": "int",
+          "required": false,
+          "default": "1"
+        },
+        {
+          "name": "hold",
+          "type": "float",
+          "required": false,
+          "default": "0.0"
+        },
+        {
+          "name": "window",
+          "type": "Window",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "mode",
+          "type": "str",
+          "required": false,
+          "default": "'auto'"
+        },
+        {
+          "name": "control",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "Press a key or chord: \"enter\", \"ctrl+s\", \"alt+f4\", \"win+r\", \"shift+tab\", \"f5\", \"a\".",
+      "returns": "dict",
+      "source_line": 295
+    },
+    {
+      "name": "set_text",
+      "params": [
+        {
+          "name": "text",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "window",
+          "type": "str | int",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "control",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "Replace the whole text of an edit control (the focused one, or `control`) in one step: the way to",
+      "returns": "dict",
+      "source_line": 304
+    },
+    {
+      "name": "window_action",
+      "params": [
+        {
+          "name": "window",
+          "type": "str | int",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "action",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "x",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "y",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "width",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "height",
+          "type": "int | None",
+          "required": false,
+          "default": "None"
+        }
+      ],
+      "doc": "focus | minimize | maximize | restore | show | show_noactivate | hide | close | move | resize |",
+      "returns": "dict",
+      "source_line": 314
+    },
+    {
+      "name": "clipboard_read",
+      "params": [],
+      "doc": "The clipboard's text (and the file paths when files were copied).",
+      "returns": "dict",
+      "source_line": 322
+    },
+    {
+      "name": "clipboard_write",
+      "params": [
+        {
+          "name": "text",
+          "type": "str",
+          "required": true,
+          "default": null
+        }
+      ],
+      "doc": "Put text on the clipboard. With key(\"ctrl+v\") it enters a block of text at the cursor in one step,",
+      "returns": "dict",
+      "source_line": 337
+    },
+    {
+      "name": "run_command",
+      "params": [
+        {
+          "name": "command",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "shell",
+          "type": "str",
+          "required": false,
+          "default": "'powershell'"
+        },
+        {
+          "name": "cwd",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "timeout",
+          "type": "float",
+          "required": false,
+          "default": "120"
+        }
+      ],
+      "doc": "Run a command with this server's privileges (admin when elevated) and return its output.",
+      "returns": "dict",
+      "source_line": 350
+    },
+    {
+      "name": "launch",
+      "params": [
+        {
+          "name": "target",
+          "type": "str",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "arguments",
+          "type": "str",
+          "required": false,
+          "default": "''"
+        },
+        {
+          "name": "cwd",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "elevated",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        },
+        {
+          "name": "show",
+          "type": "str",
+          "required": false,
+          "default": "'normal'"
+        }
+      ],
+      "doc": "Open an app, file, folder or URL like the Run dialog. elevated=True asks for admin (no prompt when",
+      "returns": "dict",
+      "source_line": 357
+    },
+    {
+      "name": "list_processes",
+      "params": [
+        {
+          "name": "query",
+          "type": "str | None",
+          "required": false,
+          "default": "None"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "required": false,
+          "default": "200"
+        }
+      ],
+      "doc": "Running processes (pid, name, exe, user, memory MB), filtered by name/exe substring.",
+      "returns": "dict",
+      "source_line": 365
+    },
+    {
+      "name": "kill_process",
+      "params": [
+        {
+          "name": "pid",
+          "type": "int",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "tree",
+          "type": "bool",
+          "required": false,
+          "default": "False"
+        }
+      ],
+      "doc": "Terminate a process (and its children with tree=True). Elevated processes need an elevated server.",
+      "returns": "dict",
+      "source_line": 370
+    },
+    {
+      "name": "playwright_env",
+      "params": [],
+      "doc": "Playwright scripts against ok-use's own persistent browser (the way for web tasks that do not need",
+      "returns": "dict",
+      "source_line": 386
+    },
+    {
+      "name": "wait",
+      "params": [
+        {
+          "name": "seconds",
+          "type": "float",
+          "required": false,
+          "default": "1.0"
+        }
+      ],
+      "doc": "Wait (up to 60 s), e.g. for an app to load before the next screenshot.",
+      "returns": "dict",
+      "source_line": 395
+    },
+    {
+      "name": "batch",
+      "params": [
+        {
+          "name": "steps",
+          "type": "list[dict]",
+          "required": true,
+          "default": null
+        },
+        {
+          "name": "stop_on_error",
+          "type": "bool",
+          "required": false,
+          "default": "True"
+        }
+      ],
+      "doc": "Run several ok-use tools in ONE call, in order. Use it for every sequence you can predict: fill a",
+      "returns": "list",
+      "source_line": 401
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "ok-use",
+  "label": "ok-use (ok-oldking/ok-use)",
+  "enabled": false,
+  "skipReason": "Not installed by decision (its setup rewrites three agent configs and leaves a resident service). The 31-tool row set is measured statically from the frozen snapshot; only enable this peer after installing the exact commit recorded in bench/peers/ok-use/SOURCE.json.",
+  "transport": {
+    "kind": "stdio",
+    "command": "uv",
+    "args": ["run", "--python", "3.12", "python", "-m", "ok_use"],
+    "cwd": "."
+  },
+  "surface": {
+    "kind": "tools",
+    "tool": null,
+    "source": "bench/peers/ok-use/tools.static.json",
+    "expectCount": 31
+  },
+  "notes": "One tool per action (31 @tool() functions in ok_use/server.py). Frozen at commit 1d83c487; see SOURCE.json."
+}

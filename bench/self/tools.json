@@ -1,0 +1,411 @@
+{
+  "source": "src/schema/tools.json",
+  "schemaVersion": "0.1.0",
+  "count": 19,
+  "tools": [
+    {
+      "name": "wpm_windows",
+      "actions": [
+        "windows"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": []
+    },
+    {
+      "name": "wpm_click",
+      "actions": [
+        "click"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_screenshot",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "window_obscured",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_type",
+      "actions": [
+        "type"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "ambiguous_target",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_focus",
+      "actions": [
+        "focus"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "ambiguous_target",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_status",
+      "actions": [
+        "status"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": []
+    },
+    {
+      "name": "wpm_snapshot",
+      "actions": [
+        "snapshot"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "stale_snapshot",
+        "uia_probe_failed",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_screenshot",
+      "actions": [
+        "screenshot"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_preview",
+      "actions": [
+        "preview"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "engine_busy",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "unreachable",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_get",
+      "actions": [
+        "get"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "ambiguous_target",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "stale_snapshot",
+        "subagent_denied",
+        "uia_probe_failed",
+        "unreachable",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_wait",
+      "actions": [
+        "wait"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "ambiguous_target",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "uia_probe_failed",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_launch",
+      "actions": [
+        "launch"
+      ],
+      "policy_level_max": 1,
+      "refusal_codes": [
+        "action_failed",
+        "app_launch_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_clipboard",
+      "actions": [
+        "read",
+        "write"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "engine_busy",
+        "paused",
+        "policy_denied",
+        "stale_screenshot",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_window",
+      "actions": [
+        "minimize",
+        "move",
+        "resize",
+        "restore",
+        "topmost"
+      ],
+      "policy_level_max": 3,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_key",
+      "actions": [
+        "key"
+      ],
+      "policy_level_max": 1,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "user_active",
+        "window_unavailable",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_scroll",
+      "actions": [
+        "scroll"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "unreachable",
+        "window_unavailable",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_hover",
+      "actions": [
+        "hover"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "elevated_target",
+        "engine_busy",
+        "hover_unavailable",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "unreachable",
+        "window_unavailable",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_drag",
+      "actions": [
+        "drag"
+      ],
+      "policy_level_max": 4,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "window_obscured",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_mouse",
+      "actions": [
+        "mouse"
+      ],
+      "policy_level_max": 1,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "mouse_inject_unavailable",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "user_active",
+        "worker_wedged"
+      ]
+    },
+    {
+      "name": "wpm_sequence",
+      "actions": [
+        "sequence"
+      ],
+      "policy_level_max": 1,
+      "refusal_codes": [
+        "action_failed",
+        "app_consent_denied",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
+      ]
+    }
+  ]
+}
