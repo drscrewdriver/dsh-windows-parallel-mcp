@@ -360,6 +360,22 @@ function Invoke-WpmAction {
     return $result
   }
 
+  # ---- task_51: THE SECURE DESKTOP IS NOT OURS -------------------------------------------------
+  # While a UAC prompt, Ctrl+Alt+Del or the lock screen is up, input goes to a different desktop that
+  # this process cannot open. Refusing HERE -- before a target is measured -- keeps every downstream
+  # fact honest ("nothing was attempted") and gives the caller the one code it can act on. STATUS is
+  # exempt on purpose: it is the call that tells the caller what is wrong, and it is how needsHuman is
+  # read; refusing it would make "ask for help" impossible.
+  if ($Action -ne 'status') {
+    $desk = Get-WpmInputDesktopInfo
+    if ($desk.needsHuman) {
+      $result.refusal = 'needs_human'
+      $result.reason = $script:WpmRefusals.needs_human + ' [' + $desk.reason + ']'
+      $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+      return $result
+    }
+  }
+
   # A QUERY IS NOT AN ACTION, and this branch is early on purpose. It used to sit inside the action
   # chain, where 'status' fell through to the UIA branch and INVOKED the pattern it found -- a call
   # whose entire purpose is to report state would click a control. It is also placed before the

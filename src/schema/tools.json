@@ -258,6 +258,12 @@
       "layer": "decision",
       "summary": "appConsentMode is 'allowlist' and the target executable is neither on appConsentAllow nor the current foreground window, so the write was refused before the worker. Reads are never filtered. The next step is the owner's: add the exact exe to the allowlist, or bring the window to the foreground yourself",
       "uncoveredReason": "host-emitted: requires appConsentMode=\"allowlist\" and a target that is neither listed nor foreground. Proven by test/plugin-test.mjs; the engine never sees this code."
+    },
+    {
+      "code": "needs_human",
+      "layer": "runtime",
+      "summary": "the input desktop is secure (UAC / lock screen), so a person has to answer it",
+      "uncoveredReason": "provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), which a gate must not do. The ORDERING is asserted structurally instead: scripts/check-needs-human.mjs proves needs_human is returned before any input primitive and that status is exempt."
     }
   ],
   "tools": [
@@ -375,31 +381,32 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "unreachable",
-        "uia_tree_empty",
-        "uia_probe_failed",
-        "terminal_no_door",
-        "stale_snapshot",
-        "stale_screenshot",
         "action_failed",
-        "restore_failed",
-        "takeover_unavailable",
-        "keyinject_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy",
-        "window_changed",
-        "window_obscured",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_screenshot",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "window_obscured",
+        "worker_wedged"
       ]
     },
     {
@@ -493,30 +500,31 @@
       },
       "notes_0_6_0": "0.6.0 adds readback + caretPosition and changes nothing in this refusals list: disabled targets, focus movement and a mismatching readback are reported in detail/effect, not as new codes -- they are states of the target, not errors in the call.",
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "unreachable",
-        "uia_tree_empty",
-        "uia_probe_failed",
-        "ambiguous_target",
-        "terminal_no_door",
         "action_failed",
-        "restore_failed",
-        "takeover_unavailable",
-        "keyinject_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy",
-        "stale_snapshot",
-        "window_changed",
-        "subagent_denied",
+        "ambiguous_target",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "worker_wedged"
       ]
     },
     {
@@ -581,29 +589,30 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "unreachable",
-        "uia_tree_empty",
-        "uia_probe_failed",
-        "ambiguous_target",
-        "terminal_no_door",
         "action_failed",
-        "restore_failed",
-        "takeover_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy",
-        "stale_snapshot",
-        "window_changed",
-        "subagent_denied",
+        "ambiguous_target",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "restore_failed",
+        "stale_snapshot",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "terminal_no_door",
+        "uia_probe_failed",
+        "uia_tree_empty",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "worker_wedged"
       ]
     },
     {
@@ -682,14 +691,15 @@
         "additionalProperties": false
       },
       "refusals": [
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
         "no_hwnd",
         "paused",
-        "uia_probe_failed",
-        "stale_snapshot",
         "policy_denied",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy"
+        "stale_snapshot",
+        "uia_probe_failed",
+        "worker_wedged"
       ]
     },
     {
@@ -746,12 +756,13 @@
         "additionalProperties": false
       },
       "refusals": [
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
         "no_hwnd",
         "paused",
         "policy_denied",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy"
+        "worker_wedged"
       ]
     },
     {
@@ -787,12 +798,13 @@
         "additionalProperties": false
       },
       "refusals": [
+        "engine_busy",
+        "needs_human",
         "no_hwnd",
         "paused",
-        "unreachable",
         "policy_denied",
-        "worker_wedged",
-        "engine_busy"
+        "unreachable",
+        "worker_wedged"
       ]
     },
     {
@@ -845,19 +857,20 @@
         "additionalProperties": false
       },
       "refusals": [
+        "ambiguous_target",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
         "no_hwnd",
         "paused",
-        "stale_snapshot",
-        "ambiguous_target",
-        "unreachable",
-        "invalid_argument",
-        "uia_probe_failed",
         "policy_denied",
-        "worker_wedged",
-        "engine_busy",
+        "stale_snapshot",
         "subagent_denied",
-        "approval_denied",
-        "approval_unavailable"
+        "uia_probe_failed",
+        "unreachable",
+        "worker_wedged"
       ]
     },
     {
@@ -924,17 +937,18 @@
         "additionalProperties": false
       },
       "refusals": [
+        "ambiguous_target",
+        "approval_denied",
+        "approval_unavailable",
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
         "no_hwnd",
         "paused",
-        "ambiguous_target",
-        "invalid_argument",
-        "uia_probe_failed",
         "policy_denied",
-        "worker_wedged",
-        "engine_busy",
         "subagent_denied",
-        "approval_denied",
-        "approval_unavailable"
+        "uia_probe_failed",
+        "worker_wedged"
       ]
     },
     {
@@ -1168,23 +1182,24 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "keyinject_unavailable",
-        "takeover_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied",
-        "window_unavailable"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "keyinject_unavailable",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "user_active",
+        "window_unavailable",
+        "worker_wedged"
       ]
     },
     {
@@ -1244,20 +1259,21 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "unreachable",
-        "window_unavailable",
-        "policy_denied",
-        "invalid_argument",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "unreachable",
+        "window_unavailable",
+        "worker_wedged"
       ]
     },
     {
@@ -1301,18 +1317,19 @@
         "additionalProperties": false
       },
       "refusals": [
+        "action_failed",
+        "app_consent_denied",
+        "elevated_target",
+        "engine_busy",
+        "hover_unavailable",
+        "invalid_argument",
+        "needs_human",
         "no_hwnd",
         "paused",
-        "elevated_target",
-        "unreachable",
-        "hover_unavailable",
-        "window_unavailable",
         "policy_denied",
-        "invalid_argument",
-        "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "app_consent_denied"
+        "unreachable",
+        "window_unavailable",
+        "worker_wedged"
       ]
     },
     {
@@ -1400,24 +1417,25 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "unreachable",
-        "takeover_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "window_changed",
-        "window_obscured",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "unreachable",
+        "user_active",
+        "window_changed",
+        "window_obscured",
+        "worker_wedged"
       ]
     },
     {
@@ -1490,22 +1508,23 @@
         "additionalProperties": false
       },
       "refusals": [
-        "no_hwnd",
-        "paused",
-        "elevated_target",
-        "takeover_unavailable",
-        "mouse_inject_unavailable",
-        "takeover_aborted",
-        "policy_denied",
-        "user_active",
-        "invalid_argument",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "elevated_target",
+        "engine_busy",
+        "invalid_argument",
+        "mouse_inject_unavailable",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "takeover_aborted",
+        "takeover_unavailable",
+        "user_active",
+        "worker_wedged"
       ]
     },
     {
@@ -1537,17 +1556,18 @@
         "additionalProperties": false
       },
       "refusals": [
-        "paused",
-        "invalid_argument",
-        "policy_denied",
-        "no_hwnd",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "engine_busy",
+        "invalid_argument",
+        "needs_human",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
       ]
     },
     {
@@ -1605,6 +1625,18 @@
       },
       "expect": "no_hwnd",
       "note": "A handle that does not identify a live window. Measured, no window is touched."
+    },
+    {
+      "id": "secure-desktop-needs-human",
+      "mode": "none",
+      "tool": "wpm_click",
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100
+      },
+      "expect": "needs_human",
+      "note": "NOT covered by an executable case on purpose: provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), and a gate must not lock the owner out to test a refusal. The behaviour is pinned structurally instead -- scripts/check-needs-human.mjs asserts the code is returned before ANY input primitive, and that wpm_status is exempt so the caller can still read the verdict."
     },
     {
       "id": "click-stale-shot",

@@ -38,6 +38,9 @@ Set-StrictMode -Version 2.0
 # Refusal codes are a closed set on purpose. A generic 'failed' would make the product unable to
 # tell the model why, which is the one thing R3.2 forbids: 'bottoms out to a canned message'.
 $script:WpmRefusals = @{
+  # task_51: the input desktop is not the user's desk (UAC prompt / Ctrl+Alt+Del / lock screen). This is
+  # not "no target" and not "paused": a person has to answer it, and no input we send can reach it.
+  needs_human = 'the input desktop is a secure desktop (UAC prompt, Ctrl+Alt+Del or the lock screen); a person has to answer it, and nothing this process sends can reach it'
   no_hwnd              = 'no target hwnd supplied; refuse rather than guess from screen coordinates'
   paused               = 'owner paused input; server-side refusal, not a prompt-level hint'
   elevated_target      = 'target runs at a higher integrity level; a non-elevated process cannot send it synthetic input (UIPI blocks writes), so click/type/focus/window-write are refused. Read-only actions (windows, status, snapshot, screenshot, preview) are NOT blocked -- UI Automation reads and BitBlt capture work across integrity levels -- so they are served here rather than refused. Next step: to write to it, turn on elevationHelper in settings (a High-IL helper process is started through one UAC consent and sends the messages on this process''s behalf) or run the host elevated; to read it, call a read-only action'

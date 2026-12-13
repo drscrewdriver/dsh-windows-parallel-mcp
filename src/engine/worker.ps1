@@ -87,6 +87,9 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
       }
       'status' {
         $st = Get-WpmStatus
+        # task_51: the input desktop travels with status, because "the machine needs a person" is the
+        # fact a caller cannot get from anywhere else and the one that explains every failed action.
+        $st.desktop = Get-WpmInputDesktopInfo
         return @{ ok = $true; result = $st }
       }
       'overlay' {

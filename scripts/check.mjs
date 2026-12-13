@@ -224,6 +224,15 @@ pass = run('elevation helper invariants (static, self-tested)', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// task_51: the secure-desktop refusal cannot be provoked by a gate (that would mean locking the owner
+// out to prove a refusal), so its two testable halves are pinned structurally: the probe reads the
+// input-desktop NAME, the refusal is returned BEFORE any primitive, status stays exempt, and the pure
+// name->verdict table is RUN for every row. The probe also reports this session's own desktop (a read).
+pass = run('secure desktop needs a person (probe + refusal order)', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-needs-human.mjs'], { encoding: 'utf8', timeout: 120000 });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The two process-level suites cost about a second each (one PowerShell start). They belong in the
 // gate because a broken protocol or a broken projection is exactly as fatal as a syntax error, and
 // because a test that only runs when someone remembers to run it is not a gate.

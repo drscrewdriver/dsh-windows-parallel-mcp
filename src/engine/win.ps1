@@ -52,6 +52,14 @@ public static class WpmWin
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    // SECURE-DESKTOP DETECTION (task_51). The input desktop is the one receiving input RIGHT NOW; while a
+    // UAC prompt, Ctrl+Alt+Del or the lock screen is up it is "Winlogon" (or "Screensaver"), and no
+    // ordinary process can read or act on it. Opening it is also how this is *detected*: an access
+    // denial on OpenInputDesktop means the current desktop is not ours to touch.
+    [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool CloseDesktop(IntPtr h);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder info, int len, out int needed);
+    [DllImport("user32.dll")] public static extern IntPtr GetThreadDesktop(uint threadId);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
@@ -2825,5 +2833,87 @@ function Get-WpmPreviewAt {
     return @{ ok = $false; outside = $false; atPoint = $false; name = ''; controlType = ''
       automationId = ''; rect = @{ left = 0; top = 0; right = 0; bottom = 0 }
       reason = 'the point probe threw: ' + $_.Exception.Message }
+  }
+}
+
+# ---- INPUT-DESKTOP / SECURE-DESKTOP PROBE (task_51) -----------------------------------------
+# WHY A NAME AND NOT A HANDLE. The desktop receiving input has a NAME -- "Default" when the user is
+# working, "Winlogon" during a UAC prompt / Ctrl+Alt+Del / the lock screen, "Screensaver" while it is
+# locked. The name is the whole fact this engine needs, and it is readable without touching anything:
+# OpenInputDesktop is a READ (it does not switch desktops), so this probe is safe to run on every call.
+#
+# WHY AN ACCESS DENIAL IS ALSO AN ANSWER. With a secure desktop up, OpenInputDesktop fails with
+# ERROR_ACCESS_DENIED for a normal process. That is not "unknown": it is the strongest evidence
+# available that the current desktop is not ours, and treating it as success would be the bug.
+function Get-WpmInputDesktopInfo {
+  $out = @{
+    name = ''
+    secure = $false
+    needsHuman = $false
+    reason = ''
+    canOpen = $false
+  }
+  $h = [WpmWin]::OpenInputDesktop(0, $false, 0x0001)  # DESKTOP_READOBJECTS only
+  if ($h -eq [IntPtr]::Zero) {
+    $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    $out.canOpen = $false
+    $out.secure = $true
+    $out.needsHuman = $true
+    $out.name = 'unknown-secure'
+    $out.reason = "OpenInputDesktop failed (win32=$err); the input desktop is not readable by this process, which is what a secure desktop looks like"
+    return $out
+  }
+  try {
+    $sb = New-Object System.Text.StringBuilder 256
+    $needed = 0
+    # UOI_NAME = 2
+    if (-not [WpmWin]::GetUserObjectInformation($h, 2, $sb, 512, [ref]$needed)) {
+      $out.canOpen = $true
+      $out.secure = $true
+      $out.needsHuman = $true
+      $out.name = 'unknown-secure'
+      $out.reason = 'the input desktop opened but its name could not be read'
+      return $out
+    }
+    $name = $sb.ToString()
+    $out.canOpen = $true
+    $out.name = $name
+    $v = Get-WpmDesktopVerdict -Name $name
+    $out.secure = $v.secure
+    $out.needsHuman = $v.needsHuman
+    $out.reason = $v.reason
+    return $out
+  } finally {
+    [void][WpmWin]::CloseDesktop($h)
+  }
+}
+
+# THE ONE MAPPING from a desktop name to a verdict. Kept separate (and pure) so a test can assert the
+# whole table without a secure desktop on the machine -- the only way to test the interesting rows.
+#   Default / (empty)      -> the user's desk; the engine may act
+#   Winlogon               -> UAC prompt, Ctrl+Alt+Del, lock screen: needs a person, not a click
+#   Screensaver            -> locked; same answer
+#   anything else          -> a desktop this product does not know; refuse rather than guess
+function Get-WpmDesktopVerdict {
+  param([string]$Name = '')
+  $n = ([string]$Name).Trim()
+  if ($n -eq '' -or $n -ieq 'Default') {
+    return @{ secure = $false; needsHuman = $false; reason = '' }
+  }
+  if ($n -ieq 'Winlogon') {
+    return @{
+      secure = $true; needsHuman = $true
+      reason = 'the input desktop is Winlogon (a UAC prompt, Ctrl+Alt+Del or the lock screen); a person has to answer it -- this process cannot act there, and pretending otherwise would be a click into nothing'
+    }
+  }
+  if ($n -ieq 'Screensaver') {
+    return @{
+      secure = $true; needsHuman = $true
+      reason = 'the session is locked (input desktop is Screensaver); a person has to unlock it'
+    }
+  }
+  return @{
+    secure = $true; needsHuman = $true
+    reason = "the input desktop is '$n', which is not the user's default desk; refusing rather than guessing"
   }
 }
