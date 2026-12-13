@@ -67,7 +67,18 @@ try {
   const monitorsBranch = (list.result?.tools?.[0]?.inputSchema?.oneOf ?? []).find((b) => b.properties?.action?.const === 'monitors');
   ok('monitors is an action on the wire', !!monitorsBranch);
   ok('monitors takes no required argument', (monitorsBranch?.required ?? []).filter((x) => x !== 'action').length === 0);
-  ok('src/schema/tools.json declares 20 tools (a new one is a contract change)', schema.tools.length === 20, String(schema.tools.length));
+  // 0.33.0: 21 -- handoff joined the surface. The assertion stays a hard count on purpose: a tool that
+  // appears without this line being updated is a contract change nobody reviewed.
+  ok('src/schema/tools.json declares 21 tools (a new one is a contract change)', schema.tools.length === 21, String(schema.tools.length));
+  // 0.33.0 (task_40): the ownership face must survive the MCP projection too. It travels as
+  // structuredContent -- the same object the host tool returns -- so a client that reads the wire
+  // (rather than the rendered text) sees who held the desktop without parsing a sentence.
+  const lease = await call('wpm', { action: 'handoff', op: 'status' });
+  const leaseObj = lease.result?.structuredContent ?? {};
+  ok('MCP: wpm_handoff status answers', leaseObj.ok === true, textOf(lease).slice(0, 90));
+  ok('MCP: the ownership face rides in structuredContent',
+    typeof leaseObj.owner === 'string' && typeof leaseObj.lastHumanAt === 'number' && typeof leaseObj.lastAgentAt === 'number',
+    JSON.stringify({ owner: leaseObj.owner, lastHumanAt: leaseObj.lastHumanAt, lastAgentAt: leaseObj.lastAgentAt }));
 
   // ---- wpm_monitors ------------------------------------------------------------------------
   const mon = await call('wpm', { action: 'monitors' });

@@ -9,7 +9,7 @@
 # lines) and TS-1 in findings.md chose it for that reason -- not for elegance.
 #
 # THE PROTOCOL IS THE PRODUCT'S UNDERPINNING, so it is deliberately boring and total:
-#   request   {"id":"<string>","action":"windows|click|type|focus|status", ...args}
+#   request   {"id":"<string>","action":"windows|click|type|focus|status|handoff", ...args}
 #   response  {"id":"<string>","ok":true,"result":{...}}
 #             {"id":"<string>","ok":false,"error":"<message>","code":"<refusal-or-empty>"}
 #
@@ -35,6 +35,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $EngineRoot = $PSScriptRoot
 . (Join-Path $EngineRoot 'engine.ps1')
+. (Join-Path $EngineRoot 'handoff.ps1')
 
 function Write-Response([string]$Id, $Payload) {
   # Two-step because ConvertTo-Json is the only reliable serializer here, and because a response
@@ -66,6 +67,16 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
   # and the catch that turns a throw into an error response); this function owns the action and
   # returns the payload, or $null when nothing was produced.
   switch ($action) {
+      'handoff' {
+        # WHO IS DRIVING (task_38). Three verbs over one file-backed lease: hold | release | status.
+        # The ttl is clamped in handoff.ps1, and expiry is enforced on read there -- this branch only
+        # forwards the request, so the rules live in one place.
+        # The protocol envelope is { ok, result } for EVERY action; the lease rides inside `result`
+        # (and the loop additionally stamps the effective lease on the envelope for the host's
+        # ownership face). Returning the payload bare here made format() see no result at all.
+        $r = Invoke-WpmHandoff -Op ([string](Get-Arg $req 'op' 'status')) -TtlMs (Get-Arg $req 'ttlMs' $null)
+        return @{ ok = [bool]$r.ok; result = $r }
+      }
       'windows' {
         $list = @(Get-WpmWindowList)
         return @{ ok = $true; result = @{ windows = $list; count = $list.Count } }
@@ -542,6 +553,14 @@ while ($true) {
       # The `id` belongs to the protocol, not to the action, so the dispatch function does not carry it.
       # Put it back HERE rather than inside every case: one place to get the correlation right.
       $payload['id'] = $id
+      # The ownership face (task_40) rides on EVERY response, so a caller of any action can see who
+      # held the desktop when it ran. One state-file read, and a broken file must never fail an action
+      # that already succeeded -- the envelope is a report, not a prerequisite.
+      # The handoff action already answered with the lease it acted on -- overwriting it with a second
+      # read would erase the `autoReleased` flag that read is supposed to report.
+      try {
+        if (-not $payload.ContainsKey('lease')) { $payload['lease'] = Get-WpmHandoffSummary (Read-WpmHandoffEffective) }
+      } catch { }
       Write-Response $id $payload
     }
   } catch {

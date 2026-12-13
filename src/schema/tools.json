@@ -29,7 +29,8 @@
       "wpm_hover": "hover",
       "wpm_drag": "drag",
       "wpm_mouse": "mouse",
-      "wpm_sequence": "sequence"
+      "wpm_sequence": "sequence",
+      "wpm_handoff": "handoff"
     },
     "extraWorkerActions": [
       {
@@ -290,7 +291,8 @@
         "additionalProperties": false
       },
       "refusals": [],
-      "noRefusalReason": "pure enumeration with no target and no arguments: the engine calls EnumDisplayMonitors and GetDpiForMonitor, which cannot act on a window, so there is nothing for a policy level to refuse. The answer is never empty -- a machine where the enumeration fails entirely still yields one rectangle covering the virtual screen, because 'no monitor' is a worse answer than 'one monitor, possibly the whole desktop'."    },
+      "noRefusalReason": "pure enumeration with no target and no arguments: the engine calls EnumDisplayMonitors and GetDpiForMonitor, which cannot act on a window, so there is nothing for a policy level to refuse. The answer is never empty -- a machine where the enumeration fails entirely still yields one rectangle covering the virtual screen, because 'no monitor' is a worse answer than 'one monitor, possibly the whole desktop'."
+    },
     {
       "name": "wpm_click",
       "action": "click",
@@ -721,7 +723,9 @@
           },
           "region": {
             "type": "array",
-            "items": { "type": "number" },
+            "items": {
+              "type": "number"
+            },
             "minItems": 4,
             "maxItems": 4,
             "description": "screenshot only: crop to [x, y, width, height] in SCREEN pixels before writing. Clamped to the frame; the rectangle really taken returns in regionApplied."
@@ -1547,6 +1551,48 @@
         "approval_unavailable",
         "app_consent_denied"
       ]
+    },
+    {
+      "name": "wpm_handoff",
+      "action": "handoff",
+      "engine": "Invoke-WpmHandoff",
+      "level": 4,
+      "worstLevel": 2,
+      "levelFor": {
+        "status": 4,
+        "hold": 2,
+        "release": 2
+      },
+      "description": "Who is driving this desktop right now: hold takes the lease for a person, release hands it back, status reads it. A held lease is what makes the agent's calls answer handoff_active instead of queueing behind a human who is mid-action; the TTL expires it automatically, and an expiring read reports autoReleased so the transition is never silent. Read-only for status; hold/release only touch the lease file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "hold",
+              "release",
+              "status"
+            ],
+            "default": "status",
+            "description": "hold: a person takes the desktop for ttlMs (default 600000, clamped 1000-3600000). release: hand it back now. status: read the lease without changing it."
+          },
+          "ttlMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3600000,
+            "description": "hold only: how long the person's lease lasts. Out-of-range values are clamped by the engine, and the clamp is reported in the lease it returns."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "refusals": [
+        "paused",
+        "policy_denied",
+        "engine_busy"
+      ],
+      "noRefusalReason": "There is no target window, so nothing can be dead, obscured or elevated. The three declared codes are the ones that can still happen before or around the worker: the paused switch, the policy rung (hold/release are graded as write, status as read), and a wedged/over-subscribed worker."
     }
   ],
   "refusalCases": [
@@ -2271,6 +2317,19 @@
       },
       "expect": "ambiguous_target",
       "note": "Two elements answering to the name being waited on. Waiting cannot resolve that, so it is refused immediately instead of polling for 3 seconds and then timing out."
+    },
+    {
+      "id": "handoff-hold-policy-ceiling",
+      "mode": "decision",
+      "tool": "wpm_handoff",
+      "facts": {
+        "action": "handoff",
+        "op": "hold",
+        "policy": "readonly",
+        "requiredLevel": 2
+      },
+      "expect": "policy_denied",
+      "note": "The lease is graded as a WRITE (hold/release = L2), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable."
     }
   ]
 }

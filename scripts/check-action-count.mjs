@@ -30,9 +30,9 @@ const ROOT = join(HERE, '..');
 /** number word -> value. Both scripts and prose use these; no digit forms are accepted as claims. */
 const WORDS = {
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
-  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, 'twenty-one': 21,
   '十一': 11, '十二': 12, '十三': 13, '十四': 14, '十五': 15, '十六': 16,
-  '十七': 17, '十八': 18, '十九': 19, '二十': 20,
+  '十七': 17, '十八': 18, '十九': 19, '二十': 20, '二十一': 21,
 };
 
 /** The seven prose faces, in the order a reader meets them. */
@@ -52,7 +52,8 @@ const ACTION_ANCHOR = /actions?\b|动作|个 action/i;
 /** Every number-word occurrence in `text`, with enough context to classify it. */
 export function findNumberClaims(text) {
   const out = [];
-  const re = /\b(eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b|(十[一二三四五六七八九]|二十)个/gi;
+  // Longest-first: `twenty-one` must win over `twenty`, or every 21 reads as a 20.
+  const re = /\b(eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty-one|twenty)\b|(十[一二三四五六七八九]|二十一|二十)个/gi;
   let m;
   while ((m = re.exec(text)) !== null) {
     const word = (m[1] || m[2]).replace(/个$/, '').toLowerCase();

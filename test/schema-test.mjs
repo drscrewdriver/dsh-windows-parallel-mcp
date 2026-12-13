@@ -69,11 +69,14 @@ if (!schema.stance || !schema.stance.inputQueue || !schema.stance.cursor) fail('
 // Grown with the contract, and the growth is the point of listing it here at all: 0.5.0 added three read
 // actions, 0.7.0 added three desktop actions, 0.25.0 added the six level-admitted primitives, and
 // 0.26.0 added two reads that answer a question the table answers expensively (get: one property of one
-// element; wait: poll a condition instead of sleeping a guess; 0.32.0 added monitors, the same enumeration the rail layout uses). The set a model can reach is twenty.
+// element; wait: poll a condition instead of sleeping a guess; 0.32.0 added monitors, the same enumeration the rail layout uses). The set a model can reach is twenty-one (0.33.0 added handoff, the person's lease).
 // An extra name here is a contract change; a missing one is a tool nothing can call.
 const EXPECTED = ['wpm_windows', 'wpm_monitors', 'wpm_click', 'wpm_type', 'wpm_focus', 'wpm_status', 'wpm_snapshot',
   'wpm_screenshot', 'wpm_preview', 'wpm_get', 'wpm_wait', 'wpm_launch', 'wpm_clipboard', 'wpm_window',
-  'wpm_scroll', 'wpm_hover', 'wpm_key', 'wpm_drag', 'wpm_mouse', 'wpm_sequence'];
+  'wpm_scroll', 'wpm_hover', 'wpm_key', 'wpm_drag', 'wpm_mouse', 'wpm_sequence',
+  // 0.33.0: the person's lease. It names no window, which is why it is the one action whose argument
+  // is an ownership verb rather than a target.
+  'wpm_handoff'];
 const names = schema.tools.map((t) => t.name);
 for (const n of EXPECTED) if (!names.includes(n)) fail(`missing tool '${n}'`);
 for (const n of names) if (!EXPECTED.includes(n)) fail(`unexpected tool '${n}' (the surface is fixed at ${EXPECTED.length}; adding one is a contract change)`);

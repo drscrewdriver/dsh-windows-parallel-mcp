@@ -16,7 +16,10 @@ export type WpmAction =
   // and is refused rather than downgraded when that level is not permitted: `scroll`/`hover` are L4
   // (message door, no cursor), `key`/`drag`/`mouse` are L1 (synthetic input), and `sequence` is a batch
   // judged by its loudest step.
-  | 'scroll' | 'hover' | 'key' | 'drag' | 'mouse' | 'sequence';
+  | 'scroll' | 'hover' | 'key' | 'drag' | 'mouse' | 'sequence'
+  // 0.33.0: the person's lease. `hold` takes the desktop for a human, `release` hands it back, and
+  // `status` reads it. It is the one action whose SUBJECT is ownership rather than a target window.
+  | 'handoff';
 
 /** clipboard's `op`. */
 export type WpmClipboardOp = 'read' | 'write';
@@ -170,6 +173,8 @@ export interface WpmArgs {
   maxElements?: number;
   interactableOnly?: boolean;
   sinceSnapId?: string;
+  /** handoff+hold only (0.33.0): lease length in ms, clamped by the engine to 1000-3600000. */
+  ttlMs?: number;
   /** snapshot only: re-walk from the element behind this label (0 = the window). */
   root?: number;
   /** snapshot only: stop this many levels below `root` (0 = no bound). */
@@ -272,6 +277,17 @@ export interface WpmResult {
   imageRef?: { attachmentId: string; mediaType: string; bytes: number; width: number; height: number; name?: string };
   // ---- preview ----
   preview?: { x: number; y: number; name: string; controlType: string; automationId: string };
+  // ---- 0.33.0 ownership face (present on every result that reached the engine) ----
+  /** Who held the desktop when the call ran: 'human' means the person's lease was active. */
+  owner?: 'none' | 'agent' | 'human';
+  /** When a person last held the lease (epoch ms, 0 = never since the state file was created). */
+  lastHumanAt?: number;
+  /** When the agent last held it. */
+  lastAgentAt?: number;
+  /** Set only when THIS read expired a human lease (the transition is reported, never silent). */
+  handoffAutoReleased?: boolean;
+  /** The full lease a handoff call acted on. */
+  lease?: { owner: string; since: number; expiresAt: number; remainingMs: number; lastHumanAt: number; lastAgentAt: number; handoffActive: boolean; autoReleased?: boolean };
   // ---- 0.7.0 desktop results ----
   pid?: number;
   processName?: string;
