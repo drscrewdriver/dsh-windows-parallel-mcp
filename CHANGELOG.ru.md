@@ -2,6 +2,25 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · **Русский**
 
+## [Не выпущено]
+
+The authoritative entry is the English one (same wording by house rule).
+
+- **Cross-layer fence** (`cross_layer_conflict`): a write is refused when the browser half acted inside a
+  1.2s window, and vice versa. Each side reads the other's audit-log tail; a missing or skewed timestamp
+  is NOT a conflict (`lib/cross-layer.mjs`, `test/cross-layer.test.mjs`).
+- **Secure desktop** (`needs_human`): a UAC prompt / Ctrl-Alt-Del / the lock screen is a different desktop,
+  so actions are refused before any input primitive; `wpm_status` stays exempt and reports `desktop=` /
+  `needsHuman=` (`src/engine/win.ps1`, `scripts/check-needs-human.mjs`).
+- **Snapshot across windows**: a snapshot with no `hwnd` searches every titled window and stamps each element
+  with `hwnd` / `windowTitle` (`lib/cross-window.mjs`).
+- **`viaClient` on every audit row**: the MCP client's own name from `initialize`, so a support call is
+  attributable in the log (`lib/audit.js`, `test/mcp-stdio.mjs`).
+- **Bench**: `npm run bench:self`, plus an ADVISORY tail on `npm run verify` that never changes its exit code.
+- **Docs**: the point-inspection parity table with the browser half (§7 of `docs/handoff-contract.md`) and the
+  two non-goals (G-05, G-13) stated with their reasons.
+
+
 > **Русский translation — work in progress.** The English canonical text follows below; task-specific polishing replaces it section by section. The structure, code samples and numbers are already final — only the prose is pending. See the en document for the authoritative wording.
 
 Dates are the registry `time` values for each version, not git commit dates — a commit date records

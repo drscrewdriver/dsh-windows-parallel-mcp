@@ -936,6 +936,25 @@ spawn the server by path, so pointing them at the unpacked copy is the whole pro
 was pushed after that run; a release that skips it is asserting that the shipped bytes work by
 showing that the source does.
 
+## The sibling project — how the two halves compare (对标)
+
+This plugin drives the **desktop**; [`dsh-browser-cdp`](../dsh-browser-cdp) drives the **browser**. They
+are separate packages on purpose — different failure modes, different permission surfaces — and they meet
+in exactly three places, each of which is written down:
+
+| What they share | Where it is defined | What it promises |
+| --- | --- | --- |
+| A hand-operation lease (one owner, a TTL, an advisory on channels that cannot take input) | `docs/handoff-contract.md` | while a person holds the machine, an agent call is refused with `USER_CONTROLLING`, never queued |
+| The audit vocabulary (one JSONL row per action, no content) | `docs/handoff-contract.md` §5 + `docs/refusals.md` | two files, two writers, one set of field names |
+| A cross-layer fence (a write is refused when the other half acted inside a 1.2s window) | `lib/cross-layer.mjs` here, `src/support/cross-layer.ts` there | the same rule on both sides, each reading the other's audit-log tail |
+
+The comparison that produced all of this — a 31 × 19 capability matrix, the gap register, and the
+three-way hand-operation table (a11y / pixels / messages) — lives in `docs/capability-matrix.md`,
+`docs/gap-register.md` and their `.zh.md` counterparts. The desktop side's answer to "what is at this
+point?" (`wpm_preview`) is field-by-field comparable with the browser side's pick result; the parity
+table is the same table in both repositories (`docs/pick-contract.md` there, §7 of
+`docs/handoff-contract.md` here).
+
 ## License
 
 MIT
