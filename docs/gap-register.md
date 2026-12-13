@@ -46,6 +46,52 @@ remaining four — `cursor_position`, `element_action`'s missing UIA patterns, `
 scope, and minting G-22..G-25 without a scheduled slice would be a register that lies about being
 actionable.
 
+## The two non-goals, stated as non-goals (G-05, G-13)
+
+Both rows say **不补**, and a register that marks something "not filling" without saying why is a
+to-do list with an excuse next to it. The reasons are different, so they are written separately:
+
+### G-05 — only Web hosts get a hand-operation surface (browser, documented non-goal)
+
+**What is being declined.** A panel/HUD for headless and TUI hosts: the same pick-and-type surface the
+Web viewer has, rendered somewhere that is not a browser.
+
+**Why.** The surface IS the product here: the panel exists so a person can click a thing and the model
+receives the structured pick (see `docs/pick-contract.md`). A TUI has no pixels to click and a headless
+host has no viewer, so a "hand-operation surface" on either would be a text menu that duplicates the
+tools the model already calls -- with a second set of permissions and a second way to be wrong. The
+headless/TUI hosts are tools-only **by design**, and `BCD/package.json` states it in that many words.
+
+**What people get instead.** The full tool surface (`bcdp_*`) plus `bcdp_help`; and on a Web host, the
+panel. If a TUI user needs a pick, the answer is to run the Web host -- not to grow a fourth UI.
+
+**When this decision should be revisited.** If a TUI host ever gains a pointer device (a terminal
+mouse-driven viewer counts), the premise "no pixels to click" stops holding. Until then the row stays
+不补.
+
+### G-13 — the desktop side has no Web surface (desktop, YAGNI)
+
+**What is being declined.** A `webServer.register` in `WPM/lib/index.js`: a browser-driven console for
+the Windows side, so a remote panel could drive a desktop.
+
+**Why.** The desktop half's whole promise is that it is *resident and local*: the HUD says who is driving
+**on the machine that is being driven**, and the lease is a file the next call reads. A Web surface would
+put a second entry point on that lease -- one reachable over a network -- for a benefit nobody has asked
+for, while the support channel (`BCD/src/support/desktop-support.ts`) already covers the one real use
+case: a browser session asking the desktop for help with a native dialog, over a whitelist with a
+loudness ceiling. Adding a server would mean re-proving every one of those gates over a transport that
+did not need to exist.
+
+**What people get instead.** The `wpm_*` tools and the MCP stdio entry; and the support channel for the
+cross-layer case, which is narrower on purpose.
+
+**When this decision should be revisited.** If a genuine remote-driving requirement appears (a machine
+in another room, driven from a browser), the design starts at the support channel's ceiling and grows
+from there -- not from `webServer.register` on the lease.
+
+Both rows stay **不补**: no code, no schedule, and the assertions for them are "this file and both
+READMEs state the non-goal with its reason" (row G-05/G-13 in the summary table above).
+
 
 ## Roadmap (P0 … P3)
 
@@ -89,7 +135,7 @@ marked *out of repo* stay documented and unimplemented in this plan.
 | G-14 cross-layer conflict | both: `cross_layer_conflict` code, timestamp comparison | Concurrent triggers return the code and `effect !== applied` | yes |
 | G-03 pick half-fill | `BCD` docs: the pick result references a schema, no new channel | Doc names the shape; no code | yes |
 | G-16 pick/reference parity | both docs: field-by-field table | Both docs list the same fields | yes |
-| G-05 / G-13 non-goals | this file + both READMEs | Stated as non-goals with reasons; no code | no (docs) |
+| G-05 / G-13 non-goals | this file ("The two non-goals" section); the README pointer lands with the 对标 section (Q10) | Each non-goal states what is declined, why, what people get instead, and the condition that would reopen it; no code | no (docs) |
 
 **Matrix-only items, not scheduled** (recorded so they are not lost, and not dressed up as pending
 work): cursor position read (G-10-adjacent, one `GetCursorPos`), UIA pattern verbs beyond
