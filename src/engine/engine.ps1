@@ -285,6 +285,10 @@ function Invoke-WpmAction {
     [string]$Intent = '',
     [bool]$FullScreen = $false,
     [int]$MaxWidth = 0,
+    # 0.32.0: a crop rectangle in screen pixels and a longest-edge cap. Both optional; omitted, the
+    # capture is byte-identical to the pre-0.32 behaviour (the regression assertion this ships with).
+    [double[]]$Region = @(),
+    [int]$MaxEdge = 0,
     [int]$ShotsKeep = 10,
     # ---- 0.6.0: where the caret should be when the message door types (type only) ----------------
     # `idle` is the existing behaviour and stays the default: nothing is touched, so an upgrade cannot
@@ -459,7 +463,7 @@ function Invoke-WpmAction {
       # 0.9.0 echo, same rule as snapshot.maxElements: the width cap that actually ran.
       $result.maxWidth = $MaxWidth
       try {
-        $shot = Get-WpmScreenshot -Hwnd $h -FullScreen $FullScreen -MaxWidth $MaxWidth -Keep $ShotsKeep
+        $shot = Get-WpmScreenshot -Hwnd $h -FullScreen $FullScreen -MaxWidth $MaxWidth -Keep $ShotsKeep -Region $Region -MaxEdge $MaxEdge
       } catch {
         $result.refusal = 'action_failed'
         $result.reason = 'the capture threw: ' + $_.Exception.Message
@@ -508,6 +512,11 @@ function Invoke-WpmAction {
       $result.dpiAware = [bool]$shot.dpiAware
       $result.bytes = [long]$shot.bytes
       $result.shotsKeep = [int]$shot.shotsKeep
+      # 0.32.0: the crop that was ACTUALLY applied (null when no region was asked for) and the cap that
+      # actually ran. `regionApplied.requested` keeps the caller's rectangle, so "I asked for 1920x1080
+      # and got 1912x1040" is visible without the caller caching its own request.
+      $result.maxEdge = [int]$shot.maxEdge
+      if ($null -ne $shot.regionApplied) { $result.regionApplied = $shot.regionApplied }
       $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
       return $result
     }

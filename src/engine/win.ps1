@@ -2507,6 +2507,46 @@ function Get-WpmSurfaceOverlap {
   return @{ surfaces = $found; affinity = $state }
 }
 
+function Get-WpmMonitorList {
+  <#
+    READ-ONLY: the monitor list this engine already walks for its rails, exposed as data (0.32.0).
+    Why it exists: a screenshot reports `screenRect` in PHYSICAL pixels, and on a multi-monitor desktop
+    that rectangle is only meaningful relative to the monitor it sits on. Without this read, a caller
+    either assumes monitor 0 or reimplements EnumDisplayMonitors itself.
+    Why the geometry is not re-derived here: [WpmWin]::Monitors() is the same call the rail layout uses,
+    so the numbers a HUD is sized from and the numbers a caller maps against cannot disagree.
+    `primary` is decided by the rectangle that contains (0,0) rather than by an index, because the
+    enumeration order is not a documented contract. `scale` = dpi/96 so a caller never divides by 96
+    itself; `dpiAware` says whether the process is DPI-aware, which decides if these are physical or
+    virtual pixels on this machine.
+  #>
+  $rows = @([WpmWin]::Monitors())
+  $vs = [WpmWin]::VirtualScreen()
+  $list = @()
+  $i = 0
+  foreach ($m in $rows) {
+    $left = [int]$m[0]; $top = [int]$m[1]; $right = [int]$m[2]; $bottom = [int]$m[3]; $dpi = [int]$m[4]
+    if ($dpi -le 0) { $dpi = 96 }
+    $primary = ($left -le 0 -and $top -le 0 -and $right -gt 0 -and $bottom -gt 0)
+    $list += @{
+      index = $i
+      primary = [bool]$primary
+      bounds = @{ left = $left; top = $top; right = $right; bottom = $bottom
+                  width = ($right - $left); height = ($bottom - $top) }
+      dpi = $dpi
+      scale = [Math]::Round($dpi / 96.0, 3)
+    }
+    $i++
+  }
+  return @{
+    ok = $true
+    monitors = $list
+    count = $list.Count
+    virtualScreen = @{ left = [int]$vs[0]; top = [int]$vs[1]; width = [int]$vs[2]; height = [int]$vs[3] }
+    dpiAware = [bool]($script:WpmDpiAware)
+  }
+}
+
 function Get-WpmScreenshot {
   <#
     CopyFromScreen over the DWM frame (or the virtual screen on explicit request) and return the
@@ -2519,7 +2559,8 @@ function Get-WpmScreenshot {
     scale = imagePixels / screenPixels. identity is true only when scale==1.0. Nothing is resampled
     unless maxWidth asked for it, because a resized image IS a different coordinate system.
   #>
-  param([IntPtr]$Hwnd, [bool]$FullScreen = $false, [int]$MaxWidth = 0, [int]$Keep = 10)
+  param([IntPtr]$Hwnd, [bool]$FullScreen = $false, [int]$MaxWidth = 0, [int]$Keep = 10,
+    [double[]]$Region = @(), [int]$MaxEdge = 0)
   Add-Type -AssemblyName System.Drawing
 
   if ($FullScreen) {
@@ -2537,6 +2578,42 @@ function Get-WpmScreenshot {
   $w = $frame.right - $frame.left
   $h = $frame.bottom - $frame.top
   if ($w -le 0 -or $h -le 0) { return @{ ok = $false; reason = "the captured rectangle is empty ($($w)x$($h))" } }
+
+  # ---- REGION (0.32.0): crop BEFORE the capture, and report what was actually applied ----------
+  # Why clamp rather than refuse: the caller asked for a rectangle in screen pixels, and a region
+  # that pokes one pixel past the frame edge is a caller estimating an edge, not a wrong request.
+  # Why report `regionApplied`: a silent clamp is how a caller ends up believing it cropped out the
+  # taskbar when it cropped the window's client area instead. `clamped` says the two differ, and
+  # `requested` keeps the original so the delta can be printed without arithmetic on the caller side.
+  $regionApplied = $null
+  if ($Region -and @($Region).Count -gt 0) {
+    if (@($Region).Count -ne 4) {
+      return @{ ok = $false; reason = "region needs exactly four numbers [x, y, width, height] (got $(@($Region).Count))" }
+    }
+    $rl = [double]$Region[0]; $rt = [double]$Region[1]; $rw = [double]$Region[2]; $rh = [double]$Region[3]
+    if ($rw -le 0 -or $rh -le 0) {
+      return @{ ok = $false; reason = "region needs a positive width and height (got ${rw}x${rh})" }
+    }
+    $rLeft = [int][Math]::Max($frame.left, [Math]::Round($rl))
+    $rTop = [int][Math]::Max($frame.top, [Math]::Round($rt))
+    $rRight = [int][Math]::Min($frame.right, [int][Math]::Round($rl + $rw))
+    $rBottom = [int][Math]::Min($frame.bottom, [int][Math]::Round($rt + $rh))
+    if ($rRight -le $rLeft -or $rBottom -le $rTop) {
+      return @{ ok = $false
+        reason = "region ($rl,$rt,${rw}x${rh}) does not intersect the captured frame ($($frame.left),$($frame.top)-$($frame.right),$($frame.bottom))" }
+    }
+    $regionApplied = @{
+      left = $rLeft; top = $rTop; right = $rRight; bottom = $rBottom
+      width = ($rRight - $rLeft); height = ($rBottom - $rTop)
+      requested = @{ left = $rl; top = $rt; width = $rw; height = $rh }
+      clamped = (($rLeft -ne [int][Math]::Round($rl)) -or ($rTop -ne [int][Math]::Round($rt)) -or
+                 ($rRight -ne [int][Math]::Round($rl + $rw)) -or ($rBottom -ne [int][Math]::Round($rt + $rh)))
+    }
+    $frame = @{ ok = $true; frame = $frame.frame; hr = $frame.hr
+      left = $rLeft; top = $rTop; right = $rRight; bottom = $rBottom }
+    $w = $frame.right - $frame.left
+    $h = $frame.bottom - $frame.top
+  }
 
   $bmp = $null
   $resized = $null
@@ -2584,10 +2661,23 @@ function Get-WpmScreenshot {
     $imgW = $w
     $imgH = $h
     $out = $bmp
+    # TWO caps, one resize. maxWidth is the historical width cap (a landscape capture); maxEdge is the
+    # longest-edge cap, which is the only one that behaves on a portrait region (900x4000 shrinks on
+    # HEIGHT, which maxWidth cannot express). Applying both is deliberate: whichever asks for the
+    # smaller image wins, and the result reports the pair that actually ran so a caller can tell a
+    # requested cap from an effective one.
     $cap = [Math]::Max(0, [Math]::Min(7680, $MaxWidth))
     if ($cap -gt 0 -and $w -gt $cap) {
       $imgW = $cap
       $imgH = [int][Math]::Max(1, [Math]::Round($h * ($cap / [double]$w)))
+    }
+    $edge = [Math]::Max(0, [Math]::Min(7680, $MaxEdge))
+    if ($edge -gt 0 -and ([Math]::Max($w, $h) -gt $edge)) {
+      $k = $edge / [double]([Math]::Max($w, $h))
+      $imgW = [int][Math]::Max(1, [Math]::Round($w * $k))
+      $imgH = [int][Math]::Max(1, [Math]::Round($h * $k))
+    }
+    if ($imgW -ne $w -or $imgH -ne $h) {
       $resized = New-Object System.Drawing.Bitmap($imgW, $imgH)
       $g2 = [System.Drawing.Graphics]::FromImage($resized)
       try {
@@ -2636,6 +2726,7 @@ function Get-WpmScreenshot {
       captureBackend = $captureBackend; captureNote = $captureNote
       overlayExclusion = [string]$overlap.affinity; surfaces = @($overlap.surfaces)
       dpiAware = [bool]$script:WpmDpiAware; bytes = [long]$bytes; shotsKeep = $keepN
+      regionApplied = $regionApplied; maxEdge = [int]$edge
       capturedAtUtcMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
   } finally {
     if ($hbmp -ne [IntPtr]::Zero) { [void][WpmWin]::FreeHbitmap($hbmp) }

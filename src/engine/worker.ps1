@@ -70,6 +70,10 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         $list = @(Get-WpmWindowList)
         return @{ ok = $true; result = @{ windows = $list; count = $list.Count } }
       }
+      'monitors' {
+        # Read-only, no target, no argument: the same enumeration the rail layout is sized from.
+        return @{ ok = $true; result = (Get-WpmMonitorList) }
+      }
       'status' {
         $st = Get-WpmStatus
         return @{ ok = $true; result = $st }
@@ -382,6 +386,8 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -MarkRegion ([bool](Get-Arg $req 'markRegion' $false)) `
           -FullScreen ([bool](Get-Arg $req 'fullScreen' $false)) `
           -MaxWidth ([int](Get-Arg $req 'maxWidth' 0)) `
+          -Region ([double[]](Get-Arg $req 'region' @())) `
+          -MaxEdge ([int](Get-Arg $req 'maxEdge' 0)) `
           -ShotsKeep ([int](Get-Arg $req 'shotsKeep' 10))
         return @{ ok = $true; result = $r }
       }

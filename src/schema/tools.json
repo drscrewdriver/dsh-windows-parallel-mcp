@@ -11,6 +11,7 @@
     "source": "lib/host-tools.js#PARAMETERS",
     "actions": {
       "wpm_windows": "windows",
+      "wpm_monitors": "monitors",
       "wpm_click": "click",
       "wpm_type": "type",
       "wpm_focus": "focus",
@@ -275,6 +276,21 @@
       "refusals": [],
       "noRefusalReason": "pure enumeration: no target is acted on, so there is nothing to refuse. An empty list means no window matched the filter, and that is reported as an empty list, not as a failure. It also declares the ladder's FLOOR rung (requiresTier: readonly), which is why policy_denied cannot reach it either: no policy level is below readonly, and an unparseable `policy` value falls back to `balanced` rather than to a level that would refuse reads."
     },
+    {
+      "name": "wpm_monitors",
+      "action": "monitors",
+      "engine": "Get-WpmMonitorList",
+      "level": 4,
+      "worstLevel": 4,
+      "description": "List monitors in PHYSICAL pixels: index, primary, bounds, dpi, scale (dpi/96), plus the virtual-screen rect and dpiAware. Read-only, no arguments. primary is the monitor containing (0,0).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "refusals": [],
+      "noRefusalReason": "pure enumeration with no target and no arguments: the engine calls EnumDisplayMonitors and GetDpiForMonitor, which cannot act on a window, so there is nothing for a policy level to refuse. The answer is never empty -- a machine where the enumeration fails entirely still yields one rectangle covering the virtual screen, because 'no monitor' is a worse answer than 'one monitor, possibly the whole desktop'."    },
     {
       "name": "wpm_click",
       "action": "click",
@@ -702,6 +718,21 @@
             "maximum": 7680,
             "default": 0,
             "description": "Downscale the saved image to at most this width. 0 (default) means scale=1 and identity=true -- no silent resampling, because a resized image is a CHANGED coordinate system and this action exists to make coordinates honest."
+          },
+          "region": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "screenshot only: crop to [x, y, width, height] in SCREEN pixels before writing. Clamped to the frame; the rectangle really taken returns in regionApplied."
+          },
+          "maxEdge": {
+            "type": "integer",
+            "integer": true,
+            "minimum": 0,
+            "maximum": 7680,
+            "default": 0,
+            "description": "screenshot only: cap the LONGEST edge (portrait-safe, unlike maxWidth). 0 = off; applied after region."
           },
           "markRegion": {
             "type": "boolean",

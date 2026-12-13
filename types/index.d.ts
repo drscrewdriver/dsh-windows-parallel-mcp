@@ -2,7 +2,7 @@
 // Mirrors lib/index.js + lib/host-tools.js + src/schema/tools.json (v0.7.0).
 
 export type WpmAction =
-  | 'windows' | 'click' | 'type' | 'focus' | 'status'
+  | 'windows' | 'monitors' | 'click' | 'type' | 'focus' | 'status'
   | 'snapshot' | 'screenshot' | 'preview'
   // 0.26.0: two READS that answer a question the table answers expensively. `get` returns one
   // property of one element (~30 chars) instead of a 3.2k-character frame; `wait` polls a condition
@@ -158,6 +158,10 @@ export interface WpmArgs {
   takeover?: boolean;
   takeoverMaxMs?: number;
   keyInput?: KeyInputMode;
+  /** screenshot only (0.32.0): crop [x, y, width, height] in SCREEN pixels before the image is written. */
+  region?: number[];
+  /** screenshot only (0.32.0): cap the LONGEST edge of the saved image (0 = off). */
+  maxEdge?: number;
   // ---- 0.5.0: snapshot / screenshot / preview / label addressing ----
   space?: WpmPointSpace;
   shotId?: string;
