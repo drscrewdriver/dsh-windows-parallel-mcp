@@ -155,8 +155,12 @@ if ($st.abortChordRegistered) {
   Ok 'C7 degraded: the label is empty rather than invented' ([string]::IsNullOrEmpty([string]$st.abortChordLabel)) ([string]$st.abortChordLabel)
 }
 
-# C13: three phases, each readable from the same fields the pump applies.
-foreach ($phase in @('arming', 'active', 'done')) {
+# C13: every phase in the vocabulary is readable from the same fields the pump applies. The list comes
+# from the engine (Get-WpmHudPhaseVocabulary), not from a copy here: a sixth phase added to hud.ps1 but
+# forgotten by this test would otherwise pass by never being exercised (task_43).
+$script:PhaseVocab = @(Get-WpmHudPhaseVocabulary)
+Ok 'C13: the engine publishes the five-phase vocabulary' ($script:PhaseVocab.Count -eq 5 -and $script:PhaseVocab -contains 'settle' -and $script:PhaseVocab -contains 'handoff') ($script:PhaseVocab -join ',')
+foreach ($phase in $script:PhaseVocab) {
   Set-WpmHudPhase -Phase $phase -Action 'hud-test' -MaxMs 5000 -ElapsedMs 1200 | Out-Null
   Start-Sleep -Milliseconds 120
   $now = Get-WpmHudState -WaitMs 100
@@ -199,6 +203,17 @@ $script:PixelSkipReason = ''
 $cArm = & $script:PhaseColour 'arming'
 $cAct = & $script:PhaseColour 'active'
 $cDone = & $script:PhaseColour 'done'
+$cSet = & $script:PhaseColour 'settle'
+if ($cSet) {
+  # Violet: red and blue high, green the low channel. Distinct from amber (green high), red (blue low)
+  # and green (green dominant) -- the fourth signal has to read as its own thing.
+  Ok 'C18: settle is violet (red+blue high, green low)' ($cSet.bar[2] -gt 150 -and $cSet.bar[0] -gt 110 -and $cSet.bar[1] -lt ($cSet.bar[2] - 40)) (($cSet.bar) -join ',')
+  Ok 'C18: settle is distinguishable from arming/active/done' (($cSet.bar -join ',') -ne ($cArm.bar -join ',') -and ($cSet.bar -join ',') -ne ($cAct.bar -join ',') -and ($cSet.bar -join ',') -ne ($cDone.bar -join ','))
+  Ok 'C18: settle hides the chord cap (nothing is left to interrupt or release)' ([double][WpmCtl]::HudKeycapWidth -lt 0)
+} else {
+  $skips++
+  '  SKIP  C18: could not read the settle-phase pixels'
+}
 if ($cArm -and $cAct -and $cDone) {
   # Say it outright rather than letting a transparent read look like a colour failure: alpha 0 would
   # deliver (0,0,0) for every phase and the three hue arms would go red for a reason the message hides.

@@ -58,6 +58,16 @@ $script:WpmAbortChords = @(
   @{ label = 'Ctrl+Alt+Shift+X'; mods = 0x0007; vk = 0x58 }
 )
 
+# THE PHASE VOCABULARY (task_43). One list, in the same words the banner uses for its state line
+# (stateThinking / stateActing / stateHandoff / stateSettle / ...), so a reader who learns the panel's
+# word does not have to learn a second name for the HUD's. The THREE original phases keep their
+# meaning: arming = a cancellable request, active = the pointer/focus are held, done = returned. Two
+# phases join them: handoff = the PERSON holds it (task_39), settle = the winding-down interval where
+# what was held is being released (task_43). Every branch of the pump and every ValidateSet below is
+# written against this list; iconically the entry points take 'arming' or 'handoff' because those are
+# the only two a window can OPEN in.
+$script:WpmHudPhases = @('arming', 'active', 'settle', 'handoff', 'done')
+
 if (-not ('WpmHud' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
@@ -462,6 +472,20 @@ try {
       }
       $btn.Content = (W 'btnRelease')
       $btn.IsEnabled = $true
+    } elseif ($phase -eq 'settle') {
+      # VIOLET: the borrow is ending -- what was held is being handed back, and the surface says so
+      # between 'active' (red, held) and 'done' (green, returned) instead of jumping. The chord is
+      # deliberately NOT shown: there is nothing left to interrupt and nothing to release, and a cap
+      # here would invite a press that cannot do anything.
+      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 34, 22, 54))
+      $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(168, 124, 236))
+      $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(220, 206, 255))
+      $tb.Text = (W 'settleLine')
+      $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+      [WpmCtl]::HudKeycapWidth = -1.0
+      [WpmCtl]::HudKeycapText = ''
+      $btn.Content = (W 'btnDone')
+      $btn.IsEnabled = $false
     } else {
       # GREEN: returned. A completed state that says "nothing is being held" without needing to be read.
       $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 14, 46, 30))
@@ -691,7 +715,7 @@ function Test-WpmHudReady {
 function Set-WpmHudPhase {
   # A REQUEST, not an action: three field writes, applied by the HUD's own pump. Called on every phase
   # change and every 50ms while active (for the elapsed clock).
-  param([ValidateSet('arming', 'active', 'handoff', 'done')][string]$Phase, [string]$Action = '', [int]$MaxMs = -1, [int]$ElapsedMs = -1)
+  param([ValidateSet('arming', 'active', 'settle', 'handoff', 'done')][string]$Phase, [string]$Action = '', [int]$MaxMs = -1, [int]$ElapsedMs = -1)
   [WpmCtl]::HudPhase = $Phase
   if ($Action) { [WpmCtl]::HudAction = $Action }
   if ($MaxMs -ge 0) { [WpmCtl]::HudMaxMs = $MaxMs }
@@ -794,4 +818,13 @@ function Get-WpmHudReleaseRequest {
   if ($n -le 0) { return @{ requested = $false; count = 0 } }
   if (-not $Peek) { [WpmCtl]::HudReleaseReq = 0 }
   return @{ requested = $true; count = $n }
+}
+
+function Get-WpmHudPhaseVocabulary {
+  <#
+    The phase names, as data (task_43). Exposed so a test can assert the pump's branches, the state
+    machine's closed set and the banner's state words all describe the same five phases instead of
+    three files quietly agreeing by hand.
+  #>
+  return @($script:WpmHudPhases)
 }

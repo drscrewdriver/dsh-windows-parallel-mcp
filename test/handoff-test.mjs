@@ -52,7 +52,7 @@ ok('hold/release are graded as writes and status as a read',
   const strings = readFileSync(new URL('../src/engine/strings.ps1', import.meta.url), 'utf8');
   const hostScript = readFileSync(new URL('../src/engine/handoff-hud.ps1', import.meta.url), 'utf8');
 
-  ok('the phase set accepts the human-control phase', /ValidateSet\('arming', 'active', 'handoff', 'done'\)/.test(hud));
+  ok('the phase set accepts the human-control phase', /ValidateSet\('arming', 'active', 'settle', 'handoff', 'done'\)/.test(hud));
   ok('the pump renders that phase as its own branch', /elseif \(\$phase -eq 'handoff'\)/.test(hud));
   ok('the window can be CREATED in it (resident start, not a repaint later)', /\[string\]\$StartPhase = 'arming'/.test(hud) && /\[ValidateSet\('arming', 'handoff'\)\]/.test(hud));
   ok('the chord routes by phase: release here, abort elsewhere',
@@ -69,6 +69,23 @@ ok('hold/release are graded as writes and status as a read',
     (strings.match(/handoffLine\s+=\s+'[^\n]*\{0\}/g) || []).length === 10);
   ok('the resident host exists and releases through the lease, not by hand',
     /Invoke-WpmHandoff -Op 'release'/.test(hostScript) && /Start-WpmHudHandoff/.test(hostScript));
+
+  // ---- ONE phase vocabulary (task_43) ------------------------------------------------------------
+  // The pump, the state machine's closed set and the banner's state words must describe the same
+  // phases. Three files agreeing by hand is how a settlement phase gets added to one of them and shows
+  // up as an unknown word in the other two.
+  const vocab = /^\$script:WpmHudPhases = @\(([^)]*)\)/m.exec(hud);
+  ok('the phase vocabulary is declared once, as data',
+    Boolean(vocab) && /'arming', 'active', 'settle', 'handoff', 'done'/.test(vocab[1]),
+    String(vocab?.[1]));
+  ok('the state machine accepts exactly that set',
+    /ValidateSet\('arming', 'active', 'settle', 'handoff', 'done'\)/.test(hud));
+  ok('the pump renders a settle branch (the interval between held and returned)',
+    /elseif \(\$phase -eq 'settle'\)/.test(hud) && /W 'settleLine'/.test(hud));
+  ok('the banner word for that phase exists in all ten tables',
+    (strings.match(/\n\s+stateSettle\s+=/g) || []).length === 10);
+  ok('the vocabulary is readable from outside the engine',
+    /function Get-WpmHudPhaseVocabulary/.test(hud));
 }
 
 // ---- the registered host surface -------------------------------------------------------------
