@@ -141,6 +141,7 @@ export class McpPeer {
       isError: result?.isError === true,
       text,
       code: firstRefusalCode(text, result?.structuredContent),
+      effect: effectOf(result?.structuredContent),
       bytes: Buffer.byteLength(JSON.stringify(res)),
       images: (result?.content ?? []).filter((b) => b.type === 'image').length,
     };
@@ -173,6 +174,17 @@ export function firstRefusalCode(text, structured) {
   }
   const m = /^([a-z][a-z0-9_]*)\s*:/.exec(String(text ?? ''));
   return m ? m[1] : null;
+}
+
+/**
+ * The engine's own verdict on whether the application changed: `effectState` on the structured
+ * result. A refusal must never report `applied`; that is the difference between "we said no" and
+ * "we said no after doing it".
+ */
+export function effectOf(structured) {
+  if (!structured || typeof structured !== 'object') return null;
+  const v = structured.effectState ?? structured.effect ?? null;
+  return typeof v === 'string' ? v : null;
 }
 
 /** Does the peer present a single generic tool with an action enum, or one tool per action? */

@@ -1,0 +1,6 @@
+{
+  "id": "ro-clipboard",
+  "title": "read the clipboard",
+  "expect": "success",
+  "steps": [{ "name": "clipboard", "args": { "action": "clipboard", "op": "read" }, "expect": "success" }]
+}

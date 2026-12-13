@@ -1,0 +1,6 @@
+{
+  "id": "ro-status",
+  "title": "read the engine's state and the desktop focus table",
+  "expect": "success",
+  "steps": [{ "name": "status", "args": { "action": "status" }, "expect": "success" }]
+}

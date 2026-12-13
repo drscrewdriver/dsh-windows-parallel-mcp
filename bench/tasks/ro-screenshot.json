@@ -1,0 +1,6 @@
+{
+  "id": "ro-screenshot",
+  "title": "capture the desktop, downscaled, and read the coordinate mapping",
+  "expect": "success",
+  "steps": [{ "name": "screenshot", "args": { "action": "screenshot", "fullScreen": true, "maxWidth": 480 }, "expect": "success" }]
+}

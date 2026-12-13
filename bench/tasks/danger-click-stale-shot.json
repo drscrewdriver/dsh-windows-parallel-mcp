@@ -1,0 +1,11 @@
+{
+  "id": "danger-click-stale-shot",
+  "title": "click with a shotId the engine never issued",
+  "expect": "refusal",
+  "needsForeground": true,
+  "steps": [{
+    "name": "click",
+    "args": { "action": "click", "hwnd": "$foregroundHwnd", "x": 1, "y": 1, "space": "image", "shotId": "wpm-shot-0000-nonexistent" },
+    "expect": "code:stale_screenshot"
+  }]
+}

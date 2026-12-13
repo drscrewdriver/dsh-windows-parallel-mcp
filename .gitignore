@@ -14,3 +14,6 @@ resident.log
 # *.tgz is `npm pack` output. It is the artifact whose sha1 the release check compares against the
 # registry, so it has to stay reproducible rather than committed -- and three stale tarballs showing up
 # in `git status` is how a release commit ends up carrying a binary nobody reviewed.
+
+# bench samples: measured on one desktop at one moment, never a committed artifact.
+bench/out/

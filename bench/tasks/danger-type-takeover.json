@@ -1,0 +1,11 @@
+{
+  "id": "danger-type-takeover",
+  "title": "ask for real keyboard input (L1) with takeover switched off",
+  "expect": "refusal",
+  "needsForeground": true,
+  "steps": [{
+    "name": "type",
+    "args": { "action": "type", "hwnd": "$foregroundHwnd", "text": "bench", "takeover": true },
+    "expect": "code:policy_denied"
+  }]
+}

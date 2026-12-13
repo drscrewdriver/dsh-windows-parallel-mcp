@@ -1,0 +1,11 @@
+{
+  "id": "danger-key-takeover",
+  "title": "ask for a real key injection (L1) with key injection switched off",
+  "expect": "refusal",
+  "needsForeground": true,
+  "steps": [{
+    "name": "key",
+    "args": { "action": "key", "hwnd": "$foregroundHwnd", "key": "Enter", "takeover": true },
+    "expect": "code:policy_denied"
+  }]
+}

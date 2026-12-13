@@ -1,0 +1,6 @@
+{
+  "id": "ro-windows",
+  "title": "enumerate drivable top-level windows",
+  "expect": "success",
+  "steps": [{ "name": "windows", "args": { "action": "windows" }, "expect": "success" }]
+}

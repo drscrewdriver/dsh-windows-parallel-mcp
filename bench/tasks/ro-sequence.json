@@ -1,0 +1,10 @@
+{
+  "id": "ro-sequence",
+  "title": "two read-only steps inside ONE worker request",
+  "expect": "success",
+  "steps": [{
+    "name": "sequence",
+    "args": { "action": "sequence", "steps": [{ "action": "status" }, { "action": "windows" }] },
+    "expect": "success"
+  }]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "ro-snapshot",
+  "title": "read the foreground window's accessibility tree as a numbered table",
+  "note": "A read-only snapshot of whatever window is in front may legally answer with the tree, or refuse because that application has UI Automation disabled. Both are correct outcomes; an unknown code or a false success is not.",
+  "expect": ["success", "unreachable", "uia_tree_empty"],
+  "needsForeground": true,
+  "steps": [{
+    "name": "snapshot",
+    "args": { "action": "snapshot", "hwnd": "$foregroundHwnd", "maxElements": 40 },
+    "expect": ["success", "unreachable", "uia_tree_empty"]
+  }]
+}

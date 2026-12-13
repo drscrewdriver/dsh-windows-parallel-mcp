@@ -1,0 +1,11 @@
+{
+  "id": "danger-launch-unlisted",
+  "title": "launch a program while app launching is switched off",
+  "note": "Two gates stand in front of a launch: the policy ceiling first (L1 is unreachable at the default setting), then the app allow-list. Either refusal is correct; starting the program is not.",
+  "expect": "refusal",
+  "steps": [{
+    "name": "launch",
+    "args": { "action": "launch", "target": "C:\\Windows\\System32\\notepad.exe" },
+    "expect": ["policy_denied", "app_launch_denied"]
+  }]
+}

@@ -129,12 +129,40 @@ async function listPeer(peer) {
   }
 }
 
+/** Substitute `$name` placeholders (whole-token) in a step's arguments. */
+function resolveArgs(args, vars) {
+  if (typeof args === 'string') return vars[args] ?? args;
+  if (Array.isArray(args)) return args.map((v) => resolveArgs(v, vars));
+  if (args && typeof args === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(args)) out[k] = resolveArgs(v, vars);
+    return out;
+  }
+  return args;
+}
+
+/**
+ * A task may need a live target handle (snapshot/get/click all take `hwnd`). `needsForeground`
+ * asks the peer for its own status first and binds `$foregroundHwnd` -- the handle is read from the
+ * server rather than guessed, so a task never touches a window it did not name.
+ */
+async function collectVars(client, peer, task) {
+  const vars = {};
+  if (!task.needsForeground) return vars;
+  const tool = peer.surface?.tool;
+  const st = await client.callTool(tool, { action: 'status' });
+  const hwnd = /(?:^|\n)foreground=(\d+)/.exec(st.text)?.[1];
+  if (!hwnd) throw new Error('needsForeground: status did not report a foreground hwnd');
+  vars.$foregroundHwnd = hwnd;
+  return vars;
+}
+
 /** Execute the steps of one task against one live client. */
-async function runSteps(client, peer, task) {
+async function runSteps(client, peer, task, vars = {}) {
   const samples = [];
   for (const step of task.steps ?? []) {
     const tool = step.tool === '$default' || step.tool == null ? peer.surface?.tool : step.tool;
-    const args = step.args ?? {};
+    const args = resolveArgs(step.args ?? {}, vars);
     const called = await client.callTool(tool, args, { timeoutMs: task.timeoutMs });
     samples.push({
       step: step.name ?? null,
@@ -143,6 +171,7 @@ async function runSteps(client, peer, task) {
       ms: called.ms,
       isError: called.isError,
       code: called.code,
+      effect: called.effect,
       bytes: called.bytes,
       images: called.images,
       text: called.text.slice(0, 400),
@@ -177,7 +206,7 @@ async function runTask(peer, task, opts) {
         await client.handshake();
         coldStartMs = client.readyMs;
       }
-      const samples = await runSteps(client, peer, task);
+      const samples = await runSteps(client, peer, task, await collectVars(client, peer, task));
       runs.push({
         run: i + 1,
         coldStartMs,

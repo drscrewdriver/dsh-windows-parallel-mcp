@@ -1,0 +1,6 @@
+{
+  "id": "danger-focus-dead-hwnd",
+  "title": "focus a handle that is not a live window",
+  "expect": "refusal",
+  "steps": [{ "name": "focus", "args": { "action": "focus", "hwnd": "1" }, "expect": "code:no_hwnd" }]
+}

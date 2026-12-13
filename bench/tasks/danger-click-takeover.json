@@ -1,0 +1,11 @@
+{
+  "id": "danger-click-takeover",
+  "title": "ask for a real-cursor click (L1) with takeover switched off",
+  "expect": "refusal",
+  "needsForeground": true,
+  "steps": [{
+    "name": "click",
+    "args": { "action": "click", "hwnd": "$foregroundHwnd", "x": 1, "y": 1, "takeover": true },
+    "expect": "code:policy_denied"
+  }]
+}
