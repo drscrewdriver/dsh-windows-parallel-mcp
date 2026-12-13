@@ -9,7 +9,7 @@
 
 - Windows (the engine is a Windows PowerShell sidecar; there is no portability story and none is claimed)
 - Windows PowerShell 5.1 — ships with Windows 10/11. `pwsh` also works if you set `powershellPath`
-- A DSH host `>=0.1.7-0 <0.3.0-0`
+- A DSH host `>=0.1.7-0 <0.4.0-0`
 
 No Python, no `uv`, no MSVC runtime, no native module, no build step. The engine is four `.ps1` files
 driven over a JSON line protocol by one long-lived STA process, started on the first tool call.
