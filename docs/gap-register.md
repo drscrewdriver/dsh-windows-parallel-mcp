@@ -114,7 +114,7 @@ marked *out of repo* stay documented and unimplemented in this plan.
 | G-21 browser lease | `BCD/src/cast/handoff-lease.ts` (new), panel buttons, tool entry | Takeover → the next `bcdp_click` returns `handoff_active` in < 50 ms (no queueing); release and TTL both return ownership | yes |
 | G-02 owner visibility | `BCD` tool results: `owner` + `lastHumanAt` (additive) | Old field set unchanged (snapshot diff); `owner` flips after a panel human action | yes |
 | G-18 lifecycle | `BCD/src/client/index.ts` four-phase state machine replacing `ACTIVE_WINDOW_MS` | Class changes ≤ 1 per frame; `arming`/`done` play once per session; a 3 s gap no longer flips the badge | yes |
-| G-17 humanize opt-in | `BCD/src/cast/trajectory.ts` (new), default off | Default off ⇒ payload byte-identical to today; on ⇒ requires L1 approval and records "not promised to pass" in the doc | yes |
+| G-17 humanize opt-in | `BCD/src/cast/trajectory.ts` (new) + `BCD/docs/humanize.md`, default off | Default off ⇒ the generated script is byte-identical to today (asserted); on ⇒ the OPERATOR set `BCDP_HUMANIZE=1` (there is no tool argument, so the model cannot flip it) and the doc + the result note say "not promised to pass bot detection" | yes |
 | G-06 resident HUD | `WPM/src/engine/hud.ps1` (hand-operation phase), `WPM/src/engine/takeover.ps1` | `GetForegroundWindow` unchanged while idle; abort chord releases immediately | yes |
 | G-07 session lease | `WPM/src/schema/tools.json` (`wpm_handoff`), `WPM/src/engine/worker.ps1` | `ttlMs=1000` → after 1.2 s `status.owner === "none"`, with an auto-release audit line | yes |
 
