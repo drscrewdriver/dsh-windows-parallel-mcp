@@ -102,3 +102,26 @@ outcome than a missing line.
 * It does not promise sub-millisecond accuracy of `since`/`expiresAt` — the clock is the wall clock.
 * It does not promise the HUD chord is always registered. On a desktop where every candidate chord is
   taken, the surface says "use the button" instead of showing a key nobody can press.
+
+## 7. The point-inspection parity table (G-16)
+
+The browser half answers the same question this side answers with `wpm_preview` — *what is at this
+point?* — and the two refuse to describe it with different words. Every field of the browser's pick
+result has a named counterpart here; a row with no counterpart says so, with the reason. The browser
+side's own copy of this table lives in `BCD/docs/pick-contract.md`, and a doc test in that repository
+compares both halves against its code (`PICK_RESULT_FIELDS`), so a divergence is red rather than
+noticed later.
+
+| Desktop side (`wpm_preview`) | Browser side (pick result) | Note |
+| --- | --- | --- |
+| `automationId` (when the app provides one) | `backendNodeId` | identity: the automation tree offers an id only when the app does — otherwise this side falls back to `name`; the DOM always mints a numeric one |
+| `controlType` | `role` | same question, different vocabulary (UIA control type vs ARIA role) |
+| `name` | `name` | the accessible name on both sides |
+| `rect` (left/top/right/bottom) | `rect` (x/y/width/height) | this side reports edges, the browser side origin+size; both are pixels relative to their own space |
+| `patterns` (focusable subset) | `keyboardFocusable` | this side answers with the UIA pattern set, the browser side with the boolean those patterns imply |
+| *(none)* | `describe` | no counterpart: this side returns structured fields and lets the model phrase it |
+| refusal code | `errorClass` | the browser side groups codes into five classes; this side keeps one flat vocabulary — the grouping is the difference, not the coverage |
+
+What this table does NOT claim: that the two surfaces are interchangeable. One describes a DOM node,
+the other an automation element with a pattern set; the table exists so a reader switching layers knows
+which field to look at, not so a caller can translate one into the other.
