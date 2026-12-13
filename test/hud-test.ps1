@@ -287,7 +287,11 @@ if ($hwndNow -ne [IntPtr]::Zero -and [WpmHud]::ZoneRight -gt [WpmHud]::ZoneLeft)
 # real mouse click from a test would need the pointer, and this file must not move it); the flag itself is
 # what the engine reads, and its effect is measured in takeover-test.ps1.
 $hudBody = Get-Content -Raw (Join-Path $root 'src/engine/hud.ps1')
-Ok 'the stop button is wired to [WpmCtl]::TakeoverAbort' ($hudBody -match '\$btn\.Add_Click\(\{\s*\[WpmCtl\]::TakeoverAbort = \$true\s*\}\)')
+# 0.34.0 (task_39): the button now ROUTES BY PHASE -- in an agent phase it aborts, in the
+# human-control phase it hands the desktop back. Both halves are asserted, because a button that only
+# did the new thing would have silently dropped the stop function the takeover tier depends on.
+Ok 'the stop button still writes [WpmCtl]::TakeoverAbort in an agent phase' ($hudBody -match '\$btn\.Add_Click\(\{\s*\n\s*if \(\[string\]\[WpmCtl\]::HudPhase -eq .handoff.\) \{ \[WpmCtl\]::HudReleaseReq' -and $hudBody -match 'else \{ \[WpmCtl\]::TakeoverAbort = \$true \}')
+Ok 'the same button releases the lease in the human-control phase' ($hudBody -match 'HudReleaseReq = \[WpmCtl\]::HudReleaseReq \+ 1')
 Ok 'the abort chord handler writes the same flag' ($hudBody -match 'WM_HOTKEY' -and $hudBody -match '\[WpmCtl\]::TakeoverAbort = \$true')
 [WpmCtl]::TakeoverAbort = $true
 $armed = Get-WpmHudState -WaitMs 100

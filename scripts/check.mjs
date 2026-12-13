@@ -291,6 +291,21 @@ pass = run('overlay promises (desktop, STA)', () => {
   return { ok: r.status === 0, out: notable.length ? `${tail} | ${notable.join(' | ')}` : tail };
 }) && pass;
 
+// The human-control surface (task_39): the HUD's fourth phase is resident while a PERSON holds the
+// desktop, must not touch the foreground, and its chord must hand the desktop back rather than abort an
+// action that does not exist. The chord arm posts WM_HOTKEY to the HUD's own hwnd, i.e. the same
+// delivery the OS performs -- asserting that a function exists would leave the routing untested.
+pass = run('human-control HUD phase (desktop, STA)', () => {
+  if (!DESKTOP_ARMS) return desktopSkip('human-control HUD');
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-STA', '-File', 'test/handoff-hud-test.ps1'], { encoding: 'utf8', timeout: 180000 });
+  const raw = ((r.stdout || '') + (r.stderr || '')).trim();
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  const notable = lines.filter((l) => /^(FAIL|SKIP)/.test(l));
+  const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
+  return { ok: r.status === 0, out: notable.length ? `${tail} | ${notable.join(' | ')}` : tail };
+}) && pass;
+
 // The marker is a product claim ("the AI cursor shows the point that was acted on") and it lives in
 // a window, not in a result object -- so it needs a real click through the SHIPPED plugin and an
 // INDEPENDENT oracle for the window rect (scripts/probe-overlay-rect.ps1, which knows nothing about

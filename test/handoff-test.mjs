@@ -40,6 +40,37 @@ ok('hold/release are graded as writes and status as a read',
   schemaEntry?.levelFor?.hold === 2 && schemaEntry?.levelFor?.release === 2 && schemaEntry?.levelFor?.status === 4,
   JSON.stringify(schemaEntry?.levelFor));
 
+// ---- the human-control HUD phase (task_39), asserted as TEXT -----------------------------------
+// The live arms need a desktop (test/handoff-hud-test.ps1 behind WPM_GATE_DESKTOP=1), so the SHAPE is
+// pinned here where every `npm test` runs. Each assertion fails when the feature is reverted:
+//   * drop 'handoff' from the phase set and Set-WpmHudPhase refuses the phase the host script asks for;
+//   * drop the routing and the chord keeps aborting an action that does not exist in this phase;
+//   * drop the words and the phase renders its key names on screen (the obvious-wrong failure).
+{
+  const hud = readFileSync(new URL('../src/engine/hud.ps1', import.meta.url), 'utf8');
+  const win = readFileSync(new URL('../src/engine/win.ps1', import.meta.url), 'utf8');
+  const strings = readFileSync(new URL('../src/engine/strings.ps1', import.meta.url), 'utf8');
+  const hostScript = readFileSync(new URL('../src/engine/handoff-hud.ps1', import.meta.url), 'utf8');
+
+  ok('the phase set accepts the human-control phase', /ValidateSet\('arming', 'active', 'handoff', 'done'\)/.test(hud));
+  ok('the pump renders that phase as its own branch', /elseif \(\$phase -eq 'handoff'\)/.test(hud));
+  ok('the window can be CREATED in it (resident start, not a repaint later)', /\[string\]\$StartPhase = 'arming'/.test(hud) && /\[ValidateSet\('arming', 'handoff'\)\]/.test(hud));
+  ok('the chord routes by phase: release here, abort elsewhere',
+    /HudPhase -eq 'handoff'\) \{ \[WpmCtl\]::HudReleaseReq = \[WpmCtl\]::HudReleaseReq \+ 1 \}/.test(hud) &&
+    (hud.match(/HudReleaseReq = \[WpmCtl\]::HudReleaseReq \+ 1/g) || []).length === 2,
+    'one routing site for the chord, one for the button');
+  ok('the button routes the same way', /btn\.Add_Click\(\{\s*\n\s*if \(\[string\]\[WpmCtl\]::HudPhase -eq 'handoff'\)/.test(hud));
+  ok('the request channel exists on the control type', /public static volatile int HudReleaseReq = 0;/.test(win));
+  ok('taking the request consumes it (one press, one release)', /function Get-WpmHudReleaseRequest/.test(hud) && /HudReleaseReq = 0/.test(hud));
+  ok('every word table carries the three new keys',
+    ['handoffLine', 'chordRelease', 'btnRelease'].every((k) => (strings.match(new RegExp(`\\n\\s+${k}\\s+=`, 'g')) || []).length === 10),
+    'expected 10 occurrences of each');
+  ok('the line keeps its {0} placeholder in every language',
+    (strings.match(/handoffLine\s+=\s+'[^\n]*\{0\}/g) || []).length === 10);
+  ok('the resident host exists and releases through the lease, not by hand',
+    /Invoke-WpmHandoff -Op 'release'/.test(hostScript) && /Start-WpmHudHandoff/.test(hostScript));
+}
+
 // ---- the registered host surface -------------------------------------------------------------
 const { PARAMETERS, ACTIONS } = await import('../lib/host-tools.js');
 ok('the registered action enum carries handoff', ACTIONS.includes('handoff'), ACTIONS.join(','));

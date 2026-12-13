@@ -86,6 +86,19 @@ function inspect(map) {
       // The worker may load the HUD and the latch helper for its own control commands ('hud', 'takeover',
       // 'abort'). Those cases never call Set-WpmCursorTakeover or Send-WpmKeyText, which is what the
       // assertion protects; an unrestricted allowance would not be, so the case label is required.
+      // THE RESIDENT HUMAN-CONTROL SURFACE (task_39). A person's lease outlives every worker call, so
+      // the window that says "you have it, press this to hand it back" cannot live inside a per-call
+      // worker. This host is the one other place allowed to raise the HUD -- and ONLY the HUD: the two
+      // input primitives stay the takeover branch's privilege (G1 already fails if this file names
+      // them), and the HUD it raises starts in the person-facing phase, whose chord releases the lease
+      // rather than moving anything.
+      const HANDOFF_HOST = 'src/engine/handoff-hud.ps1';
+      if (file === HANDOFF_HOST) {
+        if (module !== 'hud.ps1') {
+          add('G2', `${HANDOFF_HOST}:${i + 1} dot-sources ${module} -- the handoff host may load only hud.ps1`);
+        }
+        return;
+      }
       const WORKER = 'src/engine/worker.ps1';
       const isControlCase = /'(hud|takeover|abort)'\s*\{/.test(before.slice(-1500));
       if (file !== WORKER) {

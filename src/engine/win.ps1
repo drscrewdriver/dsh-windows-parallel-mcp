@@ -751,6 +751,12 @@ public static class WpmCtl {
     // the request fields. No scriptblock is ever marshalled across the threads.
     public static volatile bool HudOn = false;
     public static volatile bool TakeoverAbort = false;   // HUD button / abort chord / worker abort
+    // A SECOND REQUEST CHANNEL FOR THE HUMAN-CONTROL PHASE (task_39). While the person holds the
+    // desktop the HUD is resident and the same chord/button means "hand it back", not "abort the
+    // action": reusing TakeoverAbort there would make the release look like a cancelled takeover and
+    // every reader of that flag would act on the wrong meaning. A counter, not a bool, so two presses
+    // cannot collapse into one read.
+    public static volatile int HudReleaseReq = 0;
     public static volatile bool AbortChordOk = false;
     // volatile is ILLEGAL on string in C# (like long below): a reference write is atomic, so a plain
     // static is the honest declaration and not a weaker one.

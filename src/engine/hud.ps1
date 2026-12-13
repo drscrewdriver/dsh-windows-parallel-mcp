@@ -118,7 +118,7 @@ public static class WpmHud
 }
 
 $script:WpmHudBody = @'
-param([string]$Action, [int]$MaxMs, [int]$ArmMs, [int]$HotkeyId, [object[]]$Chords, [string]$Lang, [object]$Words)
+param([string]$Action, [int]$MaxMs, [int]$ArmMs, [int]$HotkeyId, [object[]]$Chords, [string]$Lang, [object]$Words, [string]$StartPhase = 'arming')
 try {
   # THE ONLY WAY TO GET A WORD INSIDE THIS RUNSPACE. strings.ps1's Get-WpmHudWord lives in the CALLER's
   # scope, which this session state cannot see (that is the whole reason the table travels as data).
@@ -157,7 +157,14 @@ try {
   # only legal once the window is a layered one, which is what AllowsTransparency asks for; the tint keeps
   # the same visible colour at alpha 238/255 = 0.933, essentially the 0.94 it replaces.
   $win.AllowsTransparency = $true
-  $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
+  # The human-control phase opens on its own tint: the window is created resident for a person who is
+  # already driving, so an arming-coloured first frame would report "an agent is about to take over"
+  # about a desktop nobody is taking over.
+  if ($StartPhase -eq 'handoff') {
+    $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 12, 30, 56))
+  } else {
+    $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 58, 44, 12))
+  }
   $win.Opacity = 1.0
 
   # THREE COLUMNS: a 5px accent bar, the text, the button. The bar is the second channel for the phase
@@ -317,7 +324,12 @@ try {
     $hook = [System.Windows.Interop.HwndSourceHook] {
       param($h, $m, $wp, $lp, [ref]$handled)
       if ($m -eq [WpmWin]::WM_HOTKEY -and [int]$wp -eq $hkId) {
-        [WpmCtl]::TakeoverAbort = $true
+        # THE SAME CHORD MEANS THE OPPOSITE THING IN THE HUMAN-CONTROL PHASE (task_39). While the person
+        # holds the desktop there is no action of ours to abort; pressing the chord there gives the
+        # desktop BACK. Routing on the phase rather than bolting a second hotkey on keeps one key on the
+        # cap -- and the key a person has already learned is the key that works.
+        if ([string][WpmCtl]::HudPhase -eq 'handoff') { [WpmCtl]::HudReleaseReq = [WpmCtl]::HudReleaseReq + 1 }
+        else { [WpmCtl]::TakeoverAbort = $true }
         $handled.Value = $true
         return [IntPtr]::Zero
       }
@@ -327,7 +339,13 @@ try {
     [void]$src.AddHook($hook)
   }
 
-  $btn.Add_Click({ [WpmCtl]::TakeoverAbort = $true })
+  # Same routing as the chord: in the human-control phase the button gives the desktop back. Both
+  # entry points read the phase at CLICK time, not at build time, because the window is reused and its
+  # phase changes without the button being rebuilt.
+  $btn.Add_Click({
+    if ([string][WpmCtl]::HudPhase -eq 'handoff') { [WpmCtl]::HudReleaseReq = [WpmCtl]::HudReleaseReq + 1 }
+    else { [WpmCtl]::TakeoverAbort = $true }
+  })
 
   # THE PUMP. 50ms, reads fields, writes pixels. Nothing is marshalled from another thread.
   $lastPhase = ''
@@ -407,6 +425,42 @@ try {
         [WpmCtl]::HudKeycapText = ''
       }
       $btn.Content = (W 'btnStop')
+      $btn.IsEnabled = $true
+    } elseif ($phase -eq 'handoff') {
+      # BLUE: the PERSON holds the desktop and the agent is standing off (task_39). This is the one phase
+      # in which the surface is not asking the owner for permission -- it is telling them the machine is
+      # theirs, and naming the way to give it back. So it must read as "yours", not as a warning: a fourth
+      # hue is the only honest fourth signal, because amber/red/green already mean not-yet/now/over.
+      # The window is RESIDENT here: it is not torn down between calls, because the lease outlives them.
+      $win.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromArgb(238, 12, 30, 56))
+      $bar.Background = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(58, 140, 240))
+      $tb.Foreground = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color]::FromRgb(186, 216, 255))
+      $tb.Text = ((W 'handoffLine') -f $act)
+      # The cap says "this key gives the desktop back", not "this key cancels": in this phase there is no
+      # action of ours to cancel, and a cap labelled with the abort meaning would invite the person to
+      # press it expecting a stopped agent.
+      if ($chord) {
+        $keycapText.Text = $chord
+        $ft = [System.Windows.Media.FormattedText]::new($chord,
+          [System.Globalization.CultureInfo]::InvariantCulture,
+          [System.Windows.FlowDirection]::LeftToRight,
+          [System.Windows.Media.Typeface]::new('Segoe UI'),
+          8.5, [System.Windows.Media.Brushes]::White, 1.0)
+        $keycap.Width = [Math]::Ceiling($ft.WidthIncludingTrailingWhitespace) + 16.0
+        [WpmCtl]::HudKeycapWidth = [double]$keycap.Width
+        [WpmCtl]::HudKeycapText = [string]$chord
+        $keycapHint.Text = (W 'chordRelease')
+        $keycapHint.Foreground = $tb.Foreground
+        $keycapRow.Visibility = [System.Windows.Visibility]::Visible
+      } else {
+        # Same degraded rule as the other phases: no registered chord means the sentence says "use the
+        # button" rather than showing a cap around a key nobody can press.
+        $keycapRow.Visibility = [System.Windows.Visibility]::Collapsed
+        [WpmCtl]::HudKeycapWidth = -1.0
+        [WpmCtl]::HudKeycapText = ''
+        $tb.Text = $tb.Text + [char]0x000A + (W 'chordMissing')
+      }
+      $btn.Content = (W 'btnRelease')
       $btn.IsEnabled = $true
     } else {
       # GREEN: returned. A completed state that says "nothing is being held" without needing to be read.
@@ -533,7 +587,7 @@ try {
 
 function Start-WpmHud {
   param([string]$Action = 'action', [int]$MaxMs = 10000, [int]$ArmMs = 800, [int]$WaitMs = 3000, [string]$Lang = '',
-    [string]$TurnKey = '', [int]$TurnStep = 0)
+    [string]$TurnKey = '', [int]$TurnStep = 0, [ValidateSet('arming', 'handoff')][string]$Phase = 'arming')
   if ($script:WpmHudRunspace -and $script:WpmHudRunspace.RunspaceStateInfo.State -eq 'Opened') {
     # 0.30.0-rc.1: THE SAME TURN REUSES THE WINDOW. Before this, "already running" was answered with
     # started=false, which every caller reads as "the HUD did not come up" -- true when the previous call
@@ -564,7 +618,7 @@ function Start-WpmHud {
   [WpmCtl]::HudTurnKey = $TurnKey
   [WpmCtl]::HudTurnStep = $TurnStep
   [WpmCtl]::Reason = ''
-  [WpmCtl]::HudPhase = 'arming'
+  [WpmCtl]::HudPhase = $Phase
   [WpmCtl]::HudAction = $Action
   [WpmCtl]::HudMaxMs = $MaxMs
   [WpmCtl]::HudElapsedMs = 0
@@ -591,7 +645,7 @@ function Start-WpmHud {
   }
   $ps = [PowerShell]::Create()
   $ps.Runspace = $rs
-  [void]$ps.AddScript($script:WpmHudBody).AddArgument($Action).AddArgument($MaxMs).AddArgument($ArmMs).AddArgument($script:WpmHudHotkeyId).AddArgument($script:WpmAbortChords).AddArgument($resolvedLang).AddArgument($words)
+  [void]$ps.AddScript($script:WpmHudBody).AddArgument($Action).AddArgument($MaxMs).AddArgument($ArmMs).AddArgument($script:WpmHudHotkeyId).AddArgument($script:WpmAbortChords).AddArgument($resolvedLang).AddArgument($words).AddArgument($Phase)
   $script:WpmHudHandle = $ps.BeginInvoke()
   $script:WpmHudRunspace = $rs
   $script:WpmHudPowerShell = $ps
@@ -637,7 +691,7 @@ function Test-WpmHudReady {
 function Set-WpmHudPhase {
   # A REQUEST, not an action: three field writes, applied by the HUD's own pump. Called on every phase
   # change and every 50ms while active (for the elapsed clock).
-  param([ValidateSet('arming', 'active', 'done')][string]$Phase, [string]$Action = '', [int]$MaxMs = -1, [int]$ElapsedMs = -1)
+  param([ValidateSet('arming', 'active', 'handoff', 'done')][string]$Phase, [string]$Action = '', [int]$MaxMs = -1, [int]$ElapsedMs = -1)
   [WpmCtl]::HudPhase = $Phase
   if ($Action) { [WpmCtl]::HudAction = $Action }
   if ($MaxMs -ge 0) { [WpmCtl]::HudMaxMs = $MaxMs }
@@ -710,4 +764,34 @@ function Stop-WpmHud {
     $st.reason = 'hud pipeline did not end within the bound; state cleared by Stop-WpmHud'
   }
   return @{ stopped = $true; completed = $completed; posted = $posted; state = $st }
+}
+
+function Start-WpmHudHandoff {
+  <#
+    THE HUMAN-CONTROL SURFACE (task_39). Starts the SAME HUD with the person-facing phase, and reports
+    it as resident: no arming countdown, no fade, no auto-close. The lifecycle belongs to whoever holds
+    the lease, not to this window, so this function never decides when it ends.
+
+    The three promises the plan asks for are all inherited rather than re-implemented: the window is
+    shown with ShowActivated=false + WS_EX_NOACTIVATE and moved with MoveNoActivate (so GetForegroundWindow
+    is unchanged -- measured in hud-test.ps1 C6), the abort chord is registered by the same table, and in
+    this phase that chord raises HudReleaseReq instead of TakeoverAbort.
+  #>
+  param([string]$Action = 'handoff', [int]$MaxMs = 600000, [string]$Lang = '', [int]$WaitMs = 3000)
+  # A stale release request from a previous resident run would make the next host release instantly and
+  # report success for a press nobody made, so the counter is cleared on entry.
+  [WpmCtl]::HudReleaseReq = 0
+  return Start-WpmHud -Action $Action -MaxMs $MaxMs -Phase 'handoff' -Lang $Lang -WaitMs $WaitMs
+}
+
+function Get-WpmHudReleaseRequest {
+  <#
+    TAKE, not read: the request is consumed so one press releases one lease. -Peek leaves it in place for
+    the pump-side arms that only want to read it back.
+  #>
+  param([switch]$Peek)
+  $n = [int][WpmCtl]::HudReleaseReq
+  if ($n -le 0) { return @{ requested = $false; count = 0 } }
+  if (-not $Peek) { [WpmCtl]::HudReleaseReq = 0 }
+  return @{ requested = $true; count = $n }
 }
