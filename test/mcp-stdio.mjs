@@ -11,7 +11,8 @@
 // src/schema/tools.json field by field, from the transport side), and a refusal code must arrive
 // verbatim in the text -- this file does not soften vocabulary.
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -27,6 +28,11 @@ const ok = (name, cond, detail = '') => {
   else { fail++; problems.push(`${name} :: ${detail}`); }
   console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? '  :: ' + detail : ''}`);
 };
+
+// THE AUDIT LOG IS REDIRECTED before the child exists. Every call writes one line to
+// %LOCALAPPDATA%\wpm\audit.log; a wire test that appended to the owner's real log would be the exact
+// "a test polluted the evidence" failure the audit exists to prevent.
+process.env.LOCALAPPDATA = mkdtempSync(join(tmpdir(), 'wpm-mcp-audit-'));
 
 const child = spawn(process.execPath, [join(root, 'lib', 'mcp-server.mjs')], {
   stdio: ['pipe', 'pipe', 'pipe'],
@@ -216,6 +222,27 @@ try {
     `${a.result.structuredContent.action}/${b.result.structuredContent.action}`);
 
   ok('NOT ONE stdout line was non-JSON (the protocol channel stayed clean)', nonJsonLines === 0, `nonJson=${nonJsonLines}`);
+
+  // ---- the audit names the CLIENT, not just the action -------------------------------
+  // A browser session reaching this server through the support channel is indistinguishable
+  // from the host's own tool surface unless the client's own claim travels into the audit row.
+  // Re-initialize as the support channel, make one call, and read the line back.
+  await request('initialize', {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'dsh-browser-cdp/support', version: '1' },
+  });
+  await request('notifications/initialized', {}, { expectReply: false });
+  await request('tools/call', { name: 'wpm', arguments: { action: 'status' } });
+  /** @type {any[]} */
+  let rows = [];
+  try {
+    rows = readFileSync(join(process.env.LOCALAPPDATA, 'wpm', 'audit.log'), 'utf8')
+      .split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  } catch { /* asserted below */ }
+  const last = rows[rows.length - 1];
+  ok('the audit line records the client that asked', last?.viaClient === 'dsh-browser-cdp/support',
+    `viaClient=${String(last?.viaClient)} rows=${rows.length}`);
+  ok('the line is still one row per call and still names the action', last?.action === 'status' && last?.decision === 'allow',
+    `action=${String(last?.action)} decision=${String(last?.decision)}`);
 } catch (err) {
   ok('the wire test completed without throwing', false, err.message);
 } finally {
