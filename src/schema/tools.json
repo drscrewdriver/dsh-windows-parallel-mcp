@@ -264,6 +264,12 @@
       "layer": "runtime",
       "summary": "the input desktop is secure (UAC / lock screen), so a person has to answer it",
       "uncoveredReason": "provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), which a gate must not do. The ORDERING is asserted structurally instead: scripts/check-needs-human.mjs proves needs_human is returned before any input primitive and that status is exempt."
+    },
+    {
+      "code": "cross_layer_conflict",
+      "layer": "decision",
+      "summary": "the browser layer acted on the same surface inside the guard window, so this write was refused before the worker",
+      "uncoveredReason": "it needs TWO layers acting inside one second. test/cross-layer.test.mjs pins the verdict and the log reader; test/plugin-test.mjs pins that the host refuses before any worker request and that effect is not \"applied\"."
     }
   ],
   "tools": [
@@ -385,6 +391,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -505,6 +512,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -984,16 +992,17 @@
         "additionalProperties": false
       },
       "refusals": [
-        "paused",
-        "app_launch_denied",
-        "policy_denied",
         "action_failed",
-        "invalid_argument",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_launch_denied",
         "approval_denied",
-        "approval_unavailable"
+        "approval_unavailable",
+        "cross_layer_conflict",
+        "engine_busy",
+        "invalid_argument",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
       ]
     },
     {
@@ -1042,12 +1051,13 @@
         "additionalProperties": false
       },
       "refusals": [
+        "action_failed",
+        "cross_layer_conflict",
+        "engine_busy",
         "paused",
         "policy_denied",
-        "action_failed",
         "stale_screenshot",
-        "worker_wedged",
-        "engine_busy"
+        "worker_wedged"
       ]
     },
     {
@@ -1112,16 +1122,17 @@
         "additionalProperties": false
       },
       "refusals": [
-        "paused",
-        "no_hwnd",
-        "policy_denied",
         "action_failed",
-        "worker_wedged",
-        "engine_busy",
-        "subagent_denied",
+        "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
-        "app_consent_denied"
+        "cross_layer_conflict",
+        "engine_busy",
+        "no_hwnd",
+        "paused",
+        "policy_denied",
+        "subagent_denied",
+        "worker_wedged"
       ]
     },
     {
@@ -1186,6 +1197,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -1263,6 +1275,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -1319,6 +1332,7 @@
       "refusals": [
         "action_failed",
         "app_consent_denied",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "hover_unavailable",
@@ -1421,6 +1435,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -1512,6 +1527,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "elevated_target",
         "engine_busy",
         "invalid_argument",
@@ -1560,6 +1576,7 @@
         "app_consent_denied",
         "approval_denied",
         "approval_unavailable",
+        "cross_layer_conflict",
         "engine_busy",
         "invalid_argument",
         "needs_human",
@@ -1637,6 +1654,18 @@
       },
       "expect": "needs_human",
       "note": "NOT covered by an executable case on purpose: provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), and a gate must not lock the owner out to test a refusal. The behaviour is pinned structurally instead -- scripts/check-needs-human.mjs asserts the code is returned before ANY input primitive, and that wpm_status is exempt so the caller can still read the verdict."
+    },
+    {
+      "id": "cross-layer-conflict",
+      "mode": "none",
+      "tool": "wpm_click",
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100
+      },
+      "expect": "cross_layer_conflict",
+      "note": "HOST-emitted: it fires when the browser layer logged an action inside the guard window. A decision-mode case cannot express \"another process just wrote an audit line\", so the behaviour is pinned by test/cross-layer.test.mjs (pure verdict + log reader) and by test/plugin-test.mjs (the host refuses with zero worker requests)."
     },
     {
       "id": "click-stale-shot",

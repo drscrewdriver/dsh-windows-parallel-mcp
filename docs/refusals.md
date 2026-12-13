@@ -19,10 +19,10 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 
 | 层 | 出处 | 数量 | 语义 |
 |---|---|---|---|
-| 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` | 19 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
+| 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` + 宿主 `lib/index.js` 的跨层护栏 | 20 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
 | 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝）；0.33.0 起增补安全桌面探测（`needs_human`） | 13 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
 
-两层的 19 + 13 = 32 个码是**活着的**契约。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
+两层的 20 + 13 = 33 个码是**活着的**契约。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
 不参与决策、不会被新调用返回——它不算第三层，所以不进上表的数量。
 
 混在一起会让人以为「这 18 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
@@ -36,6 +36,7 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 |---|---|---|---|---|
 | `no_hwnd` | `engine.ps1:180`（hwnd 不是活窗口）／`decide.ps1:85`（未给 hwnd） | 没有可用目标 | 先调 `wpm_windows` 拿 hwnd，再重试；不要用屏幕坐标猜 | **REAL** — `test/refusals-test.ps1` R1：`hwnd=1` 直接返回该码 |
 | `needs_human` | `engine.ps1`（动作前探测输入桌面）／`worker.ps1`（status 回报） | 输入桌面是安全桌面：UAC 提示、Ctrl+Alt+Del 或锁屏 | 请人来处理（点掉 UAC / 解锁），然后重试；`wpm_status` 的 `desktop=` / `needsHuman=` 可判定当前是否仍在此状态 | **REAL** — 结构断言 `scripts/check-needs-human.mjs`：`needs_human` 在任何输入原语之前返回，且 status 不被该拒绝拦住 |
+| `cross_layer_conflict` | `lib/index.js`（写动作前的跨层fence，读对方浏览器审计日志的最后一个 `ts`） | 另一层（浏览器插件）在护栏窗口内刚动过同一块屏幕 | 先 `wpm_snapshot`/`wpm_windows` 重新读一遍目标再动作；同一坐标重试点的可能已经是别的东西。护栏可用 `WPM_CROSS_LAYER=0` 关、`WPM_CROSS_LAYER_WINDOW_MS` 调窗口 | **REAL** — `test/cross-layer.test.mjs`（判定与日志读取 12 臂）+ `test/plugin-test.mjs`（宿主在零 worker 请求前拒绝，`effect != applied`） |
 | `paused` | `decide.ps1:79`（`[WpmCtl]::Paused`） | 所有者按了暂停 | 停手。这是**服务端**拒绝，不是提示层建议；不要换目标绕过 | **REAL** — R2：真实桌面上把 paused 打开，`status` 返回该码 |
 | `elevated_target` | `decide.ps1`（`facts.elevatedTarget && requiredTier≠readonly`）；`window` 不进决策表，由 `engine.ps1` 的 `Invoke-WpmDesktopAction` 自行实测；flag 由 `win.ps1` 的 `WpmWin::IsElevatedTarget` 实测置真 | 目标完整性级别更高。UIPI 只挡**写**（SendInput/PostMessage 进不了高完整性窗），**不挡读**——UI Automation 读取与 BitBlt 截图跨完整性可用。所以 0.20.0 起：`click`/`type`/`focus`/`window` 写操作 → 本码拒；`windows`/`status`/`snapshot`/`screenshot`/`preview` 只读 → 正常返回。**0.22.0/0.23.0 多了一条受控出口**：先打开设置 `elevationHelper`（默认关）、再由宿主取得一次 UAC 同意，写操作就转发给一个与目标同完整性级别的 helper 进程执行；helper 不在线或未授权 → 仍是本码，语义不变。`window` 这一档比三个门动词更隐蔽：跨完整性 ShowWindow/SetWindowPos **不报错、只被内核丢弃**，调用仍返回真，所以 0.23.0 改成先实测完整性再决定路由 | 要**写**该窗：在设置里打开 `elevationHelper`，宿主会弹一次 UAC（helper 只持有三个消息动词加 `window` 的五个 op，开不了进程、读写不了文件、动不了光标）；不想提权就换目标。要**读**该窗：直接调只读动作即可，不必提权 | **REAL** — 2026-11-20 `test/integrity-probe.ps1`：桌面上任务管理器（0x3000 high）被识别，`Get-WpmFacts` → `elevatedTarget=True`，写动作决策 `refuse/elevated_target`、只读动作放行（`test/decide-test.ps1` 两条用例锁定）；其余 19 个 medium 窗零误判 |
 | `unreachable` | `decide.ps1:143`（测过：无消息门、无可用 pattern，**且树里有内容**）；运行时窄路 `engine.ps1:246,255,261,275,281,291` | 树是活的、点也认了，但那个点/那个名字上没有任何可用 pattern——「换一处或换目标」的世界 | 换目标、换坐标或换元素名；或让目标暴露可寻址子窗（原生 Win32/WinForms） | **REAL** — R3：WinForms 目标按名字取控件 → 消息门被抑制、WinForms 无 pattern → 该码 |

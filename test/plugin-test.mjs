@@ -22,6 +22,11 @@ function ok(name, condition, detail = '') {
   else { failures.push(name); console.log(`  FAIL  ${name}${detail ? ` :: ${detail}` : ''}`); }
 }
 
+// The cross-layer fence reads a REAL audit log under %DSH_HOME% and refuses writes when it is fresh.
+// Every arm below would then depend on what an earlier run happened to leave on disk -- which is how a
+// suite becomes flaky. The fence gets its own arm, and that arm turns it back on deliberately.
+process.env.WPM_CROSS_LAYER = '0';
+
 const contract = JSON.parse(readFileSync(new URL('../src/schema/tools.json', import.meta.url), 'utf8'));
 const projection = contract.hostProjection;
 
@@ -282,6 +287,66 @@ ok('the empty-write refusal uses a real code', ['unreachable', 'no_hwnd'].includ
 
 const missingArg = await tool.execute({ action: 'focus', hwnd: '1' });
 ok('a missing required argument is refused with a code', missingArg.ok === false, JSON.stringify(missingArg).slice(0, 160));
+
+// ---- task_53: a fresh action from the BROWSER layer refuses a write, with zero worker requests ----
+// The guard reads the browser plugin's audit log tail. A row written a moment ago is exactly what a
+// concurrent action looks like from this side, so it can be simulated without a second live layer --
+// and the properties that matter are the ones a simulation can still get wrong:
+//   * the refusal arrives BEFORE the worker (a guard consulted after the click has already failed);
+//   * the code is the declared one, not a generic failure;
+//   * effect is NOT "applied" (nothing was dispatched, and saying otherwise is the lie that matters).
+{
+  const { WorkerClient } = await import('../lib/engine.js');
+  const { mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { homedir } = await import('node:os');
+  const original = WorkerClient.prototype.request;
+  const seen = [];
+  WorkerClient.prototype.request = function patched(payload) {
+    seen.push(payload);
+    return original.call(this, payload);
+  };
+  const home = process.env.USERPROFILE || process.env.HOME || homedir();
+  const dsh = process.env.DSH_HOME || join(home, '.dsh');
+  const dir = join(dsh, 'cache', 'dsh-browser-cdp');
+  const peerLog = join(dir, 'panel-audit.log');
+  let made = false;
+  const fenceWas = process.env.WPM_CROSS_LAYER;
+  /** Second plugin instance; disposed in `finally` or its worker child keeps the process alive. */
+  let ctx2 = null;
+  try {
+    process.env.WPM_CROSS_LAYER = '1';
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(peerLog, JSON.stringify({ ts: Date.now(), tool: 'bcdp_click', action: 'click' }) + '\n');
+    made = true;
+    ctx2 = makeCtx();
+    mod.apply(ctx2, {});
+    const t2 = ctx2.registered[0];
+    const blocked = await t2.execute({ action: 'click', hwnd: '1', x: 10, y: 20 });
+    ok('a write inside the cross-layer window is refused with cross_layer_conflict',
+      blocked.ok === false && blocked.refusal === 'cross_layer_conflict', JSON.stringify(blocked).slice(0, 220));
+    ok('  ... and it costs no worker request at all', seen.length === 0, JSON.stringify(seen));
+    ok('  ... and the effect is not "applied" (nothing was dispatched)',
+      String(blocked.effect ?? '') !== 'applied', String(blocked.effect));
+
+    // A READ must still go through: refusing it would hide the state that explains the refusal.
+    const readAllowed = await t2.execute({ action: 'status' });
+    ok('  ... while a READ inside the same window still answers', readAllowed.ok === true, JSON.stringify(readAllowed).slice(0, 160));
+
+    // An OLD row is not a conflict: the window is what decides, not the existence of the file.
+    writeFileSync(peerLog, JSON.stringify({ ts: Date.now() - 60_000 }) + '\n');
+    const allowed = await t2.execute({ action: 'windows' });
+    ok('a quiet peer log no longer refuses (the window, not the file, is the rule)',
+      allowed.ok === true, JSON.stringify(allowed).slice(0, 160));
+  } finally {
+    WorkerClient.prototype.request = original;
+    process.env.WPM_CROSS_LAYER = fenceWas;
+    if (made) { try { rmSync(peerLog, { force: true }); } catch { /* best effort */ } }
+    // A second plugin instance owns a worker CHILD. Without this the suite prints its summary and then
+    // never exits -- which a piped run hides and a gate cannot.
+    if (ctx2) { try { await ctx2.dispose(); } catch { /* best effort */ } }
+  }
+}
 
 // ---- 0.5.0: image coordinates without a shotId cost ZERO worker requests ---------------------
 // "space:'image' with no shotId" is not a coordinate the engine can interpret, and reinterpreting the

@@ -24,6 +24,7 @@
     "lib/peers-schemastery.js",
     "lib/peers-tools.js",
     "lib/policy.js",
+    "lib/cross-layer.mjs",
     "lib/cross-window.mjs",
     "lib/pixel-effect.mjs",
     "lib/proof-window.mjs",
