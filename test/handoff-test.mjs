@@ -86,6 +86,26 @@ ok('hold/release are graded as writes and status as a read',
     (strings.match(/\n\s+stateSettle\s+=/g) || []).length === 10);
   ok('the vocabulary is readable from outside the engine',
     /function Get-WpmHudPhaseVocabulary/.test(hud));
+
+  // ---- the contract document (task_44) -----------------------------------------------------------
+  // A doc that drifts from the code is worse than no doc: it teaches a field the engine does not have.
+  // So the document is asserted against the SAME names the code uses, in both languages.
+  const docEn = readFileSync(new URL('../docs/handoff-contract.md', import.meta.url), 'utf8');
+  const docZh = readFileSync(new URL('../docs/handoff-contract.zh.md', import.meta.url), 'utf8');
+  const leaseFields = ['owner', 'since', 'expiresAt', 'lastHumanAt', 'lastAgentAt', 'autoReleased'];
+  const phases = ['arming', 'active', 'settle', 'handoff', 'done'];
+  ok('the handoff contract exists in both languages', docEn.length > 1500 && docZh.length > 800);
+  ok('it names every lease field the engine writes',
+    leaseFields.every((f) => docEn.includes('`' + f + '`') && docZh.includes('`' + f + '`')),
+    leaseFields.filter((f) => !docEn.includes('`' + f + '`')).join(','));
+  ok('it names every phase in the vocabulary',
+    phases.every((p) => docEn.includes('`' + p + '`') && docZh.includes('`' + p + '`')),
+    phases.filter((p) => !docEn.includes('`' + p + '`')).join(','));
+  ok('it names the result-side ownership fields',
+    ['handoffNote', 'handoff_active'].every((f) => docEn.includes('`' + f + '`') && docZh.includes('`' + f + '`')));
+  ok('it names both audit files and the degraded-write marker',
+    docEn.includes('panel-audit.log') && docEn.includes('audit.log') && docEn.includes('unlogged') &&
+    docZh.includes('panel-audit.log') && docZh.includes('audit.log') && docZh.includes('unlogged'));
 }
 
 // ---- the registered host surface -------------------------------------------------------------
