@@ -634,7 +634,7 @@
         "properties": {
           "hwnd": {
             "type": "string",
-            "description": "Target top-level window handle from wpm_windows."
+            "description": "Target top-level window handle from wpm_windows. Omit to search EVERY titled window (results carry hwnd + windowTitle)."
           },
           "maxElements": {
             "type": "integer",
@@ -678,9 +678,7 @@
             "description": "snapshot only: keep elements whose Name, AutomationId or ControlType contains this (case-insensitive). Labels number after the filter."
           }
         },
-        "required": [
-          "hwnd"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "refusals": [

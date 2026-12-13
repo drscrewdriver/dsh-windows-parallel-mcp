@@ -37,6 +37,11 @@ process.env.LOCALAPPDATA = mkdtempSync(join(tmpdir(), 'wpm-mcp-audit-'));
 const child = spawn(process.execPath, [join(root, 'lib', 'mcp-server.mjs')], {
   stdio: ['pipe', 'pipe', 'pipe'],
   cwd: root,
+  // THE INLINE IMAGE BUDGET IS RAISED HERE ON PURPOSE. This file asserts that a picture arrives as a
+  // base64 image block; the 8 MiB default is a token-budget decision that a 4K multi-monitor capture
+  // legitimately exceeds, and asserting THAT here would test the budget twice (check-description-budget)
+  // and the transport never. The cap itself keeps its own arm below.
+  env: { ...process.env, WPM_MCP_MAX_IMAGE_BYTES: String(64 * 1024 * 1024) },
 });
 let stderr = '';
 child.stderr.on('data', (d) => { stderr += d.toString(); });
