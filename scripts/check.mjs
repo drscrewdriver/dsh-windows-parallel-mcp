@@ -34,6 +34,20 @@ function walk(dir, exts, out = []) {
   return out;
 }
 
+/**
+ * Read a text file with line endings and BOM normalised.
+ *
+ * Every arm here parses PowerShell as TEXT, and several anchor with `^`/`$` on
+ * multi-line regexes. The repo is checked out with `core.autocrlf=true` on the
+ * release runner, so the same file arrives CRLF there and LF here: the anchors
+ * stop matching and the gate goes red only in CI -- the worst possible place to
+ * discover it. Normalising on read makes the arm depend on content, not on how
+ * the file happened to be checked out.
+ * @param {URL|string} where - file to read.
+ * @returns {string} the text, LF-only, no BOM.
+ */
+const readText = (where) => readFileSync(where, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+
 const results = [];
 const run = (name, fn) => {
   const at = Date.now();
@@ -406,8 +420,8 @@ pass = run('i18n docs (10 languages x 3 docs)', () => {
 // The two halves are checked the same way on purpose: strings.ps1 is parsed as TEXT, because requiring
 // PowerShell to be installed for a CI gate would make the gate skippable.
 pass = run('hud strings (10 tables, no dropped placeholder, no literal in the body)', () => {
-  const src = readFileSync(new URL('../src/engine/strings.ps1', import.meta.url), 'utf8');
-  const hud = readFileSync(new URL('../src/engine/hud.ps1', import.meta.url), 'utf8');
+  const src = readText(new URL('../src/engine/strings.ps1', import.meta.url));
+  const hud = readText(new URL('../src/engine/hud.ps1', import.meta.url));
   const problems = [];
   const langs = ['en', 'zh', 'ja', 'ko', 'fr', 'de', 'it', 'es', 'pt', 'ru'];
   // Table blocks: `  xx = @{` ... `  }` at the same indent.
@@ -471,8 +485,8 @@ pass = run('hud strings (10 tables, no dropped placeholder, no literal in the bo
 // and self-tested: if the import line moves or is reformatted, this arm says the EXTRACTOR is blind
 // rather than passing on an empty match.
 pass = run('hud language is resolved once, and the MCP half inherits it', () => {
-  const idx = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8');
-  const mcp = readFileSync(new URL('../lib/mcp-server.mjs', import.meta.url), 'utf8');
+  const idx = readText(new URL('../lib/index.js', import.meta.url));
+  const mcp = readText(new URL('../lib/mcp-server.mjs', import.meta.url));
   const problems = [];
   const importsApply = /import\s*\{\s*apply\s*\}\s*from\s*'\.\/index\.js'/.test(mcp);
   if (!importsApply) problems.push("mcp-server.mjs does not import { apply } from './index.js' -- the extractor or the wiring changed");
@@ -499,7 +513,7 @@ pass = run('hud language is resolved once, and the MCP half inherits it', () => 
 // screenshot arm flaky. Text-level, like the arm it replaces.
 pass = run('the turn reaches the HUD through the declared path and nothing else', () => {
   const problems = [];
-  const read = (f) => readFileSync(new URL('../src/engine/' + f, import.meta.url), 'utf8');
+  const read = (f) => readText(new URL('../src/engine/' + f, import.meta.url));
   // (a) the plumbing exists end to end: worker forwards, engine accepts, Start-WpmHud takes it.
   const worker = read('worker.ps1');
   if (!/-TurnKey \(\[string\]\(Get-Arg \$req 'turnKey'/.test(worker)) problems.push('worker.ps1 no longer forwards turnKey');
@@ -529,10 +543,10 @@ pass = run('the turn reaches the HUD through the declared path and nothing else'
   const wallClock = hud.split('\n').filter((l) => !/^\s*#/.test(l) && /DateTime(Offset)?\.(Utc)?Now/.test(l));
   if (wallClock.length) problems.push('hud.ps1 reads wall-clock time: ' + wallClock.map((l) => l.trim().slice(0, 70)).join(' | '));
   // (e) the host half still records it (the reason turn.js exists at all).
-  if (!/TurnTracker/.test(readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8'))) {
+  if (!/TurnTracker/.test(readText(new URL('../lib/index.js', import.meta.url)))) {
     problems.push('lib/index.js does not use TurnTracker -- the object is not actually recorded');
   }
-  if (!/export function turnFields/.test(readFileSync(new URL('../lib/turn.js', import.meta.url), 'utf8'))) {
+  if (!/export function turnFields/.test(readText(new URL('../lib/turn.js', import.meta.url)))) {
     problems.push('lib/turn.js no longer exports turnFields');
   }
   return {
@@ -546,8 +560,8 @@ pass = run('the turn reaches the HUD through the declared path and nothing else'
 // structural on purpose: it reads the STATUS branch (the place the field would appear) and the worker's
 // own dispatch (the only place a surface can be created), so it needs no desktop and no window.
 pass = run('the progress card is off by default and status does not carry it', () => {
-  const eng = readFileSync(new URL('../src/engine/engine.ps1', import.meta.url), 'utf8');
-  const wrk = readFileSync(new URL('../src/engine/worker.ps1', import.meta.url), 'utf8');
+  const eng = readText(new URL('../src/engine/engine.ps1', import.meta.url));
+  const wrk = readText(new URL('../src/engine/worker.ps1', import.meta.url));
   const problems = [];
   // The status branch: from "if ($Action -eq 'status')" to the end of that block. A progress field added
   // here would mean the card is part of status, i.e. it is always on.
@@ -579,7 +593,7 @@ pass = run('the progress card is off by default and status does not carry it', (
 // the pair provides). Text-level so the arm needs no desktop; self-tested so a rename of the layer
 // variable reports a blind extractor instead of passing on an empty match.
 pass = run('the rail band reaches zero and the line pair stays out of the blur', () => {
-  const rail = readFileSync(new URL('../src/engine/rail.ps1', import.meta.url), 'utf8');
+  const rail = readText(new URL('../src/engine/rail.ps1', import.meta.url));
   const problems = [];
   // 1. the cosine curve, in the form the file uses, must be present and must not be clamped.
   if (!/0\.5 \* \(1\.0 \+ \[Math\]::Cos\(\[Math\]::PI \* \$t\)\)/.test(rail)) {
@@ -629,7 +643,7 @@ pass = run('the rail band reaches zero and the line pair stays out of the blur',
 pass = run('each own layer owns its dispatcher, and no stop reaches for another layer', () => {
   const layers = ['hud', 'overlay', 'progress', 'rail', 'flash'];
   const FIELDS = { hud: 'HudDispatcher', overlay: 'OvDispatcher', progress: 'ProgressDispatcher', rail: 'RailDispatcher', flash: 'FlashDispatcher' };
-  const win = readFileSync(new URL('../src/engine/win.ps1', import.meta.url), 'utf8');
+  const win = readText(new URL('../src/engine/win.ps1', import.meta.url));
   const problems = [];
   for (const f of layers) {
     if (!new RegExp('public static object ' + FIELDS[f] + ' = null').test(win)) {
@@ -637,7 +651,7 @@ pass = run('each own layer owns its dispatcher, and no stop reaches for another 
     }
   }
   for (const f of layers) {
-    const src = readFileSync(new URL('../src/engine/' + f + '.ps1', import.meta.url), 'utf8');
+    const src = readText(new URL('../src/engine/' + f + '.ps1', import.meta.url));
     // It must publish into its OWN field; a bare [WpmCtl]::Dispatcher write is the shared-slot bug.
     const own = src.match(new RegExp('\\[WpmCtl\\]::' + FIELDS[f] + ' = \\[System\\.Windows\\.Threading\\.Dispatcher\\]', 'g')) || [];
     if (own.length === 0) problems.push(`${f}.ps1 never publishes its own dispatcher`);
@@ -666,7 +680,7 @@ pass = run('each own layer owns its dispatcher, and no stop reaches for another 
 // never looked at them. 0.25.1 slipped through exactly there: version bumped, no tag, gate green.
 // The current version is read from package.json rather than hardcoded, so this arm never needs a bump.
 pass = run('version consistency across the five written places', () => {
-  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const version = JSON.parse(readText(new URL('../package.json', import.meta.url))).version;
   const arms = [
     ['star-version.mjs', '--check'],
     ['bump-version.mjs', version, '--check'],
@@ -692,7 +706,7 @@ pass = run('version consistency across the five written places', () => {
 // 0.31.0. This arm compares against the tags themselves, which is the only source that cannot be
 // edited into agreement.
 pass = run('local version is not behind an existing tag', () => {
-  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const version = JSON.parse(readText(new URL('../package.json', import.meta.url))).version;
   const tagRun = spawnSync('git', ['tag', '--list', 'v*'], { encoding: 'utf8' });
   if (tagRun.status !== 0) {
     // No git (a packed tarball, an unpacked release): there is nothing to compare against.
