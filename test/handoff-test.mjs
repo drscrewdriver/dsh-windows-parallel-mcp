@@ -186,6 +186,26 @@ try {
   ok('an unknown op never reaches the lease (host enum refuses it)',
     Boolean(rejected && typeof rejected === 'object' && (rejected.code === 'INVALID_ARGS' || rejected.refusal === 'invalid_argument')),
     String(rejected?.code ?? rejected?.refusal));
+
+  // ---- and the FALLBACK answers the same thing ------------------------------------------------
+  // The assertion above runs whichever `defineTool` this checkout resolves. A developer tree that
+  // finds the real peer passes; CI installs only schemastery, so the same assertion runs against
+  // localDefineTool -- and the two disagreed (the shim threw ToolArgsError with no `code`), which
+  // made the gate red only in CI. Asserting the shim DIRECTLY pins the shape regardless of which
+  // path is in play, so a drift between them fails here instead of on the release runner.
+  const { localDefineTool } = await import('../lib/host-tools.js');
+  const shimTool = localDefineTool({
+    name: 'shim-probe',
+    description: 'argument validation only',
+    parameters: { op: { type: 'string', enum: ['a', 'b'] } },
+    output: { schema: { type: 'object' }, render: (v) => v },
+    execute: async () => 'unreachable',
+  });
+  let shimRejected = null;
+  try { shimRejected = await shimTool.execute({ op: 'zzz' }); } catch (err) { shimRejected = err; }
+  ok('the local-shim fallback carries the host\'s INVALID_ARGS code, not just a name',
+    shimRejected?.code === 'INVALID_ARGS',
+    `${shimRejected?.name} code=${String(shimRejected?.code)}`);
 } finally {
   try { await tool?.execute({ action: 'handoff', op: 'release' }); } catch { /* best effort */ }
   try { await ctx.dispose(); } catch { /* stub */ }
