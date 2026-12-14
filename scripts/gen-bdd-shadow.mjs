@@ -171,7 +171,7 @@ function contentTypeName(src) {
   return (root ? stem.slice(root[0].length) : stem);
 }
 
-function render(src, manifest) {
+function render(src, _manifest) {
   const srcPath = join(ROOT, src);
   if (!existsSync(srcPath)) throw new Error('missing source: ' + src);
   const text = readFileSync(srcPath, 'utf8');
