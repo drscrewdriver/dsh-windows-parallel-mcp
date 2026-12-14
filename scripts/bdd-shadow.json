@@ -1,0 +1,106 @@
+{
+  "$schema": "bdd-shadow/1",
+  "repo": "dsh-windows-parallel-mcp",
+  "srcRoots": [
+    "src"
+  ],
+  "extensions": [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ps1"
+  ],
+  "expect": {
+    "files": 21,
+    "mirrors": 21,
+    "anchors": 86
+  },
+  "mirrors": [
+    {
+      "src": "src/engine/decide.ps1",
+      "mirror": "bdd/src/engine/decide.feature"
+    },
+    {
+      "src": "src/engine/element.ps1",
+      "mirror": "bdd/src/engine/element.feature"
+    },
+    {
+      "src": "src/engine/elevate.ps1",
+      "mirror": "bdd/src/engine/elevate.feature"
+    },
+    {
+      "src": "src/engine/elevation-helper.ps1",
+      "mirror": "bdd/src/engine/elevation-helper.feature"
+    },
+    {
+      "src": "src/engine/elevation.ps1",
+      "mirror": "bdd/src/engine/elevation.feature"
+    },
+    {
+      "src": "src/engine/engine.ps1",
+      "mirror": "bdd/src/engine/engine.feature"
+    },
+    {
+      "src": "src/engine/flash.ps1",
+      "mirror": "bdd/src/engine/flash.feature"
+    },
+    {
+      "src": "src/engine/handoff-hud.ps1",
+      "mirror": "bdd/src/engine/handoff-hud.feature"
+    },
+    {
+      "src": "src/engine/handoff.ps1",
+      "mirror": "bdd/src/engine/handoff.feature"
+    },
+    {
+      "src": "src/engine/hud.ps1",
+      "mirror": "bdd/src/engine/hud.feature"
+    },
+    {
+      "src": "src/engine/input-inject.ps1",
+      "mirror": "bdd/src/engine/input-inject.feature"
+    },
+    {
+      "src": "src/engine/mouse-inject.ps1",
+      "mirror": "bdd/src/engine/mouse-inject.feature"
+    },
+    {
+      "src": "src/engine/overlay.ps1",
+      "mirror": "bdd/src/engine/overlay.feature"
+    },
+    {
+      "src": "src/engine/progress.ps1",
+      "mirror": "bdd/src/engine/progress.feature"
+    },
+    {
+      "src": "src/engine/rail.ps1",
+      "mirror": "bdd/src/engine/rail.feature"
+    },
+    {
+      "src": "src/engine/strings.ps1",
+      "mirror": "bdd/src/engine/strings.feature"
+    },
+    {
+      "src": "src/engine/subtree.ps1",
+      "mirror": "bdd/src/engine/subtree.feature"
+    },
+    {
+      "src": "src/engine/takeover.ps1",
+      "mirror": "bdd/src/engine/takeover.feature"
+    },
+    {
+      "src": "src/engine/wait.ps1",
+      "mirror": "bdd/src/engine/wait.feature"
+    },
+    {
+      "src": "src/engine/win.ps1",
+      "mirror": "bdd/src/engine/win.feature"
+    },
+    {
+      "src": "src/engine/worker.ps1",
+      "mirror": "bdd/src/engine/worker.feature"
+    }
+  ]
+}
