@@ -156,6 +156,29 @@ function render({ rows, summary }) {
   L.push('prevents is the opposite mistake -- assuming a version is fully wired because *some* of the four');
   L.push('places have it.');
   L.push('');
+  L.push('## Known anomalies');
+  L.push('');
+  L.push('### `0.31.0` / `0.32.0` are inverted: tag order and semver order disagree');
+  L.push('');
+  L.push('Recorded 2026-12-14 after `git describe --tags` returned ' + code('v0.31.0-21-gcd290ef') + ' on a');
+  L.push('tree whose `package.json` says ' + code('0.31.0') + '. Facts, each reproducible:');
+  L.push('');
+  L.push('| fact | value |');
+  L.push('|---|---|');
+  L.push('| npm publish time, `0.32.0` | `2026-12-12T12:58:02Z` (earlier) |');
+  L.push('| npm publish time, `0.31.0` | `2026-12-12T21:02:34Z` (later) |');
+  L.push('| tag commit, `v0.32.0` | `8380e8a` |');
+  L.push('| tag commit, `v0.31.0` | `3564f03` |');
+  L.push('| ancestry | `v0.32.0` is an **ancestor** of `v0.31.0` -- so the lower version sits 21 commits *later* |');
+  L.push('| `git describe --tags` | `v0.31.0-21-gcd290ef` (misleading: it names the nearest tag, not the newest version) |');
+  L.push('| local `package.json` after the rollback | `0.31.0` |');
+  L.push('');
+  L.push('Consequence: the upper-bound commit `03c3aaf` (`engines.dsh` to `<0.4.0-0`) landed **after**');
+  L.push('`v0.31.0` and **before** HEAD, so no published version carried both the new upper bound and');
+  L.push('the 0.31 feature surface. `0.32.0` carries the old bound; `0.31.0` carries the new one but the');
+  L.push('lower number. The fix is a forward version (`0.33.0`), never a reuse of `0.32.0` -- reusing it');
+  L.push('would publish a second, different tarball under a version npm already holds.');
+  L.push('');
   return L.join('\n');
 }
 

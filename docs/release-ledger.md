@@ -58,7 +58,7 @@ nobody wrote.
 | 46 | `0.15.1` | 2026-11-29 |  | `v0.15.1` 471fbc9 | `471fbc9` | cancelled #46294164307 | yes |
 | 47 | `0.15.1-rc.1` | 2026-11-29 |  | `v0.15.1-rc.1` 0636990 | `0636990` | success #46294084735 | prerelease |
 | 48 | `0.15.2` | 2026-11-29 |  | `v0.15.2` 7763589 | `7763589` | failure #46294213059 | yes |
-| 49 | `0.15.2-rc.1` | 2026-11-29 |  | `v0.15.2-rc.1` 46e4a3e | `46e4a3e` | cancelled #46294187598 | yes |
+| 49 | `0.15.2-rc.1` | 2026-11-29 |  | `v0.15.2-rc.1` 46e4a3e | `46e4a3e` | cancelled #46294187598 | prerelease |
 | 50 | `0.15.3` | 2026-11-29 |  | `v0.15.3` 989e369 | `989e369` | success #46294253701 | yes |
 | 51 | `0.15.3-rc.1` | 2026-11-29 |  | `v0.15.3-rc.1` 64401eb | `64401eb` | success #46294235889 | prerelease |
 | 52 | `0.15.4` | 2026-11-29 |  | `v0.15.4` 7289cbe | `7289cbe` | success #46294997919 | yes |
@@ -71,7 +71,7 @@ nobody wrote.
 | 59 | `0.17.0-rc.1` | 2026-11-30 |  | `v0.17.0-rc.1` d139e93 | `2109374` | failure #46437107978 | prerelease |
 | 60 | `0.17.1-rc.1` | 2026-12-12 | rel-0.17.1-rc.1 | `v0.17.1-rc.1` 864f189 | **missing** | failure #46820717904 | prerelease |
 | 61 | `0.17.2` | 2026-12-04 |  | `v0.17.2` 0329df4 | **missing** | failure #47276987925 | yes |
-| 62 | `0.17.2-rc.1` | 2026-12-04 |  | `v0.17.2-rc.1` 5edf4aa | **missing** | failure #47276405624 | yes |
+| 62 | `0.17.2-rc.1` | 2026-12-04 |  | `v0.17.2-rc.1` 5edf4aa | **missing** | failure #47276405624 | prerelease |
 | 63 | `0.18.0` | 2026-12-04 |  | `v0.18.0` 378bdbb | `378bdbb` | success #47375776683 | yes |
 | 64 | `0.18.0-rc.1` | 2026-12-12 | rel-0.18.0-rc.1 | `v0.18.0-rc.1` abf20ef | **missing** | failure #47373990432 | prerelease |
 | 65 | `0.18.0-rc.2` | 2026-12-04 |  | `v0.18.0-rc.2` 84d0c65 | `84d0c65` | success #47374728531 | prerelease |
@@ -146,3 +146,26 @@ A non-empty cell above is a fact, not a to-do: `0.25.1` was published by hand an
 missing forever, and the releases before the workflow existed never ran CI. What this page
 prevents is the opposite mistake -- assuming a version is fully wired because *some* of the four
 places have it.
+
+## Known anomalies
+
+### `0.31.0` / `0.32.0` are inverted: tag order and semver order disagree
+
+Recorded 2026-12-14 after `git describe --tags` returned `v0.31.0-21-gcd290ef` on a
+tree whose `package.json` says `0.31.0`. Facts, each reproducible:
+
+| fact | value |
+|---|---|
+| npm publish time, `0.32.0` | `2026-12-12T12:58:02Z` (earlier) |
+| npm publish time, `0.31.0` | `2026-12-12T21:02:34Z` (later) |
+| tag commit, `v0.32.0` | `8380e8a` |
+| tag commit, `v0.31.0` | `3564f03` |
+| ancestry | `v0.32.0` is an **ancestor** of `v0.31.0` -- so the lower version sits 21 commits *later* |
+| `git describe --tags` | `v0.31.0-21-gcd290ef` (misleading: it names the nearest tag, not the newest version) |
+| local `package.json` after the rollback | `0.31.0` |
+
+Consequence: the upper-bound commit `03c3aaf` (`engines.dsh` to `<0.4.0-0`) landed **after**
+`v0.31.0` and **before** HEAD, so no published version carried both the new upper bound and
+the 0.31 feature surface. `0.32.0` carries the old bound; `0.31.0` carries the new one but the
+lower number. The fix is a forward version (`0.33.0`), never a reuse of `0.32.0` -- reusing it
+would publish a second, different tarball under a version npm already holds.

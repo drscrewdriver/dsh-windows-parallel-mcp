@@ -682,7 +682,63 @@ pass = run('version consistency across the five written places', () => {
 }) && pass;
 
 // 0.25.2's third gate. The settings form is asserted against the REAL serialized schema, which the
-// plugin produces from two different sources: schemastery when the host supplies it, the local shim
+// 2026-12-14 gate (F5b): the local version must never sit BELOW a tag that already exists.
+//
+// Why: `0.31.0` and `0.32.0` were published in the wrong order (0.32.0 at 12:58Z, 0.31.0 at
+// 21:02Z) and `v0.31.0` is a DESCENDANT of `v0.32.0`, so the working tree's version was rolled
+// back to 0.31.0 while the tag history kept 0.32.0. `git describe` then answered
+// `v0.31.0-21-gcd290ef`, which looks like a normal post-tag commit. Nothing in the gate noticed,
+// because F5 only checks that the five written places AGREE with each other -- they all said
+// 0.31.0. This arm compares against the tags themselves, which is the only source that cannot be
+// edited into agreement.
+pass = run('local version is not behind an existing tag', () => {
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const tagRun = spawnSync('git', ['tag', '--list', 'v*'], { encoding: 'utf8' });
+  if (tagRun.status !== 0) {
+    // No git (a packed tarball, an unpacked release): there is nothing to compare against.
+    return { ok: true, out: 'skipped: git tags unavailable (' + ((tagRun.stderr || '').trim().split('\n')[0] || 'no git') + ')' };
+  }
+  const parse = (v) => {
+    const [core, pre = ''] = String(v).replace(/^v/, '').split('-', 2);
+    const nums = core.split('.').map((n) => Number(n) || 0);
+    return { nums: [nums[0] || 0, nums[1] || 0, nums[2] || 0], pre: pre === '' ? [] : pre.split('.') };
+  };
+  const cmp = (a, b) => {
+    const x = parse(a);
+    const y = parse(b);
+    for (let i = 0; i < 3; i += 1) {
+      if (x.nums[i] !== y.nums[i]) return x.nums[i] < y.nums[i] ? -1 : 1;
+    }
+    if (x.pre.length === 0 && y.pre.length === 0) return 0;
+    if (x.pre.length === 0) return 1; // a release outranks its pre-releases
+    if (y.pre.length === 0) return -1;
+    const n = Math.max(x.pre.length, y.pre.length);
+    for (let i = 0; i < n; i += 1) {
+      const p = x.pre[i];
+      const q = y.pre[i];
+      if (p === undefined) return -1;
+      if (q === undefined) return 1;
+      if (p === q) continue;
+      const pn = /^\d+$/.test(p);
+      const qn = /^\d+$/.test(q);
+      if (pn && qn) return Number(p) < Number(q) ? -1 : 1;
+      if (pn) return -1;
+      if (qn) return 1;
+      return p < q ? -1 : 1;
+    }
+    return 0;
+  };
+  const tags = (tagRun.stdout || '').split('\n').map((t) => t.trim()).filter(Boolean);
+  if (tags.length === 0) return { ok: true, out: 'skipped: no v* tags' };
+  let max = tags[0];
+  for (const t of tags) if (cmp(t, max) > 0) max = t;
+  if (cmp(version, max) < 0) {
+    return { ok: false, out: 'local version ' + version + ' is below the existing tag ' + max + ' -- bump forward, never reuse a published version' };
+  }
+  return { ok: true, out: 'local ' + version + ' >= newest tag ' + max };
+}) && pass;
+
+// 0.25.2's third gate. The settings form is asserted against the REAL serialized schema, which the// plugin produces from two different sources: schemastery when the host supplies it, the local shim
 // when it does not. Only the schemastery path had `toJSON`, so on a runner without the peer installed
 // (the CI runner -- run 48842586596) the two client suites threw instead of asserting anything, and the
 // release gate went red for a reason unrelated to the change. This arm pins the invariant that made

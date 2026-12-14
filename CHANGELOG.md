@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+- **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
+  published at 12:58Z and `0.31.0` at 21:02Z, so `v0.31.0` is a *descendant* of `v0.32.0`;
+  `git describe` answered `v0.31.0-21-gcd290ef` and the working tree's version had been rolled back
+  to `0.31.0`. The five-place consistency arm could not see it — all five places agreed on the wrong
+  number. `scripts/check.mjs` now carries `local version is not behind an existing tag`, which reads
+  the tags themselves (the one source that cannot be edited into agreement) and refuses a local
+  version below the newest tag. `docs/release-ledger.md` records the whole fact chain, including both
+  timestamps and both commit hashes, under `## Known anomalies`. `0.32.0` is never reused: it already
+  exists on npm with a different tarball.
 - **Cross-layer fence** (`cross_layer_conflict`): a write is refused when the browser half acted inside a
   1.2s window, and vice versa. Each side reads the other's audit-log tail; a missing or skewed timestamp
   is NOT a conflict (`lib/cross-layer.mjs`, `test/cross-layer.test.mjs`).
