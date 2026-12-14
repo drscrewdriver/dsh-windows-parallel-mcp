@@ -68,7 +68,7 @@ async function collect() {
 
   // One call for every release-workflow run; headBranch is the tag for a tag push and 'master' for a
   // workflow_dispatch, which is exactly the distinction the CI column needs to show.
-  let runs = [];
+  let runs;
   try {
     runs = ghJson(['run', 'list', '--workflow=release.yml', '--limit', '400', '--json', 'headBranch,conclusion,status,databaseId,event,createdAt']);
   } catch { runs = []; }
