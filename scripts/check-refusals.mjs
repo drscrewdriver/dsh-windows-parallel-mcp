@@ -13,8 +13,7 @@
 // documented and, today, fires only in the decision table because the detection is deliberately
 // unwired. That is stated in docs/refusals.md and labelled SIMULATED in the cases; the gate checks
 // structure, the run checks behaviour.
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(p, 'utf8');
 const problems = [];

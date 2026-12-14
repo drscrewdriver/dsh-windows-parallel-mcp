@@ -48,6 +48,8 @@ for (const r of roots) for (const f of walk(r)) {
     problems.push(f + '  (bytes are not valid UTF-8 -- probably written in the ANSI codepage)');
     continue;
   }
+  // Same as scripts/add-ps-bom.mjs: the negated C0-anchored class is how "above 0x7F" is written.
+  // eslint-disable-next-line no-control-regex
   if (/[^\x00-\x7F]/.test(text) && !bom) {
     problems.push(f + '  (non-ASCII literals with no BOM: PS 5.1 will read them as GBK)');
   }

@@ -35,7 +35,7 @@ roots.forEach(walk);
 
 // `Ident::Member` where Ident is not `[Ident]`. The lookbehind rejects `[` (correct form) and
 // `$`/alphanumeric/`.` (instance member access, which is legal PowerShell).
-const BAD = /(?<![\[\w.$])([A-Za-z][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)/g;
+const BAD = /(?<![\w.$[])([A-Za-z][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)/g;
 let bad = 0;
 for (const f of files) {
   const lines = readFileSync(f, 'utf8').replace(/^/, '').split(/\r?\n/);
