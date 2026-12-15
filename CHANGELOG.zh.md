@@ -90,6 +90,11 @@
 **The last five shadow mirrors close the 21-file mirror tree.**
 
 
+## 0.35.0-rc.17 — 2026-12-15
+
+**The generator and the four drifted mirrors normalise CRLF so a checkout hashes identically on every machine. Reordered ahead of the anchor test: an anchor wired before this fix fails on a CRLF checkout (probe: ASSERT-2 hash drift at 16b2ef0).**
+
+
 ## [未发布]
 
 The authoritative entry is the English one (same wording by house rule).
