@@ -110,6 +110,11 @@
 **bdd/ joins the published file list and verify runs lint before test.**
 
 
+## 0.35.0-rc.21 — 2026-12-15
+
+**scripts/gen-bdd-shadow.mjs takes a lint pass; generated output is byte-identical.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
