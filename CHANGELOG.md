@@ -2,6 +2,14 @@
 
 **English** · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.35.0-rc.0 — 2026-12-15
+
+**A flat ESLint config and the lint script land; the pre-existing findings are paid down slice by slice in rc.1-rc.10.**
+
+- eslint.config.js (flat config over scripts and src), eslint / @eslint/js / globals devDependencies, and a lint script.
+- The first package-lock.json for this repository locks the lint toolchain.
+- 18 pre-existing findings stay for rc.1-rc.10; the release gates (test/check) are green at every rc.
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
