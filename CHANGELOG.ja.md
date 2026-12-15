@@ -40,6 +40,11 @@
 **scripts/check-refusals.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.7 — 2026-12-15
+
+**scripts/check-shot-backend.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [未リリース]
 
 The authoritative entry is the English one (same wording by house rule).

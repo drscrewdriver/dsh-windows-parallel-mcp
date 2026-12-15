@@ -40,6 +40,11 @@
 **scripts/check-refusals.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.7 — 2026-12-15
+
+**scripts/check-shot-backend.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
