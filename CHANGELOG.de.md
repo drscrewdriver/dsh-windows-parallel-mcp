@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · **Deutsch** · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.35.0 — 2026-12-15
+
+**稳定版：0.35.0-rc.0..rc.22 的 23 个预发布全部转正（release CI 绿）；Bdd/TDD/lint 通道随版交付。**
+
+- 新增 flat ESLint 配置与 lint 脚本，lint 从 18 处清零；verify 前置 lint。
+- 21 个 .ps1 源文件生成 Gherkin 影子镜像 bdd/src/engine/*.feature，bdd:gen/bdd:check/test:shadow 入 package.json，bdd 入发布清单；test/bdd-anchors.mjs 四条锚点断言；test/engine-coverage-test.ps1 覆盖 decide/mouse-inject/elevate。
+- 镜像哈希按 CRLF 到 LF 归一化，跨检出稳定；宿主上界保持 >=0.1.7-0 <0.4.0-0。
+
 ## 0.35.0-rc.0 — 2026-12-15
 
 **A flat ESLint config and the lint script land; the pre-existing findings are paid down slice by slice in rc.1-rc.10.**
