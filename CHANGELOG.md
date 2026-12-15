@@ -85,6 +85,11 @@
 **The second batch of eight shadow mirrors lands under bdd/src/engine/.**
 
 
+## 0.35.0-rc.16 — 2026-12-15
+
+**The last five shadow mirrors close the 21-file mirror tree.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
