@@ -120,7 +120,7 @@ nobody wrote.
 | 108 | `0.31.0-rc.2` | 2026-12-12 |  | `v0.31.0-rc.2` 1138202 | **missing** | failure #49011276685 | prerelease |
 | 109 | `0.31.0-rc.3` | 2026-12-12 |  | `v0.31.0-rc.3` 603c746 | **missing** | failure #49011814628 | prerelease |
 | 110 | `0.31.0-rc.4` | 2026-12-12 |  | `v0.31.0-rc.4` b1fa187 | **missing** | failure #49021581343 | prerelease |
-| 111 | `0.31.0-rc.5` | 2026-12-12 | rc | `v0.31.0-rc.5` daa3033 | **missing** | failure #49025103793 | prerelease |
+| 111 | `0.31.0-rc.5` | 2026-12-12 |  | `v0.31.0-rc.5` daa3033 | **missing** | failure #49025103793 | prerelease |
 | 112 | `0.32.0` | 2026-12-12 |  | `v0.32.0` 8380e8a | **missing** | failure #48976143733 | yes |
 | 113 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
 | 114 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
@@ -128,15 +128,16 @@ nobody wrote.
 | 116 | `0.32.0-rc.4` | 2026-12-12 |  | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
 | 117 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
 | 118 | `0.33.0` | 2026-12-14 | latest | `v0.33.0` dba97d5 | `67ac8f9` | success #49225371342 | Latest |
+| 119 | `0.34.0-rc.1` | 2026-12-15 | rc | `v0.34.0-rc.1` dc15c84 | `1166cbc` | success #49449227135 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 118 |
-| git tags (`v*`) | 120 |
-| GitHub Releases | 116 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.31.0-rc.5, `latest`=0.33.0 |
+| npm versions | 119 |
+| git tags (`v*`) | 121 |
+| GitHub Releases | 117 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.34.0-rc.1, `latest`=0.33.0 |
 | versions with no `gitHead` | 36: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |

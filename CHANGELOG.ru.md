@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · **Русский**
 
+## 0.34.0 — 2026-12-15
+
+> 预发布 `0.34.0-rc.1` 同内容转正式（release CI 绿），正文见下方 rc.1 节。宿主上界保持 `>=0.1.7-0 <0.4.0-0`。
+
 ## 0.34.0-rc.1 — 2026-12-15
 
 **BDD/TDD 与 lint 通道随版交付：21 个 `.ps1` 源文件生成 Gherkin 影子镜像并进包，ESLint 从零配到 0，三处引擎补测，宿主上界保持 `>=0.1.7-0 <0.4.0-0`。**
