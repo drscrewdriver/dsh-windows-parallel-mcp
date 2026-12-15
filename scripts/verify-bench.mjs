@@ -57,7 +57,7 @@ function main(argv) {
   const ok = r.status === 0;
 
   /** The benchmark's OWN verdict on the samples it just wrote -- never a second scoring rule. */
-  let scored = null;
+  let scored;
   try {
     const samples = JSON.parse(readFileSync(out, 'utf8'));
     const contract = JSON.parse(readFileSync(join(REPO, 'src', 'schema', 'tools.json'), 'utf8'));
@@ -90,7 +90,7 @@ function main(argv) {
     for (const line of lines) console.log(`  ${line.trim()}`);
     return 0;
   }
-  let summary = '';
+  let summary;
   try {
     const samples = JSON.parse(readFileSync(out, 'utf8'));
     const runs = Array.isArray(samples) ? samples.length : Array.isArray(samples?.runs) ? samples.runs.length : 0;

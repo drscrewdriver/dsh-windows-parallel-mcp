@@ -20,8 +20,7 @@ const BASE = ['README.md', 'CHANGELOG.md', 'INSTALL.md'];
 const sibling = (base, lang) => base.replace(/\.md$/, '.' + lang + '.md');
 // Language bar: English always first and linked when this is not the en doc; zh second and bolded
 // when this is the zh doc; rest linked.
-function bar(base, lang, label) {
-  const self = sibling(base, lang);
+function bar(base, lang, _label) {
   const link = (code, name, file) => code === lang
     ? '**' + name + '**'
     : '[' + name + '](' + file + ')';
