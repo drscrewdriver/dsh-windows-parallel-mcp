@@ -27,6 +27,9 @@ for (const r of roots) for (const f of walk(r)) {
   const raw = readFileSync(f);
   const hasBom = raw.length >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf;
   const body = hasBom ? raw.subarray(3) : raw;
+  // "non-ASCII" is every code unit above 0x7F, so the only way to express it is a negated class
+  // anchored on the C0 range. The control characters are the point, not an accident.
+  // eslint-disable-next-line no-control-regex
   const nonAscii = /(^|[^\x00-\x7F])/m.test(body.toString('latin1')) && /[^\x00-\x7F]/.test(body.toString('utf8'));
   if (!nonAscii) { skipped++; continue; }
   if (hasBom) { skipped++; continue; }
