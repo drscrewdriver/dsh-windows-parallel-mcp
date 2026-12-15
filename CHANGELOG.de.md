@@ -30,6 +30,11 @@
 **scripts/check-ps-bom.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.5 — 2026-12-15
+
+**scripts/check-ps-calls.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [Unveröffentlicht]
 
 The authoritative entry is the English one (same wording by house rule).
