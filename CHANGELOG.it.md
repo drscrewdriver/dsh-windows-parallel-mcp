@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · **Italiano** · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.34.0-rc.1 — 2026-12-15
+
+**BDD/TDD 与 lint 通道随版交付：21 个 `.ps1` 源文件生成 Gherkin 影子镜像并进包，ESLint 从零配到 0，三处引擎补测，宿主上界保持 `>=0.1.7-0 <0.4.0-0`。**
+
+- 新增 `bdd/`（21 个 `.feature` 镜像）、`scripts/gen-bdd-shadow.mjs`、`scripts/test-shadow.mjs`、`scripts/bdd-shadow.json`；`bdd:gen` / `bdd:check` / `test:shadow` 入 `package.json`，`bdd` 入发布清单。
+- 新增 `test/bdd-anchors.mjs` 四条锚点断言并接入 `npm test` 串行链；新增 `test/engine-coverage-test.ps1` 覆盖 decide / mouse-inject / elevate 三处引擎面。
+- 新增 flat `eslint.config.js` 与 `eslint` devDeps，`npm run lint` 0 错。
+- 宿主兼容区间不变：`engines.dsh` 与 `@deepseek-ai/dsh-tools` peer 均 `>=0.1.7-0 <0.4.0-0`。
+
 ## [Non pubblicato]
 
 The authoritative entry is the English one (same wording by house rule).
