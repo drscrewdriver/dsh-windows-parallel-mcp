@@ -115,6 +115,11 @@
 **scripts/gen-bdd-shadow.mjs takes a lint pass; generated output is byte-identical.**
 
 
+## 0.35.0-rc.22 — 2026-12-15
+
+**scripts/test-shadow.mjs plus the bdd:gen / bdd:check / test:shadow wirings land.**
+
+
 ## [未发布]
 
 The authoritative entry is the English one (same wording by house rule).

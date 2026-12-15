@@ -153,16 +153,17 @@ nobody wrote.
 | 141 | `0.35.0-rc.16` | 2026-12-15 |  | `v0.35.0-rc.16` 5ed3c38 | `f8fe2a8` | success #49518980098 | prerelease |
 | 142 | `0.35.0-rc.17` | 2026-12-15 |  | `v0.35.0-rc.17` 9dc5a68 | `c88cc7c` | success #49520069780 | prerelease |
 | 143 | `0.35.0-rc.18` | 2026-12-15 |  | `v0.35.0-rc.18` 084f653 | `7bd3cd7` | success #49520781536 | prerelease |
-| 144 | `0.35.0-rc.19` | 2026-12-15 | rc | `v0.35.0-rc.19` 7075404 | `2110250` | success #49521509177 | prerelease |
+| 144 | `0.35.0-rc.19` | 2026-12-15 |  | `v0.35.0-rc.19` 7075404 | `2110250` | success #49521509177 | prerelease |
+| 145 | `0.35.0-rc.20` | 2026-12-15 | rc | `v0.35.0-rc.20` ae7cfac | `98d3e4d` | success #49522268723 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 144 |
-| git tags (`v*`) | 143 |
-| GitHub Releases | 143 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.34.0, `rel-0.25.0-rc.0`=0.25.0-rc.0, `rel-0.25.0-rc.1`=0.25.0-rc.1, `rel-0.25.0-rc.2`=0.25.0-rc.2, `rel-0.25.0-rc.3`=0.25.0-rc.3, `rc`=0.35.0-rc.19 |
+| npm versions | 145 |
+| git tags (`v*`) | 144 |
+| GitHub Releases | 144 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.34.0, `rel-0.25.0-rc.0`=0.25.0-rc.0, `rel-0.25.0-rc.1`=0.25.0-rc.1, `rel-0.25.0-rc.2`=0.25.0-rc.2, `rel-0.25.0-rc.3`=0.25.0-rc.3, `rc`=0.35.0-rc.20 |
 | versions with no `gitHead` | 40: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |

@@ -115,6 +115,11 @@
 **scripts/gen-bdd-shadow.mjs takes a lint pass; generated output is byte-identical.**
 
 
+## 0.35.0-rc.22 — 2026-12-15
+
+**scripts/test-shadow.mjs plus the bdd:gen / bdd:check / test:shadow wirings land.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
