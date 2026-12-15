@@ -13,7 +13,7 @@
 // Usage: node scripts/check-shots.mjs [--self-test]
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { CONFIG_DEFAULTS } from '../lib/config.js';
 
 const WIN = 'src/engine/win.ps1';
@@ -98,7 +98,7 @@ problems.push(...checkEngine());
 if (selfTest) {
   const base = readFileSync(WIN, 'utf8');
   const mutations = [
-    ['retention loop removed', (s) => s.replace(/for \(\$i = \$keepN; \$i -lt \$files\.Count; \$i\+\+\) \{[\s\S]*?\n    \}/, '')],
+    ['retention loop removed', (s) => s.replace(/for \(\$i = \$keepN; \$i -lt \$files\.Count; \$i\+\+\) \{[\s\S]*?\n {4}\}/, '')],
     ['newest-first ordering removed', (s) => s.replace(/Sort-Object LastWriteTimeUtc -Descending/, '')],
     ['save format changed away from PNG', (s) => s.replace('$out.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)', '$out.Save($file, [System.Drawing.Imaging.ImageFormat]::Bmp)')],
   ];
