@@ -15,6 +15,11 @@
 **scripts/add-ps-bom.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.2 — 2026-12-15
+
+**scripts/check-action-count.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [未发布]
 
 The authoritative entry is the English one (same wording by house rule).
