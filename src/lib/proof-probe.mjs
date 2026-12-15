@@ -64,12 +64,6 @@ function samplerState(live) {
   return { state: age < 3000 ? 'running' : 'stale', ageMs: Math.round(age), bytes: st.size };
 }
 
-function countRows(txt) {
-  let n = 0;
-  for (const l of txt.split('\n')) { const t = l.trim(); if (t && !t.startsWith('#')) n++; }
-  return n;
-}
-
 function waitDone(live, ms) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
