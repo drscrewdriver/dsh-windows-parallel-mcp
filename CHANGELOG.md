@@ -100,6 +100,11 @@
 **test/bdd-anchors.mjs asserts the four mirror invariants on hash-stable mirrors and joins the npm test chain.**
 
 
+## 0.35.0-rc.19 — 2026-12-15
+
+**test/engine-coverage-test.ps1 covers decide / mouse-inject / elevate and joins test:tdd.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
