@@ -159,7 +159,7 @@ jobs:
           echo "::warning::线标签同步未完成，需本地补跑"
           echo "synced=PENDING" >> "$GITHUB_OUTPUT"
 
-      # ⑧ GitHub Release
+      # ⑧ GitHub Release（正文取自 CHANGELOG 的版本节；不足 80 字符才退回 generate-notes）
       - name: GitHub Release
         if: steps.guard.outputs.exists == 'false' && (github.event_name == 'push' || inputs.dry_run == false)
         shell: bash
@@ -169,7 +169,19 @@ jobs:
           set -euo pipefail
           PRE_FLAG=""
           case "$VERSION" in *-rc*) PRE_FLAG="--prerelease" ;; esac
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes $PRE_FLAG
+          node -e '
+            const fs = require("fs");
+            const v = process.env.VERSION;
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const start = lines.findIndex((l) => l.startsWith("## " + v));
+            if (start >= 0) { let end = lines.length; for (let i = start + 1; i < lines.length; i++) if (lines[i].startsWith("## ")) { end = i; break; } fs.writeFileSync("notes.md", lines.slice(start, end).join("\n").trim() + "\n"); }
+          '
+          if [ ! -s notes.md ] || [ "$(wc -c < notes.md | tr -d ' ')" -lt 80 ]; then
+            echo "::notice::CHANGELOG 版本节不足 80 字符，改用 gh --generate-notes"
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes $PRE_FLAG
+          else
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md $PRE_FLAG
+          fi
           case "$VERSION" in *-rc*) : ;; *) gh release edit "$TAG" --latest ;; esac
 
       # ⑨ 事实表
