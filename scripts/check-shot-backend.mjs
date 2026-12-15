@@ -80,7 +80,7 @@ export function check(files) {
   //    produced nothing -- the guard is the assertion, not the call itself.
   const copyCalls = (code.match(/CopyFromScreen/g) ?? []).length;
   if (copyCalls !== 1) problems.push(`${WIN}: ${copyCalls} CopyFromScreen call site(s) -- expected exactly one, as the fallback`);
-  if (!/if \(\-not \$bmp\)/.test(shot)) {
+  if (!/if \(-not \$bmp\)/.test(shot)) {
     problems.push(`${WIN}: the CopyFromScreen fallback is no longer guarded by "the fast path produced nothing" -- it has become either dead code or the only path`);
   }
 
@@ -118,8 +118,6 @@ const problems = check(files);
 const notes = [];
 
 if (selfTest) {
-  /** @type {Array<[string, () => Record<string, string>]>} */
-  const mutations = [];
   const drop = (s, from, to) => s.replace(from, to);
 
   const mutators = [
