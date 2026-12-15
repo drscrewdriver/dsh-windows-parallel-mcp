@@ -90,58 +90,74 @@ nobody wrote.
 | 78 | `0.24.0-rc.0` | 2026-12-04 |  | `v0.24.0-rc.0` 64475f6 | `64475f6` | success #47418420125 | prerelease |
 | 79 | `0.24.1` | 2026-12-07 |  | `v0.24.1` 9601f12 | `9601f12` | success #47753170793 | yes |
 | 80 | `0.25.0` | 2026-12-08 |  | `v0.25.0` d6e2e73 | `d6e2e73` | success #48036714069 | yes |
-| 81 | `0.25.1` | 2026-12-08 |  | `v0.25.1` 32672c6 | **missing** | failure #48842586596 | yes |
-| 82 | `0.25.2` | 2026-12-11 |  | `v0.25.2` 968bc48 | `968bc48` | success #48849283692 | yes |
-| 83 | `0.26.0` | 2026-12-11 |  | `v0.26.0` 15f54da | `15f54da` | success #48863407131 | yes |
-| 84 | `0.26.0-rc.1` | 2026-12-11 |  | `v0.26.0-rc.1` d5796de | `d5796de` | success #48854215304 | prerelease |
-| 85 | `0.26.0-rc.2` | 2026-12-11 |  | `v0.26.0-rc.2` 4d4194e | `4d4194e` | success #48858618525 | prerelease |
-| 86 | `0.26.0-rc.3` | 2026-12-11 |  | `v0.26.0-rc.3` 20274d6 | `20274d6` | success #48862446669 | prerelease |
-| 87 | `0.27.0` | 2026-12-12 |  | `v0.27.0` f2d6f83 | `f2d6f83` | success #48941142918 | yes |
-| 88 | `0.27.1` | 2026-12-12 |  | `v0.27.1` 4545e83 | `4545e83` | success #48965474621 | yes |
-| 89 | `0.27.2` | 2026-12-12 | next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | yes |
-| 90 | `0.28.0` | 2026-12-12 |  | `v0.28.0` 9e75505 | **missing** | failure #48977815141 | yes |
-| 91 | `0.28.0-rc.0` | 2026-12-12 |  | `v0.28.0-rc.0` 041be2b | **missing** | failure #48977064106 | prerelease |
-| 92 | `0.28.0-rc.1` | 2026-12-12 |  | `v0.28.0-rc.1` e7ad619 | **missing** | failure #48977550861 | prerelease |
-| 93 | `0.29.0` | 2026-12-12 |  | `v0.29.0` 5dc0e63 | **missing** | failure #48987692429 | yes |
-| 94 | `0.29.0-rc.0` | 2026-12-12 |  | `v0.29.0-rc.0` d99709c | **missing** | failure #48978931871 | prerelease |
-| 95 | `0.29.0-rc.1` | 2026-12-12 |  | `v0.29.0-rc.1` aa7046f | **missing** | failure #48979946036 | prerelease |
-| 96 | `0.29.0-rc.2` | 2026-12-12 |  | `v0.29.0-rc.2` 192a103 | **missing** | failure #48982207057 | prerelease |
-| 97 | `0.29.0-rc.3` | 2026-12-12 |  | `v0.29.0-rc.3` 443e47a | **missing** | failure #48986885263 | prerelease |
-| 98 | `0.30.0` | 2026-12-12 |  | `v0.30.0` a098e9c | **missing** | failure #49004213987 | yes |
-| 99 | `0.30.0-rc.0` | 2026-12-12 |  | `v0.30.0-rc.0` 2eef7ed | **missing** | failure #48992106417 | prerelease |
-| 100 | `0.30.0-rc.1` | 2026-12-12 |  | `v0.30.0-rc.1` b2c5294 | **missing** | failure #48994219095 | prerelease |
-| 101 | `0.30.0-rc.2` | 2026-12-12 |  | `v0.30.0-rc.2` 9d41b24 | **missing** | failure #48997136636 | prerelease |
-| 102 | `0.30.0-rc.3` | 2026-12-12 |  | `v0.30.0-rc.3` 93ef34f | **missing** | failure #48998462524 | prerelease |
-| 103 | `0.30.0-rc.4` | 2026-12-12 |  | `v0.30.0-rc.4` 40a0835 | **missing** | failure #49000304315 | prerelease |
-| 104 | `0.30.0-rc.5` | 2026-12-12 |  | `v0.30.0-rc.5` 30f128e | **missing** | failure #49002678296 | prerelease |
-| 105 | `0.31.0` | 2026-12-12 |  | `v0.31.0` 3564f03 | **missing** | failure #49025631333 | yes |
-| 106 | `0.31.0-rc.0` | 2026-12-12 |  | `v0.31.0-rc.0` 766857e | **missing** | failure #49009189517 | prerelease |
-| 107 | `0.31.0-rc.1` | 2026-12-12 |  | `v0.31.0-rc.1` aede9b7 | **missing** | failure #49010488831 | prerelease |
-| 108 | `0.31.0-rc.2` | 2026-12-12 |  | `v0.31.0-rc.2` 1138202 | **missing** | failure #49011276685 | prerelease |
-| 109 | `0.31.0-rc.3` | 2026-12-12 |  | `v0.31.0-rc.3` 603c746 | **missing** | failure #49011814628 | prerelease |
-| 110 | `0.31.0-rc.4` | 2026-12-12 |  | `v0.31.0-rc.4` b1fa187 | **missing** | failure #49021581343 | prerelease |
-| 111 | `0.31.0-rc.5` | 2026-12-12 | rc | `v0.31.0-rc.5` daa3033 | **missing** | failure #49025103793 | prerelease |
-| 112 | `0.32.0` | 2026-12-12 |  | `v0.32.0` 8380e8a | **missing** | failure #48976143733 | yes |
-| 113 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
-| 114 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
-| 115 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
-| 116 | `0.32.0-rc.4` | 2026-12-12 |  | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
-| 117 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
-| 118 | `0.33.0` | 2026-12-14 | latest | `v0.33.0` dba97d5 | `67ac8f9` | success #49225371342 | Latest |
+| 81 | `0.25.0-rc.0` | 2026-12-15 | rel-0.25.0-rc.0 | `v0.25.0-rc.0` 9723f95 | **missing** | **none** | prerelease |
+| 82 | `0.25.0-rc.1` | 2026-12-15 | rel-0.25.0-rc.1 | `v0.25.0-rc.1` 50c4da3 | **missing** | **none** | prerelease |
+| 83 | `0.25.0-rc.2` | 2026-12-15 | rel-0.25.0-rc.2 | `v0.25.0-rc.2` b323a6e | **missing** | **none** | prerelease |
+| 84 | `0.25.0-rc.3` | 2026-12-15 | rel-0.25.0-rc.3 | `v0.25.0-rc.3` 7a53c6e | **missing** | **none** | prerelease |
+| 85 | `0.25.1` | 2026-12-08 |  | `v0.25.1` 32672c6 | **missing** | failure #48842586596 | yes |
+| 86 | `0.25.2` | 2026-12-11 |  | `v0.25.2` 968bc48 | `968bc48` | success #48849283692 | yes |
+| 87 | `0.26.0` | 2026-12-11 |  | `v0.26.0` 15f54da | `15f54da` | success #48863407131 | yes |
+| 88 | `0.26.0-rc.1` | 2026-12-11 |  | `v0.26.0-rc.1` d5796de | `d5796de` | success #48854215304 | prerelease |
+| 89 | `0.26.0-rc.2` | 2026-12-11 |  | `v0.26.0-rc.2` 4d4194e | `4d4194e` | success #48858618525 | prerelease |
+| 90 | `0.26.0-rc.3` | 2026-12-11 |  | `v0.26.0-rc.3` 20274d6 | `20274d6` | success #48862446669 | prerelease |
+| 91 | `0.27.0` | 2026-12-12 |  | `v0.27.0` f2d6f83 | `f2d6f83` | success #48941142918 | yes |
+| 92 | `0.27.1` | 2026-12-12 |  | `v0.27.1` 4545e83 | `4545e83` | success #48965474621 | yes |
+| 93 | `0.27.2` | 2026-12-12 | next | `v0.27.2` 3f7f2a2 | `3f7f2a2` | success #48966773871 | yes |
+| 94 | `0.28.0` | 2026-12-12 |  | `v0.28.0` 9e75505 | **missing** | failure #48977815141 | yes |
+| 95 | `0.28.0-rc.0` | 2026-12-12 |  | `v0.28.0-rc.0` 041be2b | **missing** | failure #48977064106 | prerelease |
+| 96 | `0.28.0-rc.1` | 2026-12-12 |  | `v0.28.0-rc.1` e7ad619 | **missing** | failure #48977550861 | prerelease |
+| 97 | `0.29.0` | 2026-12-12 |  | `v0.29.0` 5dc0e63 | **missing** | failure #48987692429 | yes |
+| 98 | `0.29.0-rc.0` | 2026-12-12 |  | `v0.29.0-rc.0` d99709c | **missing** | failure #48978931871 | prerelease |
+| 99 | `0.29.0-rc.1` | 2026-12-12 |  | `v0.29.0-rc.1` aa7046f | **missing** | failure #48979946036 | prerelease |
+| 100 | `0.29.0-rc.2` | 2026-12-12 |  | `v0.29.0-rc.2` 192a103 | **missing** | failure #48982207057 | prerelease |
+| 101 | `0.29.0-rc.3` | 2026-12-12 |  | `v0.29.0-rc.3` 443e47a | **missing** | failure #48986885263 | prerelease |
+| 102 | `0.30.0` | 2026-12-12 |  | `v0.30.0` a098e9c | **missing** | failure #49004213987 | yes |
+| 103 | `0.30.0-rc.0` | 2026-12-12 |  | `v0.30.0-rc.0` 2eef7ed | **missing** | failure #48992106417 | prerelease |
+| 104 | `0.30.0-rc.1` | 2026-12-12 |  | `v0.30.0-rc.1` b2c5294 | **missing** | failure #48994219095 | prerelease |
+| 105 | `0.30.0-rc.2` | 2026-12-12 |  | `v0.30.0-rc.2` 9d41b24 | **missing** | failure #48997136636 | prerelease |
+| 106 | `0.30.0-rc.3` | 2026-12-12 |  | `v0.30.0-rc.3` 93ef34f | **missing** | failure #48998462524 | prerelease |
+| 107 | `0.30.0-rc.4` | 2026-12-12 |  | `v0.30.0-rc.4` 40a0835 | **missing** | failure #49000304315 | prerelease |
+| 108 | `0.30.0-rc.5` | 2026-12-12 |  | `v0.30.0-rc.5` 30f128e | **missing** | failure #49002678296 | prerelease |
+| 109 | `0.31.0` | 2026-12-12 |  | `v0.31.0` 3564f03 | **missing** | failure #49025631333 | yes |
+| 110 | `0.31.0-rc.0` | 2026-12-12 |  | `v0.31.0-rc.0` 766857e | **missing** | failure #49009189517 | prerelease |
+| 111 | `0.31.0-rc.1` | 2026-12-12 |  | `v0.31.0-rc.1` aede9b7 | **missing** | failure #49010488831 | prerelease |
+| 112 | `0.31.0-rc.2` | 2026-12-12 |  | `v0.31.0-rc.2` 1138202 | **missing** | failure #49011276685 | prerelease |
+| 113 | `0.31.0-rc.3` | 2026-12-12 |  | `v0.31.0-rc.3` 603c746 | **missing** | failure #49011814628 | prerelease |
+| 114 | `0.31.0-rc.4` | 2026-12-12 |  | `v0.31.0-rc.4` b1fa187 | **missing** | failure #49021581343 | prerelease |
+| 115 | `0.31.0-rc.5` | 2026-12-12 |  | `v0.31.0-rc.5` daa3033 | **missing** | failure #49025103793 | prerelease |
+| 116 | `0.32.0` | 2026-12-12 |  | `v0.32.0` 8380e8a | **missing** | failure #48976143733 | yes |
+| 117 | `0.32.0-rc.1` | 2026-12-12 |  | `v0.32.0-rc.1` bcb3238 | **missing** | failure #48971952716 | prerelease |
+| 118 | `0.32.0-rc.2` | 2026-12-12 |  | `v0.32.0-rc.2` 93e9ee4 | **missing** | failure #48972817033 | prerelease |
+| 119 | `0.32.0-rc.3` | 2026-12-12 |  | `v0.32.0-rc.3` bcbc8bc | **missing** | failure #48973905751 | prerelease |
+| 120 | `0.32.0-rc.4` | 2026-12-12 |  | `v0.32.0-rc.4` 814ca4f | **missing** | failure #48974161711 | prerelease |
+| 121 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
+| 122 | `0.33.0` | 2026-12-14 |  | `v0.33.0` dba97d5 | `67ac8f9` | success #49225371342 | yes |
+| 123 | `0.34.0` | 2026-12-15 | latest | `v0.34.0` 6082d95 | `4d9e868` | success #49451823225 | Latest |
+| 124 | `0.34.0-rc.1` | 2026-12-15 |  | `v0.34.0-rc.1` dc15c84 | `1166cbc` | success #49449227135 | prerelease |
+| 125 | `0.35.0-rc.0` | 2026-12-15 |  | `v0.35.0-rc.0` ca4ab0f | `9127539` | success #49502084032 | prerelease |
+| 126 | `0.35.0-rc.1` | 2026-12-15 |  | `v0.35.0-rc.1` 7154a12 | `cd2c0a5` | success #49503837129 | prerelease |
+| 127 | `0.35.0-rc.2` | 2026-12-15 |  | `v0.35.0-rc.2` d25ab3f | `7d2121d` | success #49505439052 | prerelease |
+| 128 | `0.35.0-rc.3` | 2026-12-15 |  | `v0.35.0-rc.3` fc6797c | `e13217e` | success #49505689922 | prerelease |
+| 129 | `0.35.0-rc.4` | 2026-12-15 |  | `v0.35.0-rc.4` bd7af6f | `a8a6b13` | success #49507094392 | prerelease |
+| 130 | `0.35.0-rc.5` | 2026-12-15 |  | `v0.35.0-rc.5` 32aa9ca | `01c0bec` | success #49507803262 | prerelease |
+| 131 | `0.35.0-rc.6` | 2026-12-15 |  | `v0.35.0-rc.6` cfc67f6 | `2f51cbe` | success #49508917665 | prerelease |
+| 132 | `0.35.0-rc.7` | 2026-12-15 |  | `v0.35.0-rc.7` dfc28e5 | `d52fe7c` | success #49510844550 | prerelease |
+| 133 | `0.35.0-rc.8` | 2026-12-15 |  | `v0.35.0-rc.8` 6ef1397 | `bfd94bf` | success #49511578256 | prerelease |
+| 134 | `0.35.0-rc.9` | 2026-12-15 | rc | `v0.35.0-rc.9` 468595f | `1e2590b` | success #49512983942 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 118 |
-| git tags (`v*`) | 120 |
-| GitHub Releases | 116 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.31.0-rc.5, `latest`=0.33.0 |
-| versions with no `gitHead` | 36: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
+| npm versions | 134 |
+| git tags (`v*`) | 133 |
+| GitHub Releases | 133 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `latest`=0.34.0, `rel-0.25.0-rc.0`=0.25.0-rc.0, `rel-0.25.0-rc.1`=0.25.0-rc.1, `rel-0.25.0-rc.2`=0.25.0-rc.2, `rel-0.25.0-rc.3`=0.25.0-rc.3, `rc`=0.35.0-rc.9 |
+| versions with no `gitHead` | 40: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |
 | versions whose CI run is red | 41: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` |
-| versions with no CI run at all | 19: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2` -- hand-published, or tagged before the workflow existed |
+| versions with no CI run at all | 23: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3` -- hand-published, or tagged before the workflow existed |
 
 A non-empty cell above is a fact, not a to-do: `0.25.1` was published by hand and its `gitHead` is
 missing forever, and the releases before the workflow existed never ran CI. What this page

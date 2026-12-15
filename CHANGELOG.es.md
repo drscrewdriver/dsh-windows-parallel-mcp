@@ -60,6 +60,11 @@
 **src/lib/proof-probe.mjs drops its unused locals; the lint gate is now at 0 errors.**
 
 
+## 0.35.0-rc.11 — 2026-12-15
+
+**docs/release-ledger.md is regenerated against the four sources that define a release.**
+
+
 ## [No publicado]
 
 The authoritative entry is the English one (same wording by house rule).
