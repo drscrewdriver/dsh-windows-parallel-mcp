@@ -145,7 +145,10 @@
     "test:rail": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File test/rail-test.ps1",
     "bench:self": "node bench/run.mjs --peer self --task ro-status --runs 1 --warm --out bench/out/self-ro-status.json",
     "verify": "npm run lint && npm test && node scripts/verify-bench.mjs",
-    "lint": "eslint scripts src"
+    "lint": "eslint scripts src",
+    "bdd:gen": "node scripts/gen-bdd-shadow.mjs --all",
+    "bdd:check": "node scripts/gen-bdd-shadow.mjs --check",
+    "test:shadow": "node scripts/test-shadow.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
