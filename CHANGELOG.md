@@ -105,6 +105,11 @@
 **test/engine-coverage-test.ps1 covers decide / mouse-inject / elevate and joins test:tdd.**
 
 
+## 0.35.0-rc.20 — 2026-12-15
+
+**bdd/ joins the published file list and verify runs lint before test.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was

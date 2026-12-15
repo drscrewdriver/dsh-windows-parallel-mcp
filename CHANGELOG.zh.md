@@ -105,6 +105,11 @@
 **test/engine-coverage-test.ps1 covers decide / mouse-inject / elevate and joins test:tdd.**
 
 
+## 0.35.0-rc.20 — 2026-12-15
+
+**bdd/ joins the published file list and verify runs lint before test.**
+
+
 ## [未发布]
 
 The authoritative entry is the English one (same wording by house rule).
