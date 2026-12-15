@@ -25,6 +25,11 @@
 **scripts/check-host-schema.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.4 — 2026-12-15
+
+**scripts/check-ps-bom.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [Não publicado]
 
 The authoritative entry is the English one (same wording by house rule).
