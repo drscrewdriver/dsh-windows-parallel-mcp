@@ -20,6 +20,11 @@
 **scripts/check-action-count.mjs is rewritten to the flat config rules, with no behaviour change.**
 
 
+## 0.35.0-rc.3 — 2026-12-15
+
+**scripts/check-host-schema.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
