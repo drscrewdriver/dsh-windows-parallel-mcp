@@ -65,6 +65,11 @@
 **docs/release-ledger.md is regenerated against the four sources that define a release.**
 
 
+## 0.35.0-rc.12 — 2026-12-15
+
+**scripts/gen-bdd-shadow.mjs generates Gherkin .feature shadows from the 21 PowerShell sources.**
+
+
 ## [미출시]
 
 The authoritative entry is the English one (same wording by house rule).
