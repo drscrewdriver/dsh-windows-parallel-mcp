@@ -64,9 +64,11 @@ note(outOfRange.some((p) => p.includes("must be <= 5000")), 'arm 3b: the local s
 // ---- arm 4: the gate must fail on the bug it was written for -------------------------------------
 const seeded = structuredClone(PARAMETERS);
 seeded.x.integer = true;
-const sabotage = auditSpec(hostParameterSpec(seeded));
+const translated = auditSpec(hostParameterSpec(seeded));
 // hostParameterSpec translates rather than drops, so a sabotaged *input* is still legal after
 // projection — the arm therefore checks the projector's output would be illegal if it did not.
+note(!translated.bad.includes('x.integer'), 'arm 4a: a sabotaged input is translated, not dropped, by the projector',
+  translated.bad.join(', ') || '(nothing)');
 const unprojected = auditSpec({ x: { type: 'number', integer: true, minimum: 0 } });
 note(unprojected.bad.includes('x.integer'), 'arm 4: self-test — an unprojected spec is caught',
   unprojected.bad.join(', ') || '(the gate would have missed the 0.13.0–0.15.4 bug)');
