@@ -75,6 +75,11 @@
 **scripts/bdd-shadow.json lists all 21 source/mirror pairs; mirrored files arrive in rc.14-rc.16.**
 
 
+## 0.35.0-rc.14 — 2026-12-15
+
+**The first eight shadow mirrors of the engine surface land under bdd/src/engine/.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
