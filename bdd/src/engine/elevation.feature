@@ -5,7 +5,7 @@
 # @bdd-anchor: Get-WpmElevHmacHex
 # @bdd-anchor: Send-WpmElevFrame
 # @bdd-anchor: Test-WpmElevHelperOnline
-# @bdd-hash: 6cc459401aca
+# @bdd-hash: 7230fa284c37
 
 Feature: engine/elevation
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: Get-WpmTakeoverLatchPath
 # @bdd-anchor: Test-WpmTakeoverAbort
 # @bdd-anchor: Reset-WpmTakeoverAbort
-# @bdd-hash: 11a6f3c7e489
+# @bdd-hash: 8645cf44670a
 
 Feature: engine/takeover
   作为本仓维护者

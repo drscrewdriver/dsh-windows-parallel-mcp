@@ -5,7 +5,7 @@
 # @bdd-anchor: Test-WpmUiaTreeHasContent
 # @bdd-anchor: Get-WpmFamily
 # @bdd-anchor: Resolve-WpmUiaElementAtPoint
-# @bdd-hash: 74188c7779f1
+# @bdd-hash: 49395262b234
 
 Feature: engine/win
   作为本仓维护者

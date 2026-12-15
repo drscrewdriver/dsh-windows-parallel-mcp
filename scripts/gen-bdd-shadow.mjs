@@ -162,7 +162,7 @@ function extractAnchors(text, src) {
 const STAR_LITERAL = /(STAR_VERSION\s*=\s*)(['"])[^'"]*\2/g;
 
 export function normalizeForHash(text) {
-  return text.replace(STAR_LITERAL, "$1'<ver>'");
+  return text.replace(/\r\n/g, '\n').replace(STAR_LITERAL, "$1'<ver>'");
 }
 
 function contentTypeName(src) {
@@ -171,7 +171,7 @@ function contentTypeName(src) {
   return (root ? stem.slice(root[0].length) : stem);
 }
 
-function render(src, manifest) {
+function render(src, _manifest) {
   const srcPath = join(ROOT, src);
   if (!existsSync(srcPath)) throw new Error('missing source: ' + src);
   const text = readFileSync(srcPath, 'utf8');
