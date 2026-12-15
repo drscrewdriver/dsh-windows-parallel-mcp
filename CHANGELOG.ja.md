@@ -95,6 +95,11 @@
 **The generator and the four drifted mirrors normalise CRLF so a checkout hashes identically on every machine. Reordered ahead of the anchor test: an anchor wired before this fix fails on a CRLF checkout (probe: ASSERT-2 hash drift at 16b2ef0).**
 
 
+## 0.35.0-rc.18 — 2026-12-15
+
+**test/bdd-anchors.mjs asserts the four mirror invariants on hash-stable mirrors and joins the npm test chain.**
+
+
 ## [未リリース]
 
 The authoritative entry is the English one (same wording by house rule).
