@@ -80,6 +80,11 @@
 **The first eight shadow mirrors of the engine surface land under bdd/src/engine/.**
 
 
+## 0.35.0-rc.15 — 2026-12-15
+
+**The second batch of eight shadow mirrors lands under bdd/src/engine/.**
+
+
 ## [未リリース]
 
 The authoritative entry is the English one (same wording by house rule).
