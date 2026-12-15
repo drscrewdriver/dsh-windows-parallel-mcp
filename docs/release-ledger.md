@@ -133,16 +133,17 @@ nobody wrote.
 | 121 | `0.32.0-rc.5` | 2026-12-12 |  | `v0.32.0-rc.5` 901e2b9 | **missing** | failure #48975496805 | prerelease |
 | 122 | `0.33.0` | 2026-12-14 |  | `v0.33.0` dba97d5 | `67ac8f9` | success #49225371342 | yes |
 | 123 | `0.34.0` | 2026-12-15 | latest | `v0.34.0` 6082d95 | `4d9e868` | success #49451823225 | Latest |
-| 124 | `0.34.0-rc.1` | 2026-12-15 | rc | `v0.34.0-rc.1` dc15c84 | `1166cbc` | success #49449227135 | prerelease |
+| 124 | `0.34.0-rc.1` | 2026-12-15 |  | `v0.34.0-rc.1` dc15c84 | `1166cbc` | success #49449227135 | prerelease |
+| 125 | `0.35.0-rc.0` | 2026-12-15 | rc | `v0.35.0-rc.0` ca4ab0f | `9127539` | success #49502084032 | prerelease |
 
 ## Reconciliation
 
 | check | result |
 |---|---|
-| npm versions | 124 |
-| git tags (`v*`) | 122 |
-| GitHub Releases | 122 |
-| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.34.0-rc.1, `latest`=0.34.0, `rel-0.25.0-rc.0`=0.25.0-rc.0, `rel-0.25.0-rc.1`=0.25.0-rc.1, `rel-0.25.0-rc.2`=0.25.0-rc.2, `rel-0.25.0-rc.3`=0.25.0-rc.3 |
+| npm versions | 125 |
+| git tags (`v*`) | 123 |
+| GitHub Releases | 123 |
+| dist-tags | `rel-0.17.1-rc.1`=0.17.1-rc.1, `rel-0.18.0-rc.1`=0.18.0-rc.1, `next`=0.27.2, `rc`=0.35.0-rc.0, `latest`=0.34.0, `rel-0.25.0-rc.0`=0.25.0-rc.0, `rel-0.25.0-rc.1`=0.25.0-rc.1, `rel-0.25.0-rc.2`=0.25.0-rc.2, `rel-0.25.0-rc.3`=0.25.0-rc.3 |
 | versions with no `gitHead` | 40: `0.0.0-stage`, `0.0.1`, `0.5.0`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5` -- published from outside git; the registry cannot say which commit |
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 2: `0.0.0-stage`, `0.0.1` |

@@ -10,6 +10,11 @@
 - The first package-lock.json for this repository locks the lint toolchain.
 - 18 pre-existing findings stay for rc.1-rc.10; the release gates (test/check) are green at every rc.
 
+## 0.35.0-rc.1 — 2026-12-15
+
+**scripts/add-ps-bom.mjs is rewritten to the flat config rules, with no behaviour change.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
