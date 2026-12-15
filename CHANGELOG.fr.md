@@ -70,6 +70,11 @@
 **scripts/gen-bdd-shadow.mjs generates Gherkin .feature shadows from the 21 PowerShell sources.**
 
 
+## 0.35.0-rc.13 — 2026-12-15
+
+**scripts/bdd-shadow.json lists all 21 source/mirror pairs; mirrored files arrive in rc.14-rc.16.**
+
+
 ## [Non publié]
 
 The authoritative entry is the English one (same wording by house rule).
