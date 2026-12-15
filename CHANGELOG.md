@@ -55,6 +55,11 @@
 **Three release and benchmark scripts drop dead locals and never-used initialisers, with no behaviour change.**
 
 
+## 0.35.0-rc.10 — 2026-12-15
+
+**src/lib/proof-probe.mjs drops its unused locals; the lint gate is now at 0 errors.**
+
+
 ## [Unreleased]
 
 - **`0.33.0` — the version inversion is closed, and the gate can no longer miss it.** `0.32.0` was
