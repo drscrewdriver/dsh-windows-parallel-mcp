@@ -20,7 +20,7 @@
 // gate starts rewriting sentences it does not understand.
 //
 // Usage: node scripts/check-action-count.mjs [--self-test] [--json]
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
