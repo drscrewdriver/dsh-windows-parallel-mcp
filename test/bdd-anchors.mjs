@@ -65,7 +65,7 @@ function walkFeatures(dir, out = []) {
 // The same normalisation the generator applies: prebuild rewrites STAR_VERSION, and a hash that
 // tracked that literal would go red on every build for a file nobody edited.
 const shortHash = (text) => createHash('sha256')
-  .update(text.replace(/(STAR_VERSION\s*=\s*)(['"])([^'"]*)\2/g, "$1'<ver>'"))
+  .update(text.replace(/\r\n/g, '\n').replace(/(STAR_VERSION\s*=\s*)(['"])([^'"]*)\2/g, "$1'<ver>'"))
   .digest('hex').slice(0, 12);
 
 const header = (text) => {
