@@ -84,192 +84,226 @@
     {
       "code": "no_hwnd",
       "layer": "decision",
-      "summary": "no usable target window handle"
+      "summary": "no usable target window handle",
+      "short": "no window handle"
     },
     {
       "code": "paused",
       "layer": "decision",
-      "summary": "the owner paused input; server-side refusal"
+      "summary": "the owner paused input; server-side refusal",
+      "short": "owner paused input"
     },
     {
       "code": "elevated_target",
       "layer": "decision",
-      "summary": "target runs at a higher integrity level"
+      "summary": "target runs at a higher integrity level",
+      "short": "target elevated"
     },
     {
       "code": "unreachable",
       "layer": "decision",
-      "summary": "no message door and no usable UIA pattern; the tree is alive but offers nothing at the named point or element"
+      "summary": "no message door and no usable UIA pattern; the tree is alive but offers nothing at the named point or element",
+      "short": "no door or usable UIA"
     },
     {
       "code": "uia_tree_empty",
       "layer": "decision",
-      "summary": "the accessibility tree holds no content element at all; in every measured instance the cause is the application having UI Automation disabled, which only a launch-time switch changes"
+      "summary": "the accessibility tree holds no content element at all; in every measured instance the cause is the application having UI Automation disabled, which only a launch-time switch changes",
+      "short": "UIA tree empty"
     },
     {
       "code": "uia_probe_failed",
       "layer": "decision",
-      "summary": "the accessibility probe threw before it could measure this target; the exception text rides the reason"
+      "summary": "the accessibility probe threw before it could measure this target; the exception text rides the reason",
+      "short": "UIA probe failed"
     },
     {
       "code": "ambiguous_target",
       "layer": "decision",
-      "summary": "several elements answered to the requested name; choosing one is the caller's decision"
+      "summary": "several elements answered to the requested name; choosing one is the caller's decision",
+      "short": "name is ambiguous"
     },
     {
       "code": "terminal_no_door",
       "layer": "decision",
-      "summary": "terminal text surface has child windows but none of them is writable, and keyboard injection into this host's terminal was measured not to work (findings G3: Unicode and scan-code arms both accepted by SendInput, neither executed). Pick a target with a real door"
+      "summary": "terminal text surface has child windows but none of them is writable, and keyboard injection into this host's terminal was measured not to work (findings G3: Unicode and scan-code arms both accepted by SendInput, neither executed). Pick a target with a real door",
+      "short": "terminal has no door"
     },
     {
       "code": "needs_facts",
       "layer": "decision",
-      "summary": "the caller supplied no measured facts for this target"
+      "summary": "the caller supplied no measured facts for this target",
+      "short": "no measured facts"
     },
     {
       "code": "takeover_unavailable",
       "layer": "decision",
-      "summary": "takeover was requested but cannot run safely: the takeoverAllowed gate is off or the HUD is not up. The request is refused rather than silently downgraded"
+      "summary": "takeover was requested but cannot run safely: the takeoverAllowed gate is off or the HUD is not up. The request is refused rather than silently downgraded",
+      "short": "takeover not available"
     },
     {
       "code": "keyinject_unavailable",
       "layer": "decision",
-      "summary": "keyboard injection was requested outside the takeover tier, with the keyInjectAllowed gate off, or with the target not in the foreground (SendInput writes to the foreground, so a blind injection would type into another application)"
+      "summary": "keyboard injection was requested outside the takeover tier, with the keyInjectAllowed gate off, or with the target not in the foreground (SendInput writes to the foreground, so a blind injection would type into another application)",
+      "short": "key injection closed"
     },
     {
       "code": "action_failed",
       "layer": "runtime",
       "summary": "the chosen channel threw while acting",
-      "uncoveredReason": "needs a target whose channel reliably throws; not constructed this round (docs/refusals.md, gap 2)"
+      "uncoveredReason": "needs a target whose channel reliably throws; not constructed this round (docs/refusals.md, gap 2)",
+      "short": "action failed"
     },
     {
       "code": "stale_ref",
       "layer": "retired",
       "summary": "RETIRED IN 0.25.0 -- no longer emitted. The pre-0.25.0 merged code for \"this call names a previous generation of engine output\" split into stale_snapshot (a label whose snapId is superseded) and stale_screenshot (a shotId the retention policy dropped, or space:\"image\" with no shotId at all). Kept in this table so the two halves are findable from the name an older client may still have in its prompt.",
-      "uncoveredReason": "retired: nothing can emit it, by design. Its two successors carry the executable cases."
+      "uncoveredReason": "retired: nothing can emit it, by design. Its two successors carry the executable cases.",
+      "short": "retired stale_ref"
     },
     {
       "code": "restore_failed",
       "layer": "runtime",
       "summary": "the OS refused to return the foreground after a flash",
-      "uncoveredReason": "needs a real elevated window; task_52 (docs/refusals.md, gap 2)"
+      "uncoveredReason": "needs a real elevated window; task_52 (docs/refusals.md, gap 2)",
+      "short": "foreground not restored"
     },
     {
       "code": "takeover_aborted",
       "layer": "runtime",
       "summary": "the owner or the host interrupted a takeover (HUD button, abort chord, host cancellation). Not a fault: the result still carries cursorRestored and injectedChars so the reader knows exactly how far it got",
-      "uncoveredReason": "fires from a real interruption inside a live takeover action; test/takeover-test.ps1 covers the three interruption paths at the engine level (volatile flag, latch file, and the send-time abort probe), and the schema case is declared uncovered because the refusal vocabulary gate needs an executable decision-mode instance and this is a runtime outcome"
+      "uncoveredReason": "fires from a real interruption inside a live takeover action; test/takeover-test.ps1 covers the three interruption paths at the engine level (volatile flag, latch file, and the send-time abort probe), and the schema case is declared uncovered because the refusal vocabulary gate needs an executable decision-mode instance and this is a runtime outcome",
+      "short": "takeover aborted"
     },
     {
       "code": "app_launch_denied",
       "layer": "decision",
-      "summary": "action=launch was refused before any worker request because appLaunchAllowed is off or the target is not on the appLaunchAllow whitelist. The next step is the owner's decision, not a retry: add the EXACT name to the whitelist (no wildcard exists, and an empty list means nothing may launch even with the gate on). Both switches must be set -- a takeover permission is not a launch permission"
+      "summary": "action=launch was refused before any worker request because appLaunchAllowed is off or the target is not on the appLaunchAllow whitelist. The next step is the owner's decision, not a retry: add the EXACT name to the whitelist (no wildcard exists, and an empty list means nothing may launch even with the gate on). Both switches must be set -- a takeover permission is not a launch permission",
+      "short": "launch denied"
     },
     {
       "code": "policy_denied",
       "layer": "decision",
-      "summary": "the action's declared tier is above what the `policy` setting allows, so it was refused before the worker was reached. The next step is named: raise `policy`, do not retry the same call. A refusal here is the setting doing its job, not a failure of the target"
+      "summary": "the action's declared tier is above what the `policy` setting allows, so it was refused before the worker was reached. The next step is named: raise `policy`, do not retry the same call. A refusal here is the setting doing its job, not a failure of the target",
+      "short": "policy ceiling denied"
     },
     {
       "code": "user_active",
       "layer": "decision",
-      "summary": "the last PHYSICAL input is younger than policyIdleMs and the action needs the takeover tier, so the owner is at the keyboard and was NOT interrupted. Unlike the upstream design this product does not pop a countdown dialog at someone who is typing: a dialog is a second disturbance dressed as consent. The next step is to wait for idle, or to pass forceUserActive:true explicitly (which is recorded in the audit log as forced)"
+      "summary": "the last PHYSICAL input is younger than policyIdleMs and the action needs the takeover tier, so the owner is at the keyboard and was NOT interrupted. Unlike the upstream design this product does not pop a countdown dialog at someone who is typing: a dialog is a second disturbance dressed as consent. The next step is to wait for idle, or to pass forceUserActive:true explicitly (which is recorded in the audit log as forced)",
+      "short": "owner is active"
     },
     {
       "code": "invalid_argument",
       "layer": "runtime",
       "summary": "0.9.0: a numeric argument arrived outside the bounds this file declares (or a fraction where an integer is required), so the call is refused naming the sent value instead of being silently clamped or rounded. Pre-0.9.0 this was the G1/G2 shape: maxElements:0 became 1, maxWidth:-5 became 'no limit', label:2.7 became 3. The next step is re-sending inside the stated range, not retrying the same call",
-      "uncoveredReason": "covered by three engine cases above (snapshot-max-elements-out-of-range, screenshot-max-width-negative, launch-wait-ms-over-max); declared here for tools whose out-of-bounds field the harness cannot smuggle past their own required args"
+      "uncoveredReason": "covered by three engine cases above (snapshot-max-elements-out-of-range, screenshot-max-width-negative, launch-wait-ms-over-max); declared here for tools whose out-of-bounds field the harness cannot smuggle past their own required args",
+      "short": "invalid argument"
     },
     {
       "code": "worker_wedged",
       "layer": "runtime",
       "summary": "0.11.0: the worker died as many times as the restart budget (maxRestarts, default 3) allows, so the HOST refuses to spawn another one until a human reads the log; no action was attempted. Emitted only from lib/engine.js -- the engine cannot report its own absence. Pre-0.11.0 this was the G3 shape: the counter existed but nobody read it, so a wedging worker respawned forever and every call silently paid the full timeout again. The next step is reading the worker stderr tail, not retrying",
-      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it"
+      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 7 (a deliberately-dying worker driven past the cap) and by the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires precisely when the engine is gone -- test/refusals-test.ps1 asserts the decision layer must NOT claim it",
+      "short": "worker restart budget spent"
     },
     {
       "code": "engine_busy",
       "layer": "runtime",
       "summary": "0.12.0: the serial worker was busy with an in-flight action, this request waited past queueTimeoutMs (default 5000ms) inside the client request FIFO, and it was NEVER SENT. Nothing executed and the worker was not killed. Pre-0.12.0 this was the G4 shape: every request timer started at its own write into the worker stdin, so a 19s legitimate action let each queued caller run its deadline out and fire child.kill(), taking the in-flight call down with it. Queueing is the FIFO doing its job; refusing past the queue deadline is what keeps a waiting request from murdering a healthy worker. Unlike worker_wedged the engine is fine -- the next step is retrying, or reading action=status (workerBusy/queueDepth/lastActionAgeMs) to see what holds the serial loop. Emitted only from lib/engine.js; abort requests bypass the queue by design and cannot surface it",
-      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it"
+      "uncoveredReason": "covered for real by test/worker-smoke.mjs section 10 (a slow worker with a short queue deadline: the queued caller is refused, the in-flight call completes, zero restarts) and the tool-layer mapping arm in test/plugin-test.mjs; it is not an engine.ps1 case because the code fires while the engine is BUSY, before the request reaches it -- test/refusals-test.ps1 asserts the decision layer must NOT claim it",
+      "short": "worker busy/queue timeout"
     },
     {
       "code": "stale_snapshot",
       "layer": "runtime",
       "summary": "the call names a snapId that this engine generation no longer holds (superseded, cleaned up, or from another worker). Read paths are cheap: take a fresh snapshot and use the new label+snapId instead of substituting coordinates. Replaces the pre-0.25.0 merged stale_ref for the snapshot half",
-      "uncoveredReason": "needs a live snapshot generation: the label resolver compares against the newest frame THIS worker holds, and refusals-test.ps1 cannot take two generations inside one process without a second worker. Proven by test/decide-test.ps1 (the resolver arm) and by the host-side assertion in test/plugin-test.mjs."
+      "uncoveredReason": "needs a live snapshot generation: the label resolver compares against the newest frame THIS worker holds, and refusals-test.ps1 cannot take two generations inside one process without a second worker. Proven by test/decide-test.ps1 (the resolver arm) and by the host-side assertion in test/plugin-test.mjs.",
+      "short": "snapshot stale"
     },
     {
       "code": "stale_screenshot",
       "layer": "runtime",
       "summary": "the call names a shotId whose PNG the retention policy already deleted, or space:'image' arrives with no shotId at all. Re-take the screenshot and use the new shotId; the image pixels of a deleted shot are not reinterpreted as screen pixels",
-      "uncoveredReason": "needs a screenshot that the retention policy has already dropped, which means taking shotsKeep+1 captures first. The pre-worker half (space:\"image\" with no shotId at all) IS executable and is the click-image-without-shot case; the retention half is proven by test/plugin-test.mjs."
+      "uncoveredReason": "needs a screenshot that the retention policy has already dropped, which means taking shotsKeep+1 captures first. The pre-worker half (space:\"image\" with no shotId at all) IS executable and is the click-image-without-shot case; the retention half is proven by test/plugin-test.mjs.",
+      "short": "screenshot stale"
     },
     {
       "code": "window_changed",
       "layer": "runtime",
       "summary": "the target window's identity moved since the snapshot/screenshot the call refers to: the hwnd was re-used, the rect moved, the title changed or the foreground set differs. The engine refuses rather than acting on stale coordinates, because the point that was measured belongs to a frame that no longer exists. Re-read the window and re-take the frame before acting",
-      "uncoveredReason": "fires when a window changes between the read and the write; covered by test/decide-test.ps1 for the fingerprint comparison and by test/plugin-test.mjs for the host-side pass-through"
+      "uncoveredReason": "fires when a window changes between the read and the write; covered by test/decide-test.ps1 for the fingerprint comparison and by test/plugin-test.mjs for the host-side pass-through",
+      "short": "window changed"
     },
     {
       "code": "window_obscured",
       "layer": "runtime",
       "summary": "a physical click or drag would land on a DIFFERENT top-level window than the target because the target is covered at that point (WindowFromPoint names a foreign window). The refusal names the covering hwnd/class and the next steps: raise or activate the target, or act through UIA label (which never goes through a screen point). Never retried blind -- the covering window is a fact about the desktop, not a transient",
-      "uncoveredReason": "needs two overlapping windows at the exact point; the fixture is in test/takeover-test.ps1 and the code is asserted uncovered here because the refusal-case harness cannot construct the overlap on its own"
+      "uncoveredReason": "needs two overlapping windows at the exact point; the fixture is in test/takeover-test.ps1 and the code is asserted uncovered here because the refusal-case harness cannot construct the overlap on its own",
+      "short": "window obscured"
     },
     {
       "code": "hover_unavailable",
       "layer": "runtime",
       "summary": "no message door accepted the mouse-move and no UI Automation element was found under the point, so there is nothing to hover over. Pick a point inside the target's content, or a target whose tree exposes the surface (hover needs either a classic child window or a UIA element at the point)",
-      "uncoveredReason": "requires a target with no door and an empty tree at once; reported by the hover arm of test/scroll-test.ps1"
+      "uncoveredReason": "requires a target with no door and an empty tree at once; reported by the hover arm of test/scroll-test.ps1",
+      "short": "no hover target"
     },
     {
       "code": "window_unavailable",
       "layer": "runtime",
       "summary": "the target window existed when the call was decided but could not be reached or was destroyed before the action ran -- the hwnd is gone, minimized, or belongs to another desktop/session. Re-run action=windows to get a live handle; do not retry the same hwnd",
-      "uncoveredReason": "needs a window to exist when the call arrives and be gone when the engine looks -- a race that cannot be constructed deterministically in refusals-test.ps1. The dead-handle arm of test/plugin-test.mjs proves the branch is reachable with a caller-supplied generation."
+      "uncoveredReason": "needs a window to exist when the call arrives and be gone when the engine looks -- a race that cannot be constructed deterministically in refusals-test.ps1. The dead-handle arm of test/plugin-test.mjs proves the branch is reachable with a caller-supplied generation.",
+      "short": "window unavailable"
     },
     {
       "code": "subagent_denied",
       "layer": "decision",
       "summary": "the call came from a delegated subagent (delegationDepth > 0) and asks for L1 system input. L1 is refused inside any subagent session regardless of settings, because the owner consented to a visible action by the main agent, not to a descendant it spawned. The next step is to do the L1 step in the main session, or use an L2/L3/L4 door",
-      "uncoveredReason": "host-emitted: requires exec.agent.delegationDepth > 0, which only the host can supply. Proven by test/plugin-test.mjs with a stubbed exec.agent; the engine never sees this code."
+      "uncoveredReason": "host-emitted: requires exec.agent.delegationDepth > 0, which only the host can supply. Proven by test/plugin-test.mjs with a stubbed exec.agent; the engine never sees this code.",
+      "short": "L1 denied in subagent"
     },
     {
       "code": "approval_denied",
       "layer": "decision",
       "summary": "the human declined the one-time system-input approval for this agent. The latch records the denial for the session, so the same request is not re-asked and every later L1 call refuses with this code. The next step is a human decision, not a retry",
-      "uncoveredReason": "host-emitted: requires a human (or a stub) to reject the one-time system-input approval. Proven by test/plugin-test.mjs approval-stub arm; the engine never sees this code."
+      "uncoveredReason": "host-emitted: requires a human (or a stub) to reject the one-time system-input approval. Proven by test/plugin-test.mjs approval-stub arm; the engine never sees this code.",
+      "short": "approval denied"
     },
     {
       "code": "approval_unavailable",
       "layer": "decision",
       "summary": "the host exposes no approval service and requireSystemInputApproval is on (the default), so no one can consent to L1. Either run without L1, or the owner turns requireSystemInputApproval off with the audit line then recording unapproved=true. This code never means 'allowed by default'",
-      "uncoveredReason": "host-emitted: requires a host with no approval seam, or a request that settles cancelled. Proven by test/plugin-test.mjs; the engine never sees this code."
+      "uncoveredReason": "host-emitted: requires a host with no approval seam, or a request that settles cancelled. Proven by test/plugin-test.mjs; the engine never sees this code.",
+      "short": "approval unavailable"
     },
     {
       "code": "mouse_inject_unavailable",
       "layer": "decision",
       "summary": "the mouse down/up was requested but no mouse-injection route is open: mouseInjectAllowed is off, policy is below 'full', takeover:true was not sent, or the worker was built without the injection file. The next step names the missing switch; there is no silent fallback to a window-message click",
-      "uncoveredReason": "host-emitted: requires mouseInjectAllowed/policy/takeover to disagree. Proven by test/plugin-test.mjs; the engine never sees this code."
+      "uncoveredReason": "host-emitted: requires mouseInjectAllowed/policy/takeover to disagree. Proven by test/plugin-test.mjs; the engine never sees this code.",
+      "short": "mouse injection closed"
     },
     {
       "code": "app_consent_denied",
       "layer": "decision",
       "summary": "appConsentMode is 'allowlist' and the target executable is neither on appConsentAllow nor the current foreground window, so the write was refused before the worker. Reads are never filtered. The next step is the owner's: add the exact exe to the allowlist, or bring the window to the foreground yourself",
-      "uncoveredReason": "host-emitted: requires appConsentMode=\"allowlist\" and a target that is neither listed nor foreground. Proven by test/plugin-test.mjs; the engine never sees this code."
+      "uncoveredReason": "host-emitted: requires appConsentMode=\"allowlist\" and a target that is neither listed nor foreground. Proven by test/plugin-test.mjs; the engine never sees this code.",
+      "short": "app consent denied"
     },
     {
       "code": "needs_human",
       "layer": "runtime",
       "summary": "the input desktop is secure (UAC / lock screen), so a person has to answer it",
-      "uncoveredReason": "provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), which a gate must not do. The ORDERING is asserted structurally instead: scripts/check-needs-human.mjs proves needs_human is returned before any input primitive and that status is exempt."
+      "uncoveredReason": "provoking it means taking the machine to a secure desktop (a UAC prompt or the lock screen), which a gate must not do. The ORDERING is asserted structurally instead: scripts/check-needs-human.mjs proves needs_human is returned before any input primitive and that status is exempt.",
+      "short": "needs human"
     },
     {
       "code": "cross_layer_conflict",
       "layer": "decision",
       "summary": "the browser layer acted on the same surface inside the guard window, so this write was refused before the worker",
-      "uncoveredReason": "it needs TWO layers acting inside one second. test/cross-layer.test.mjs pins the verdict and the log reader; test/plugin-test.mjs pins that the host refuses before any worker request and that effect is not \"applied\"."
+      "uncoveredReason": "it needs TWO layers acting inside one second. test/cross-layer.test.mjs pins the verdict and the log reader; test/plugin-test.mjs pins that the host refuses before any worker request and that effect is not \"applied\".",
+      "short": "browser layer conflict"
     }
   ],
   "tools": [
@@ -287,7 +321,8 @@
         "additionalProperties": false
       },
       "refusals": [],
-      "noRefusalReason": "pure enumeration: no target is acted on, so there is nothing to refuse. An empty list means no window matched the filter, and that is reported as an empty list, not as a failure. It also declares the ladder's FLOOR rung (requiresTier: readonly), which is why policy_denied cannot reach it either: no policy level is below readonly, and an unparseable `policy` value falls back to `balanced` rather than to a level that would refuse reads."
+      "noRefusalReason": "pure enumeration: no target is acted on, so there is nothing to refuse. An empty list means no window matched the filter, and that is reported as an empty list, not as a failure. It also declares the ladder's FLOOR rung (requiresTier: readonly), which is why policy_denied cannot reach it either: no policy level is below readonly, and an unparseable `policy` value falls back to `balanced` rather than to a level that would refuse reads.",
+      "lead": "list drivable windows"
     },
     {
       "name": "wpm_monitors",
@@ -303,7 +338,8 @@
         "additionalProperties": false
       },
       "refusals": [],
-      "noRefusalReason": "pure enumeration with no target and no arguments: the engine calls EnumDisplayMonitors and GetDpiForMonitor, which cannot act on a window, so there is nothing for a policy level to refuse. The answer is never empty -- a machine where the enumeration fails entirely still yields one rectangle covering the virtual screen, because 'no monitor' is a worse answer than 'one monitor, possibly the whole desktop'."
+      "noRefusalReason": "pure enumeration with no target and no arguments: the engine calls EnumDisplayMonitors and GetDpiForMonitor, which cannot act on a window, so there is nothing for a policy level to refuse. The answer is never empty -- a machine where the enumeration fails entirely still yields one rectangle covering the virtual screen, because 'no monitor' is a worse answer than 'one monitor, possibly the whole desktop'.",
+      "lead": "list monitors (physical px)"
     },
     {
       "name": "wpm_click",
@@ -414,7 +450,8 @@
         "window_changed",
         "window_obscured",
         "worker_wedged"
-      ]
+      ],
+      "lead": "click point or snapshot label"
     },
     {
       "name": "wpm_type",
@@ -533,7 +570,8 @@
         "user_active",
         "window_changed",
         "worker_wedged"
-      ]
+      ],
+      "lead": "type text into target"
     },
     {
       "name": "wpm_focus",
@@ -621,7 +659,8 @@
         "user_active",
         "window_changed",
         "worker_wedged"
-      ]
+      ],
+      "lead": "focus a control, reverse flash"
     },
     {
       "name": "wpm_status",
@@ -637,7 +676,8 @@
         "additionalProperties": false
       },
       "refusals": [],
-      "noRefusalReason": "pure query: it reads the focus table and returns it. There is no target to refuse, and inventing a refusal code for this tool would create a branch that can never be exercised. Same floor argument as wpm_windows: readonly is the ladder's bottom rung, so no policy level can refuse it -- and `status` is precisely the call a caller uses to find out WHY something else was refused, so a refusal here would be self-defeating."
+      "noRefusalReason": "pure query: it reads the focus table and returns it. There is no target to refuse, and inventing a refusal code for this tool would create a branch that can never be exercised. Same floor argument as wpm_windows: readonly is the ladder's bottom rung, so no policy level can refuse it -- and `status` is precisely the call a caller uses to find out WHY something else was refused, so a refusal here would be self-defeating.",
+      "lead": "engine and focus status"
     },
     {
       "name": "wpm_snapshot",
@@ -708,7 +748,8 @@
         "stale_snapshot",
         "uia_probe_failed",
         "worker_wedged"
-      ]
+      ],
+      "lead": "numbered UIA element table"
     },
     {
       "name": "wpm_screenshot",
@@ -771,7 +812,8 @@
         "paused",
         "policy_denied",
         "worker_wedged"
-      ]
+      ],
+      "lead": "PNG + coordinate mapping"
     },
     {
       "name": "wpm_preview",
@@ -813,7 +855,8 @@
         "policy_denied",
         "unreachable",
         "worker_wedged"
-      ]
+      ],
+      "lead": "what a click would hit"
     },
     {
       "name": "wpm_get",
@@ -879,7 +922,8 @@
         "uia_probe_failed",
         "unreachable",
         "worker_wedged"
-      ]
+      ],
+      "lead": "read one element property"
     },
     {
       "name": "wpm_wait",
@@ -957,7 +1001,8 @@
         "subagent_denied",
         "uia_probe_failed",
         "worker_wedged"
-      ]
+      ],
+      "lead": "wait for condition/title/idle"
     },
     {
       "name": "wpm_launch",
@@ -1003,7 +1048,8 @@
         "policy_denied",
         "subagent_denied",
         "worker_wedged"
-      ]
+      ],
+      "lead": "start a whitelisted program"
     },
     {
       "name": "wpm_clipboard",
@@ -1058,7 +1104,8 @@
         "policy_denied",
         "stale_screenshot",
         "worker_wedged"
-      ]
+      ],
+      "lead": "read/write clipboard"
     },
     {
       "name": "wpm_window",
@@ -1133,7 +1180,8 @@
         "policy_denied",
         "subagent_denied",
         "worker_wedged"
-      ]
+      ],
+      "lead": "window min/rest/move/resize/topmost"
     },
     {
       "name": "wpm_key",
@@ -1212,7 +1260,8 @@
         "user_active",
         "window_unavailable",
         "worker_wedged"
-      ]
+      ],
+      "lead": "virtual key, press or down/up"
     },
     {
       "name": "wpm_scroll",
@@ -1287,7 +1336,8 @@
         "unreachable",
         "window_unavailable",
         "worker_wedged"
-      ]
+      ],
+      "lead": "scroll under a point"
     },
     {
       "name": "wpm_hover",
@@ -1344,7 +1394,8 @@
         "unreachable",
         "window_unavailable",
         "worker_wedged"
-      ]
+      ],
+      "lead": "hover a point without click"
     },
     {
       "name": "wpm_drag",
@@ -1451,7 +1502,8 @@
         "window_changed",
         "window_obscured",
         "worker_wedged"
-      ]
+      ],
+      "lead": "press, move, release gesture"
     },
     {
       "name": "wpm_mouse",
@@ -1541,7 +1593,8 @@
         "takeover_unavailable",
         "user_active",
         "worker_wedged"
-      ]
+      ],
+      "lead": "mouse down/up hold across calls"
     },
     {
       "name": "wpm_sequence",
@@ -1585,7 +1638,8 @@
         "policy_denied",
         "subagent_denied",
         "worker_wedged"
-      ]
+      ],
+      "lead": "ordered steps in one request"
     },
     {
       "name": "wpm_handoff",
@@ -1627,7 +1681,8 @@
         "policy_denied",
         "engine_busy"
       ],
-      "noRefusalReason": "There is no target window, so nothing can be dead, obscured or elevated. The three declared codes are the ones that can still happen before or around the worker: the paused switch, the policy rung (hold/release are graded as write, status as read), and a wedged/over-subscribed worker."
+      "noRefusalReason": "There is no target window, so nothing can be dead, obscured or elevated. The three declared codes are the ones that can still happen before or around the worker: the paused switch, the policy rung (hold/release are graded as write, status as read), and a wedged/over-subscribed worker.",
+      "lead": "human lease hold/release/status"
     }
   ],
   "refusalCases": [
@@ -2390,5 +2445,19 @@
       "expect": "policy_denied",
       "note": "The lease is graded as a WRITE (hold/release = L2), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable."
     }
-  ]
+  ],
+  "mcpReference": {
+    "name": "wpm_reference",
+    "action": "reference",
+    "level": 4,
+    "worstLevel": 4,
+    "description": "Read the complete refusal-code summaries and notes on demand. Read-only: no window, input, or worker action is touched.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "lead": "full refusal summaries and notes"
+  }
 }

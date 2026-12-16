@@ -117,15 +117,17 @@ try {
   const t = tools?.[0] ?? {};
   ok('the tool is named wpm', t.name === 'wpm', t.name);
   ok('it has an inputSchema object', t.inputSchema && typeof t.inputSchema === 'object');
-  const actions = schema.tools.map((x) => x.action).sort();
+  const contractTools = schema.mcpReference ? [...schema.tools, schema.mcpReference] : schema.tools;
+  const actions = contractTools.map((x) => x.action).sort();
   ok('the action enum IS the contract file', JSON.stringify(t.inputSchema?.properties?.action?.enum?.slice().sort()) === JSON.stringify(actions),
     `wire=${JSON.stringify(t.inputSchema?.properties?.action?.enum?.slice().sort())} file=${JSON.stringify(actions)}`);
   const branches = t.inputSchema?.oneOf ?? [];
-  ok('one branch per declared action', branches.length === schema.tools.length,
-    `wire=${branches.length} file=${schema.tools.length}`);
+  ok('one branch per declared action', branches.length === contractTools.length,
+    `wire=${branches.length} file=${contractTools.length}`);
+  ok('the read-only reference branch is present', branches.some((b) => b.properties?.action?.const === 'reference'));
   // Field-by-field: each branch must carry exactly the properties its tools.json entry declares.
   const mismatches = [];
-  for (const entry of schema.tools) {
+  for (const entry of contractTools) {
     const br = branches.find((b) => b.properties?.action?.const === entry.action);
     if (!br) { mismatches.push(`${entry.action}: no branch`); continue; }
     const want = Object.keys(entry.inputSchema.properties ?? {}).sort();
@@ -141,12 +143,12 @@ try {
   const desc = String(t.description ?? '');
   const missingCodes = schema.refusals.map((r) => r.code).filter((c) => !desc.includes(c));
   ok('the description lists every refusal code in the contract', missingCodes.length === 0, `missing=${missingCodes.join(',')}`);
-  const missingActions = schema.tools.map((x) => x.action).filter((a) => !desc.includes(`action=${a}`));
+  const missingActions = contractTools.map((x) => x.action).filter((a) => !desc.includes(`action=${a}`));
   ok('the description lists every action with its level', missingActions.length === 0, `missing=${missingActions.join(',')}`);
   // 0.25.0: the ladder is two NUMBERS now (typical level, worst level), so the pairing assertion checks
   // the pair. A description that reported only the typical level would let a caller believe a click is
   // free at a ceiling that the UIA fallback cannot reach.
-  const missingTiers = schema.tools.filter((x) => !desc.includes(`| L${x.level}/L${x.worstLevel}`));
+  const missingTiers = contractTools.filter((x) => !desc.includes(`| L${x.level}/L${x.worstLevel}`));
   ok('no action is described without the tier it declares', missingTiers.length === 0,
     missingTiers.map((x) => x.action).join(','));
 
