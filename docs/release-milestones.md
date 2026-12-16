@@ -54,9 +54,10 @@ versions published through the exception path in §4.
 
 0.36.0 landed as a single commit (`980971c`), so it shipped with no installable intermediate. The
 ladder was replayed from `v0.35.0` on `release/0.36.0-rc-ladder`: one work commit and one
-`chore(release): 0.36.0-rc.N` commit per slice, ten annotated tags, and one green tree per RC —
-`node test/mcp-stdio.mjs` (41 passed), `node test/diagnosis-tristate.mjs` and `node test/held-input.mjs`
-before the next slice was applied.
+`chore(release): 0.36.0-rc.N` commit per slice, ten annotated tags, and one RC tree per slice, each checked with the three suites a slice can break
+on its own — `node test/mcp-stdio.mjs` (41 passed), `node test/diagnosis-tristate.mjs` and
+`node test/held-input.mjs` — before the next slice was applied. The full `npm run check` gate is *not*
+green on a replayed tree and cannot be; §2a.1 names the two checks that say so.
 
 | slice | content | version | tag → commit | GitHub Release | npm |
 |---|---|---|---|---|---|
@@ -72,14 +73,37 @@ before the next slice was applied.
 | S10 | ten CHANGELOGs, release ledger, this page | `0.36.0-rc.10` | `v0.36.0-rc.10` → `9c9dd86` | prerelease | `0.36.0-rc.10` |
 | closure | everything above, in one tree | `0.36.0` | `v0.36.0` → `980971c` | stable, Latest | `0.36.0` |
 
+### 2a.1 CI on this ladder: one dispatched run, two structural reds
+
+GitHub fired no workflow run for the ten RC tag pushes — the run list holds no run for any of the ten
+commit shas — so the ladder was re-driven by hand, one `workflow_dispatch` per tag (`dry_run=false`).
+The workflow's `concurrency` group keeps a single pending run per repository: of the ten dispatches nine
+were cancelled and one executed (`49845323925`, the rc.1 tree), failing at 门禁. Reproduced locally on that
+same tree, `npm run check` is red on exactly two checks:
+
+| check | why a replay cannot satisfy it | fixable without republishing? |
+|---|---|---|
+| `version consistency across the five written places` | the trees still carry the previous `STAR_VERSION` literal; the rewrite lives in `prepack` (`star-version.mjs`), which no `check` run triggers | no |
+| `local version is not behind an existing tag` | every RC except the newest sits behind `v0.36.0-rc.10` by construction; the check encodes “HEAD is the newest version” | no |
+
+The `host half + sidecar (process)` suite also fails on this machine for both `0.36.0` and `rc.1`, so it is
+an environment fact here, not ladder damage.
+
+A replay therefore supplies artifacts, not a green gate. The green gate belongs to a **forward** ladder,
+built one tag at a time on HEAD — which is why the 0.35.0 line has a success run per RC and this one does not.
+
 Every slice is wired in all four places: the tag points at its `chore(release): …` commit, the GitHub
 Release is a prerelease carrying that slice's body, and the npm version carries the tag's `gitHead`.
 The `rc` dist-tag follows the newest RC (`0.36.0-rc.10` today); `latest` never moved off `0.36.0`, and
 no `rel-*` pointer was minted for a ladder entry.
 
-Two honest gaps in the 0.36.0 replay: GitHub accepted the ten tag pushes but fired no workflow run for
-them, so the CI column is empty for `rc.1` … `rc.10`; and the npm versions were published from the
-tagged trees locally, which is the path 0.36.0 itself used after its own CI publish step failed.
+### 2a.2 What the npm column rests on
+
+The ten versions were published from the tagged trees on the developer machine, because their tag-driven
+CI run never existed. `prepack` (`star-version.mjs` → `check-pack.mjs`) runs inside that publish, so each
+tarball carries its own RC version even though the git tree's `STAR_VERSION` literal is a step behind. What
+the tarballs do not carry is a `--provenance` attestation, which only a CI publish with `id-token: write`
+can mint. `latest` stayed on `0.36.0`, `rc` moved to `0.36.0-rc.10`, and no `rel-*` pointer was minted.
 ## 3. The ten non-version tags
 
 Ten tags are shaped `milestone/*` or `probe/*`. They are history markers, not release nodes.
