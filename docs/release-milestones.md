@@ -1,0 +1,106 @@
+# Release milestones: the intermediate-slice ladder
+
+> Scope: `dsh-windows-parallel-mcp`. Companion page to [release-ledger.md](release-ledger.md), which is
+> generated from the four release sources (npm, git tags, CI runs, GitHub Releases). This page records the
+> layer the ledger deliberately does not: **how a large change is sliced into milestones, and what each
+> slice gets — or deliberately does not get — as a tag, a GitHub Release and an npm version.**
+>
+> Verified 2026-12-16 against npm, the GitHub API and the local clone.
+
+## 1. The rule
+
+A milestone is a shippable closure point; a slice is one step inside it.
+
+- **Slices:** commit and tick the plan. No tag, no GitHub Release, no npm version. Per-slice RCs are
+  retired — 0.35.0 published `rc.0` … `rc.22` in one day for 23 slices, which is the counter-example.
+- **Milestones:** the next formal version only. Its CHANGELOG section must carry the milestone
+  decomposition (one line per milestone), and the plan file keeps the task list.
+- **Intermediate version (exception):** only when somebody must install something before the formal
+  version lands. Then the full ladder in §4 with an `--prerelease` GitHub Release and, if a pinned
+  version is wanted, a `rel-<version>` npm dist-tag. Never `latest`; never republish.
+- **Observation points:** tags shaped `milestone/*` or `probe/*` are not release nodes (§3). They carry
+  history, not installables, and stay out of the tag↔Release↔npm accounting.
+
+## 2. Worked example — the 0.35.0 lint line (10 slices)
+
+`0.35.0-rc.0` landed the flat ESLint config and listed 18 findings; `rc.1` … `rc.10` paid them down, one
+file group per slice. Every slice is wired in all four places; this is the ladder, not a gap.
+
+| slice | content | version | tag → commit | GitHub Release | npm | CI run |
+|---|---|---|---|---|---|---|
+| S0 | flat ESLint config + `lint` script; 18 findings listed | `0.35.0-rc.0` | `v0.35.0-rc.0` → `9127539` | prerelease, 450c | `0.35.0-rc.0` | 49502084032 |
+| S1 | `scripts/add-ps-bom.mjs` | `0.35.0-rc.1` | `v0.35.0-rc.1` → `cd2c0a5` | prerelease, 121c | `0.35.0-rc.1` | 49503837129 |
+| S2 | `scripts/check-action-count.mjs` | `0.35.0-rc.2` | `v0.35.0-rc.2` → `7d2121d` | prerelease, 129c | `0.35.0-rc.2` | 49505439052 |
+| S3 | `scripts/check-host-schema.mjs` | `0.35.0-rc.3` | `v0.35.0-rc.3` → `e13217e` | prerelease, 128c | `0.35.0-rc.3` | 49505689922 |
+| S4 | `scripts/check-ps-bom.mjs` | `0.35.0-rc.4` | `v0.35.0-rc.4` → `a8a6b13` | prerelease, 123c | `0.35.0-rc.4` | 49507094392 |
+| S5 | `scripts/check-ps-calls.mjs` | `0.35.0-rc.5` | `v0.35.0-rc.5` → `01c0bec` | prerelease, 125c | `0.35.0-rc.5` | 49507803262 |
+| S6 | `scripts/check-refusals.mjs` | `0.35.0-rc.6` | `v0.35.0-rc.6` → `2f51cbe` | prerelease, 125c | `0.35.0-rc.6` | 49508917665 |
+| S7 | `scripts/check-shot-backend.mjs` | `0.35.0-rc.7` | `v0.35.0-rc.7` → `d52fe7c` | prerelease, 129c | `0.35.0-rc.7` | 49510844550 |
+| S8 | `scripts/check-shots.mjs` | `0.35.0-rc.8` | `v0.35.0-rc.8` → `bfd94bf` | prerelease, 122c | `0.35.0-rc.8` | 49511578256 |
+| S9 | three release/bench scripts drop dead locals | `0.35.0-rc.9` | `v0.35.0-rc.9` → `1e2590b` | prerelease, 141c | `0.35.0-rc.9` | 49512983942 |
+| S10 | `src/lib/proof-probe.mjs`; lint at 0 errors | `0.35.0-rc.10` | `v0.35.0-rc.10` → `046d660` | prerelease, 117c | `0.35.0-rc.10` | 49513741317 |
+| closure | lint line closed; BDD/TDD line opens | `0.35.0` | `v0.35.0` → `1895ace` | stable (not Latest since 0.36.0) | `0.35.0` | 49524758146 |
+
+Every Release body is ≥80 characters, every tag is an annotated tag on the `chore(release): …` commit,
+and every npm version carries a `gitHead`. Per-version `rel-*` dist-tags are absent on purpose: the
+tag-driven CI publishes each intermediate version under `--tag rc`, so npm keeps a single `rc` pointer
+(today `0.35.0-rc.22`) and `latest` stays on the formal version (`0.36.0`). `rel-*` tags exist only for
+versions published through the exception path in §4.
+
+## 3. The ten non-version tags
+
+Ten tags are shaped `milestone/*` or `probe/*`. They are history markers, not release nodes.
+
+| tag | commit | date | what it marks | release status |
+|---|---|---|---|---|
+| `milestone/form-a` | `769d779` | 2026-11-19 | the package is a DSH plugin that activates | pre-0.1.0; no Release, no npm |
+| `milestone/p2-kernel` | `fd77639` | 2026-11-19 | first engine under R2 (decision table + IO half) | pre-0.1.0 |
+| `milestone/refusal-contract` | `b714090` | 2026-11-19 | refusal vocabulary as a three-copy contract + gate | pre-0.1.0 |
+| `milestone/g0-prime-reopen` | `5ece902` | 2026-11-19 | P0 objective rewritten to "bounded and self-reversing" | pre-0.1.0 |
+| `milestone/g0-prime-pass` | `731415d` | 2026-11-19 | fg-lock retest; mechanism mismatch confirmed | pre-0.1.0 |
+| `milestone/g0-verdict` | `562b380` | 2026-11-19 | neutral-channel coverage census; G0 verdicts | pre-0.1.0 |
+| `probe/uwp-winui3` | `82fd225` | 2026-11-21 | UWP reachable / WinUI3 half-reachable probe | between `0.1.2` and `0.2.0` |
+| `milestone/proof-chain` | `af66926` | 2026-11-21 | feature commit shipped inside `0.1.2` | released as part of `v0.1.2` |
+| `milestone/takeover-tier` | `5e34147` | 2026-11-23 | feature commit shipped inside `0.2.0` | released as part of `v0.2.0` |
+| `milestone/i18n-and-types` | `1d02d0f` | 2026-11-23 | feature commit shipped inside `0.3.0` | released as part of `v0.3.0` |
+
+Counts: **10 tags — 3 point at feature commits the released versions already carry** (a new version
+would duplicate shipped code), **7 predate `0.1.0`** (no installable ever existed at those trees).
+`release-coverage` excludes the non-version tag shape on purpose, so the four-zero gate (`0 missing`,
+`0 shell`, `0 orphan`, `0 untagged`) stays meaningful.
+
+If an installable is ever wanted there, decide **per tag, one at a time**:
+
+- **A (default) — keep as observation points.** No Release, no npm. They stay out of the accounting.
+- **B — add `--prerelease` GitHub Releases** with a ≥80c body built from the commit subject and the
+  CHANGELOG section of the version that shipped the same content. Still not installable; no npm version.
+- **C — mint `0.0.2-milestone.<slice>` prereleases from worktrees** and publish with `rel-*` dist-tags.
+  Not recommended: three tags duplicate shipped commits, the seven pre-0.1.0 trees would need their
+  gates re-proved, and npm versions are immutable.
+
+## 4. Exception ladder — an installable intermediate version
+
+Only when the exception above is justified (external verification, a customer pinning a fix):
+
+1. Gate: `npm run lint && npm run check:desc && npm run check:mcp-desc && npm test` (record pre-existing failures).
+2. Version: `node scripts/bump-version.mjs <version>` — all version files move together.
+3. CHANGELOG: add the version section to all 10 language files (`scripts/add-changelog.mjs`).
+4. Commit: subject exactly `chore(release): <version>`; version files and code in one commit.
+5. Tag: annotated `v<version>` on that commit, before publishing.
+6. Push: branch + tag; the tag triggers `release.yml`.
+7. CI publishes: rc channel for a prerelease, `latest` only for a formal version.
+8. Verify: `npm view <pkg>@<version> gitHead` equals the tag commit; Release is `--prerelease`.
+9. Dist-tag (optional pin): `npm dist-tag add <pkg>@<version> rel-<version>` — never `latest`.
+10. Ledger: `node scripts/release-ledger.mjs`, then commit the regenerated page.
+11. Never republish: npm does not allow a second tarball for the same `name@version`; a failure means a
+    new version number, not a re-tagged old one.
+
+## 5. Verify this page
+
+```console
+npm view dsh-windows-parallel-mcp versions --json        # every version in §2 exists
+gh api repos/drscrewdriver/dsh-windows-parallel-mcp/releases?per_page=100 \
+  --jq '.[] | [.tag_name, .prerelease, (.body|length)] | @tsv'   # rc.1..rc.10 prerelease, body >= 80
+git rev-list -n 1 v0.35.0-rc.N                           # commit == npm gitHead
+git tag -l | grep -v '^v'                                # the ten tags in §3
+```
