@@ -222,6 +222,14 @@ pass = run('tool description stays inside its budget and keeps the contract', ()
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// The MCP projection is the second delivery form: its tools/list description is generated from the
+// same contract file and was previously unbudgeted (16,222c against the 4,096c client forwarding cap).
+// Register the stdio probe once on this main check chain; test and test:tdd both start here.
+pass = run('MCP tool description stays inside the client forwarding budget', () => {
+  const r = spawnSync(process.execPath, ['scripts/check-mcp-description-budget.mjs'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The package that gets installed is the product. A missing engine file or a swept-in .tmp/ both
 // install cleanly and fail later, so the tarball is checked here rather than discovered at install.
 pass = run('package tarball contents', () => {

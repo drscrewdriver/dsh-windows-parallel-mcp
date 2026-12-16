@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · **中文** · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.36.0 — 2026-12-16
+
+**MCP 描述预算闸 + worker 诊断三态 + held-input 的 key/drag 对称扩展。**
+
+- **[B] MCP 描述预算。** 新增 `scripts/check-mcp-description-budget.mjs`，用 stdio 探针量真实 `tools/list`；硬上限 4,096c（目标 3,200c）。拒绝码名保留，完整 summary/notes 迁到只读 `action=reference`；34 码清单（`scripts/lib/refusal-codes.mjs`）由两闸共用。实测 **3,112c**（原 16,222c）：21 动作 + reference、34 码、policy 四档、动作计数串全部保留。
+- **[A] 诊断三态。** `WorkerClient` 记录 `lastExit {code, signal, stderrLast}`；`action=status` 增加互斥的 `workerState=never-started|exited-early|registered-and-alive`（exited-early 带退出信息）并在文本行打印 stderr 末行。launch log 支持可选 `lastExitCode`/`stderrFirstLine`，旧行仍可读。新增 `test/diagnosis-tristate.mjs`：19 条断言。
+- **[C] held-input 扩展。** 中英契约文档新增 KS-1..KS-4（`wpm_key` down/up、单独 `up`、`wpm_drag` 的 L4 消息门 / L1 契约、发送时刻前台断言）。`test/held-input.mjs` 断言 30 → 39；BDD 镜像未新增（21 个）。
+- **取舍：** 4,096c 是客户端对 MCP 工具描述的转发上限，抬本地闸不能换来投递；完整细节只差一次 `action=reference`。3,200c 目标已达到。
+- **已知既存失败（非本计划引入）：** `npm test` 的 `scripts/check.mjs` 阶段因机器当前处于 secure desktop（`needs_human` 探针与宿主侧 dead-hwnd/screenshot 断言失败）且 `docs/release-ledger.md` 陈旧而红。`npm run check:size` 在本包没有该脚本。本计划相关门禁全绿：`check:desc`、`check:mcp-desc`、`check-mcp-schema`、`bdd:check`、`held-input`（39/0）、`diagnosis-tristate`（19/0）。
+
 ## 0.35.0 — 2026-12-15
 
 **稳定版：0.35.0-rc.0..rc.22 的 23 个预发布全部转正（release CI 绿）；Bdd/TDD/lint 通道随版交付。**

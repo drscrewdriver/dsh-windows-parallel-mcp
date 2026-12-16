@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · **日本語** · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.36.0 — 2026-12-16
+
+**MCP description budget + tri-state worker diagnosis + held-input key/drag parity.**
+
+- **[B] MCP description budget.** New `scripts/check-mcp-description-budget.mjs` measures the real `tools/list` over stdio. Hard cap 4,096c (3,200c target); refusal names stay, full summaries and notes move to the new read-only `action=reference`. A shared 34-code inventory (`scripts/lib/refusal-codes.mjs`) drives both gates. Measured: **3,112c** (was 16,222c), with all 21 actions plus reference, 34 code names, four policy levels and the action-count string present.
+- **[A] Diagnosis tri-state.** `WorkerClient` records `lastExit {code, signal, stderrLast}`; `action=status` adds mutually exclusive `workerState=never-started|exited-early|registered-and-alive` (exit facts on exited-early) and prints it with the stderr tail. Launch-log rows accept optional `lastExitCode`/`stderrFirstLine`; old rows still read. New `test/diagnosis-tristate.mjs`: 19 assertions.
+- **[C] held-input extension.** Both contract docs gain KS-1..KS-4 (`wpm_key` down/up, standalone `up`, `wpm_drag` L4 message door / L1 contract, send-time foreground). `test/held-input.mjs`: 30 → 39 assertions; the 21 BDD mirrors stay unchanged.
+- **Trade-off:** 4,096c is the client forwarding cap for MCP tool descriptions; raising the local gate cannot buy delivery. Full detail is one `action=reference` call away. The 3,200c target is met.
+- **Known pre-existing failures (not caused by this plan):** `npm test`'s `scripts/check.mjs` stage is red because the machine is on a secure desktop (the `needs_human` probe and host-side dead-hwnd/screenshot assertions fail there) and `docs/release-ledger.md` is stale. `npm run check:size` is not a script in this package. Plan gates are green: `check:desc`, `check:mcp-desc`, `check-mcp-schema`, `bdd:check`, `held-input` (39/0), `diagnosis-tristate` (19/0).
+
 ## 0.35.0 — 2026-12-15
 
 **稳定版：0.35.0-rc.0..rc.22 的 23 个预发布全部转正（release CI 绿）；Bdd/TDD/lint 通道随版交付。**
