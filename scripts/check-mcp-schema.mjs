@@ -30,6 +30,9 @@ const SHIP_FILES = [SERVER, SCHEMA, 'package.json'];
 
 const schema = JSON.parse(readFileSync(SCHEMA, 'utf8'));
 
+/** Every tool branch the MCP surface exposes: contract actions plus the read-only reference helper. */
+const contractTools = (c) => (c.mcpReference ? [...c.tools, c.mcpReference] : c.tools);
+
 /** Ask a running server what it exposes. Returns the single tool entry. */
 function askToolsList(entry, cwd) {
   const child = spawn(process.execPath, [entry], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -77,15 +80,16 @@ function askToolsList(entry, cwd) {
 function compare(tool, contract = schema) {
   const problems = [];
   const push = (m) => problems.push(m);
-  const actions = contract.tools.map((t) => t.action).sort();
+  const tools = contractTools(contract);
+  const actions = tools.map((t) => t.action).sort();
   if (tool.name !== contract.mcpProjection?.tool) push(`tool name '${tool.name}' != mcpProjection.tool '${contract.mcpProjection?.tool}'`);
   const is = tool.inputSchema ?? {};
   const enum_ = [...(is.properties?.action?.enum ?? [])].sort();
   if (JSON.stringify(enum_) !== JSON.stringify(actions)) push(`action enum ${JSON.stringify(enum_)} != contract actions ${JSON.stringify(actions)}`);
   if (!(is.required ?? []).includes('action')) push('inputSchema does not require `action`');
   const branches = is.oneOf ?? [];
-  if (branches.length !== contract.tools.length) push(`oneOf has ${branches.length} branches, the contract has ${contract.tools.length} actions`);
-  for (const t of contract.tools) {
+  if (branches.length !== tools.length) push(`oneOf has ${branches.length} branches, the contract has ${tools.length} actions`);
+  for (const t of tools) {
     const br = branches.find((b) => b?.properties?.action?.const === t.action);
     if (!br) { push(`contract action '${t.action}' has no oneOf branch`); continue; }
     const want = Object.keys(t.inputSchema.properties ?? {}).sort();
@@ -106,9 +110,9 @@ function compare(tool, contract = schema) {
   const desc = String(tool.description ?? '');
   const missingCodes = contract.refusals.map((r) => r.code).filter((c) => !desc.includes(c));
   if (missingCodes.length) push(`the description omits refusal code(s): ${missingCodes.join(', ')}`);
-  const missingTiers = contract.tools.filter((t) => !desc.includes(`action=${t.action} | L${t.level}/L${t.worstLevel}`));
+  const missingTiers = tools.filter((t) => !desc.includes(`action=${t.action} | L${t.level}/L${t.worstLevel}`));
   if (missingTiers.length) push(`the description does not pair action with its declared level pair for: ${missingTiers.map((t) => t.action).join(', ')}`);
-  const missingLeads = contract.tools.filter((t) => !desc.includes(String(t.description).split(/(?<=\.)\s/)[0]));
+  const missingLeads = tools.filter((t) => !desc.includes(t.lead ?? String(t.description).split(/(?<=\.)\s/)[0]));
   if (missingLeads.length) push(`the description stops quoting the contract's own wording for: ${missingLeads.map((t) => t.action).join(', ')}`);
   return problems;
 }
@@ -141,7 +145,7 @@ const MUTATIONS = [
     name: 'server: the action enum is hard-written instead of mapped',
     expect: 'red',
     apply: (root) => write(root, SERVER, read(root, SERVER).replace(
-      'enum: schema.tools.map((t) => t.action)', "enum: ['windows', 'status', 'click']")),
+      'enum: tools.map((t) => t.action)', "enum: ['windows', 'status', 'click']")),
   },
   {
     name: 'server: every rung is reported as the same quiet value',
@@ -201,7 +205,7 @@ async function main() {
       for (const p of problems) console.log(`  - ${p}`);
       process.exit(1);
     }
-    console.log(`PASS mcp-schema: tools/list is generated from ${SCHEMA} -- ${schema.tools.length} action branch(es), ${schema.refusals.length} refusal code(s), one tool named ${schema.mcpProjection.tool}`);
+    console.log(`PASS mcp-schema: tools/list is generated from ${SCHEMA} -- ${contractTools(schema).length} action branch(es), ${schema.refusals.length} refusal code(s), one tool named ${schema.mcpProjection.tool}`);
     return;
   }
   let bad = 0;
