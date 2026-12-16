@@ -11,8 +11,11 @@
 
 A milestone is a shippable closure point; a slice is one step inside it.
 
-- **Slices:** commit and tick the plan. No tag, no GitHub Release, no npm version. Per-slice RCs are
-  retired — 0.35.0 published `rc.0` … `rc.22` in one day for 23 slices, which is the counter-example.
+- **Slices:** commit and tick the plan; publishing a slice is a decision, not a default. Two shapes
+  are allowed: a *private* line (no tag, no GitHub Release, no npm version) and a *published ladder*
+  (each slice gets a `v<version>-rc.N` tag, a `--prerelease` GitHub Release and an npm version under
+  `--tag rc`, one green tree per RC, in order). 0.35.0's 23 RCs and the replayed 0.36.0 ladder (§2a)
+  are the two worked examples. A ladder never moves `latest`; the `rc` dist-tag follows the newest RC.
 - **Milestones:** the next formal version only. Its CHANGELOG section must carry the milestone
   decomposition (one line per milestone), and the plan file keeps the task list.
 - **Intermediate version (exception):** only when somebody must install something before the formal
@@ -47,6 +50,32 @@ tag-driven CI publishes each intermediate version under `--tag rc`, so npm keeps
 (today `0.35.0-rc.22`) and `latest` stays on the formal version (`0.36.0`). `rel-*` tags exist only for
 versions published through the exception path in §4.
 
+## 2a. Worked example — the replayed 0.36.0 ladder (10 slices)
+
+0.36.0 landed as a single commit (`980971c`), so it shipped with no installable intermediate. The
+ladder was replayed from `v0.35.0` on `release/0.36.0-rc-ladder`: one work commit and one
+`chore(release): 0.36.0-rc.N` commit per slice, ten annotated tags, and one green tree per RC —
+`node test/mcp-stdio.mjs` (41 passed), `node test/diagnosis-tristate.mjs` and `node test/held-input.mjs`
+before the next slice was applied.
+
+| slice | content | version | tag → commit | GitHub Release | npm |
+|---|---|---|---|---|---|
+| S1 | `lib/engine.js`, `lib/launch-log.js` — exit snapshot, tri-state, launch log | `0.36.0-rc.1` | `v0.36.0-rc.1` → `a2354f9` | prerelease | `0.36.0-rc.1` |
+| S2 | `lib/index.js`, `lib/descriptions.js`, `test/diagnosis-tristate.mjs` | `0.36.0-rc.2` | `v0.36.0-rc.2` → `3db3677` | prerelease | `0.36.0-rc.2` |
+| S3 | shared `scripts/lib/refusal-codes.mjs` + MCP description budget gate | `0.36.0-rc.3` | `v0.36.0-rc.3` → `65bf0e8` | prerelease | `0.36.0-rc.3` |
+| S4 | `src/schema/tools.json`, `lib/mcp-server.mjs`, `server.json`, `test/mcp-stdio.mjs` | `0.36.0-rc.4` | `v0.36.0-rc.4` → `c9f6409` | prerelease | `0.36.0-rc.4` |
+| S5 | `scripts/check-mcp-schema.mjs` + the check chain wiring | `0.36.0-rc.5` | `v0.36.0-rc.5` → `e23b2ed` | prerelease | `0.36.0-rc.5` |
+| S6 | `test/held-input.mjs` — key and drag assertions | `0.36.0-rc.6` | `v0.36.0-rc.6` → `ab12f00` | prerelease | `0.36.0-rc.6` |
+| S7 | `docs/held-input-contract.md` / `.zh.md` — KS-1 to KS-4 | `0.36.0-rc.7` | `v0.36.0-rc.7` → `e5627c5` | prerelease | `0.36.0-rc.7` |
+| S8 | release workflow, `dsh.plugin.json`, `client.js` | `0.36.0-rc.8` | `v0.36.0-rc.8` → `27a4122` | prerelease | `0.36.0-rc.8` |
+| S9 | the ten READMEs | `0.36.0-rc.9` | `v0.36.0-rc.9` → `2b0e877` | prerelease | `0.36.0-rc.9` |
+| S10 | ten CHANGELOGs, release ledger, this page | `0.36.0-rc.10` | `v0.36.0-rc.10` → `9c9dd86` | prerelease | `0.36.0-rc.10` |
+| closure | everything above, in one tree | `0.36.0` | `v0.36.0` → `980971c` | stable, Latest | `0.36.0` |
+
+Every slice is wired in all four places: the tag points at its `chore(release): …` commit, the GitHub
+Release is a prerelease carrying that slice's body, and the npm version carries the tag's `gitHead`.
+The `rc` dist-tag follows the newest RC (`0.36.0-rc.10` today); `latest` never moved off `0.36.0`, and
+no `rel-*` pointer was minted for a ladder entry.
 ## 3. The ten non-version tags
 
 Ten tags are shaped `milestone/*` or `probe/*`. They are history markers, not release nodes.
