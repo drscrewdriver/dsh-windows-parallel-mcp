@@ -77,8 +77,9 @@ green on a replayed tree and cannot be; §2a.1 names the two checks that say so.
 
 GitHub fired no workflow run for the ten RC tag pushes — the run list holds no run for any of the ten
 commit shas — so the ladder was re-driven by hand, one `workflow_dispatch` per tag (`dry_run=false`).
-The workflow's `concurrency` group keeps a single pending run per repository: of the ten dispatches nine
-were cancelled and one executed (`49845323925`, the rc.1 tree), failing at 门禁. Reproduced locally on that
+The workflow's `concurrency` group keeps a single pending run per repository: of the ten dispatches eight
+were cancelled, two executed (`49845323925` on the rc.1 tree, `49845386457` on the last tag), and both failed
+at 门禁. Reproduced locally on that
 same tree, `npm run check` is red on exactly two checks:
 
 | check | why a replay cannot satisfy it | fixable without republishing? |
