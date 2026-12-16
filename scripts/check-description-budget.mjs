@@ -10,6 +10,7 @@
 //
 // Exit code 1 on any failure. Run: node scripts/check-description-budget.mjs [--verbose]
 import process from 'node:process';
+import { REFUSAL_CODES } from './lib/refusal-codes.mjs';
 
 const PKG = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const verbose = process.argv.includes('--verbose');
@@ -91,19 +92,8 @@ console.log(`  budget: ${budgetOk ? 'PASS' : 'FAIL'}`);
 // ---- 2. contract inventory ---------------------------------------------------------------------
 const all = description + '\n' + paramText;
 
-/** Every refusal code the engine/host can return. Losing one silently breaks error branching. */
-const REFUSAL_CODES = [
-  'no_hwnd', 'paused', 'elevated_target', 'unreachable', 'uia_tree_empty', 'uia_probe_failed',
-  'terminal_no_door', 'needs_facts', 'action_failed', 'restore_failed', 'takeover_unavailable',
-  'keyinject_unavailable', 'takeover_aborted', 'app_launch_denied', 'policy_denied',
-  'user_active', 'invalid_argument', 'worker_wedged', 'engine_busy',
-  // 0.25.0: stale_ref split into its two halves, plus the ten codes the level ladder added. The old
-  // merged name is NOT on this list on purpose -- it is retired, and demanding it in the registered
-  // text would make the product advertise a code it can never return.
-  'stale_snapshot', 'stale_screenshot', 'window_changed', 'window_obscured', 'hover_unavailable',
-  'window_unavailable', 'subagent_denied', 'approval_denied', 'approval_unavailable',
-  'mouse_inject_unavailable', 'app_consent_denied',
-];
+// REFUSAL_CODES is shared with the MCP description gate (scripts/lib/refusal-codes.mjs), so both
+// projections check the same complete inventory instead of two hand-maintained lists that drift.
 
 /** Numeric bounds the engine enforces and the host schema cannot carry (no minimum/maximum key). */
 const RANGES = [
