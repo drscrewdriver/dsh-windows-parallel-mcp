@@ -76,6 +76,10 @@ Every slice is wired in all four places: the tag points at its `chore(release): 
 Release is a prerelease carrying that slice's body, and the npm version carries the tag's `gitHead`.
 The `rc` dist-tag follows the newest RC (`0.36.0-rc.10` today); `latest` never moved off `0.36.0`, and
 no `rel-*` pointer was minted for a ladder entry.
+
+Two honest gaps in the 0.36.0 replay: GitHub accepted the ten tag pushes but fired no workflow run for
+them, so the CI column is empty for `rc.1` … `rc.10`; and the npm versions were published from the
+tagged trees locally, which is the path 0.36.0 itself used after its own CI publish step failed.
 ## 3. The ten non-version tags
 
 Ten tags are shaped `milestone/*` or `probe/*`. They are history markers, not release nodes.
