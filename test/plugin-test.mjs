@@ -14,6 +14,7 @@
 // any failure.
 import { readFileSync } from 'node:fs';
 import { PARAMETERS, TOOL_NAME, parametersToJsonSchema, validateArguments } from '../lib/host-tools.js';
+import { composeSectionText, loadGuidanceParts } from '../lib/guidance.js';
 
 let pass = 0;
 const failures = [];
@@ -466,11 +467,16 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
   ok('the contract declares the queue facts status renders',
     desc.includes('workerBusy') && desc.includes('queueDepth') && desc.includes('lastActionAgeMs'),
     desc.slice(0, 200));
-  ok('the registered host description speaks both lifecycle codes and the queue',
-    /engine_busy/.test(String(ctx.registered[0]?.description ?? ''))
-    && /worker_wedged/.test(String(ctx.registered[0]?.description ?? ''))
-    && /queued ahead of you/.test(String(ctx.registered[0]?.description ?? '')),
-    String(ctx.registered[0]?.description ?? '').slice(-220));
+  // 0.37.0: the registered DESCRIPTION is signature + navigation; the lifecycle codes and the queue
+  // fact moved into the `computer-use:wpm` guidance section (one corpus composed at registration).
+  // Assert on the text the model actually reads: the short description plus that section.
+  const hostPrompt = String(ctx.registered[0]?.description ?? '') + '\n'
+    + composeSectionText(loadGuidanceParts(), { cuaPresent: 'false' });
+  ok('the registered host description + guidance section speak both lifecycle codes and the queue',
+    /engine_busy/.test(hostPrompt)
+    && /worker_wedged/.test(hostPrompt)
+    && /queued ahead of you/.test(hostPrompt),
+    hostPrompt.slice(-220));
   const engineBusyEntry = contract.refusals.find((r) => r.code === 'engine_busy');
   ok('engine_busy is a declared runtime code with host ownership stated',
     engineBusyEntry?.layer === 'runtime' && /lib\/engine\.js/.test(String(engineBusyEntry?.summary)),

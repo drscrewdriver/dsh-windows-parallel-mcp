@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · **Italiano** · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.37.0-rc.1 — 2026-12-17
+
+**The operation guidance moves from the tool description into a `computer-use:wpm` system-prompt section.**
+
+- **[A] Guidance as a named section.** New `src/guidance/wpm-section.md` (one corpus, five `@@part` sections) is composed by `lib/guidance.js` into the `computer-use:wpm` section, registered at `getSectionOrder('TOOL_COMPUTER_USE') + 1` with `interpolate: false`. The registered description drops 1,331c → 383c; the 34 refusal names, the four-level ladder, the gate names and the effect vocabulary live in the section. The name is deliberately NOT the host's (`computer-use:dsh-cua`): the host throws on duplicate assembled section names, so reusing it would disable the other plugin instead of overriding it.
+- **[B] Coexistence policy.** New `promptOverlay: auto | wpm | cua | off` (default `auto`). `auto` merges the host `computer-use:*` section into ours (host text kept verbatim, our ladder dropped when the host already carries one); `wpm` suppresses the host section through an assembly FILTER (never `dispose()`, which would leave the host's retirement sentence in the prompt); `cua`/`off` publish nothing and leave the host prompt untouched — in those two modes the description carries the guidance itself, composed from the same corpus, so switching the overlay off cannot strip the contract out of the prompt.
+- **[C] Honest status.** `action=status` adds `promptOverlay=auto|wpm|cua|off|unsupported` and `cuaPresent=true|false|unknown`. `unsupported` is what a host without the section seam reports instead of claiming a feature it never installed; `unknown` is what the prompt reports before any assembly has been observed.
+- **Measured trade-off — this is not a saving.** `scripts/measure-guidance.mjs`: description 1,331c → 383c, schema 7,325c unchanged, section +2,464c → **10,172c per turn versus 8,656c, +17.5%**. Moving text between two per-turn surfaces cannot reduce their sum; what the slice buys is cap headroom (the tool description stops being the binding constraint) and the deduplication that `auto` performs when the host's computer-use guidance is present. A later slice that trims the corpus is the place to look for a real reduction.
+- **Gates after the change:** `check:desc` PASS (the 8,660c description+schema cap is untouched; a 3,200c section cap and an 11,860c total cap were added so the migration cannot hide inside an unmeasured surface), `check:mcp-desc` PASS (MCP description 3,112c, unchanged — MCP clients never see a system prompt, so that text must stay), `check:mcp-schema` PASS (22 branches, 34 codes), `test:mcp` 41/0, `test/guidance-overlay.mjs` 39/0, `check-config-schema` PASS (27 fields, defaults agree).
+
 ## 0.36.0 — 2026-12-16
 
 **MCP description budget + tri-state worker diagnosis + held-input key/drag parity.**

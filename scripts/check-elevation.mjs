@@ -271,11 +271,15 @@ const fieldKeys = [...fConfig.matchAll(/\{\s*key:\s*'(\w+)'/g)].map((m) => m[1])
 if (fieldKeys.length < 10) fail(`only ${fieldKeys.length} config fields parsed -- the extractor is blind`);
 if (!fieldKeys.includes('elevationHelper')) fail('elevationHelper is not a declared config field');
 const envKeys = [...fMcp.matchAll(/\['(\w+)',\s*'(?:bool|int|str|list)'\]/g)].map((m) => m[1]);
-const MCP_INTENTIONAL = ['elevationHelper'];
+// Settings the stdio wrapper deliberately does NOT map from its env:
+//   elevationHelper -- needs the host-side consent flow, which that half has no seam for.
+//   promptOverlay   -- 0.37.0: governs the `computer-use:wpm` system-prompt section; the stdio
+//                      transport has no `systemPrompt` service, so it could not activate anything there.
+const MCP_INTENTIONAL = ['elevationHelper', 'promptOverlay'];
 const missingEnv = fieldKeys.filter((k) => !envKeys.includes(k) && !MCP_INTENTIONAL.includes(k));
 if (missingEnv.length) fail(`config fields with no WPM_ env mapping in mcp-server.mjs: ${missingEnv.join(', ')}`);
 for (const k of MCP_INTENTIONAL) {
-  if (envKeys.includes(k)) fail(`${k} must NOT be settable over the MCP env (no consent flow in that half)`);
+  if (envKeys.includes(k)) fail(`${k} must NOT be settable over the MCP env (a host-half setting the stdio transport cannot activate)`);
 }
 // The gate that decides whether the engine may consult a helper at all must read the SETTING, not the call.
 if (!/\.\.\.\(settings\.elevationHelper \? \{ helperAllowed: true \} : \{\}\)/.test(fIndex)) {

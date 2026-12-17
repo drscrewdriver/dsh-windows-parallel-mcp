@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · **中文** · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.37.0-rc.1 — 2026-12-17
+
+**操作指引从工具描述迁移到 `computer-use:wpm` 系统提示段。**
+
+- **[A] 指引成为具名段。** 新增 `src/guidance/wpm-section.md`（单一语料，五个 `@@part` 分片），由 `lib/guidance.js` 组装成 `computer-use:wpm` 段，注册在 `getSectionOrder('TOOL_COMPUTER_USE') + 1`，`interpolate: false`。注册描述 1,331c → 383c；34 个拒绝码、四级打扰表、闸门名与效果词汇进入段内。段名刻意**不用**宿主名（`computer-use:dsh-cua`）：装配期同名直接抛错，复用宿主名会停掉对方插件而不是覆盖它。
+- **[B] 共存档位。** 新增 `promptOverlay: auto | wpm | cua | off`（默认 `auto`）。`auto` 在两者同时在场时合并（宿主正文逐字保留，宿主已带四级表时去掉我方那份表）；`wpm` 通过装配期**过滤**抑制宿主段（不用 `dispose()`——撤回会留下宿主的"earlier instructions no longer apply"提示语）；`cua`/`off` 不注册任何段、不动宿主提示——这两种档位下由工具描述自己携带指引（同一语料组合），所以关掉覆盖不会连契约一起关掉。
+- **[C] 状态可见。** `action=status` 增加 `promptOverlay=auto|wpm|cua|off|unsupported` 与 `cuaPresent=true|false|unknown`。`unsupported` 是没有该宿主缝时报出的值，而不是宣称一个没装上的能力。
+- **实测代价——这不是省 token。** `scripts/measure-guidance.mjs`：描述 1,331c → 383c，schema 7,325c 不变，段 +2,464c → **每轮 10,172c，对比 8,656c，+17.5%**。把文字从一个每轮付费的面搬到另一个每轮付费的面，合计不会下降；本切片买到的是上限余量（工具描述不再是卡脖子项）与 `auto` 档下对宿主 computer-use 指引的去重。真正的减法要等后续精简单元的切片。
+- **变更后门禁：** `check:desc` PASS（8,660c 描述+schema 帽未动；新增 3,200c 段帽与 11,860c 合计帽，避免迁移躲进没人量的面），`check:mcp-desc` PASS（MCP 描述 3,112c 未动——MCP 客户端看不到系统提示，那份文字必须留着），`check-mcp-schema` PASS（22 分支 / 34 码），`test:mcp` 41/0，`test/guidance-overlay.mjs` 39/0，`check-config-schema` PASS（27 字段、默认一致）。
 ## 0.36.0 — 2026-12-16
 
 **MCP 描述预算闸 + worker 诊断三态 + held-input 的 key/drag 对称扩展。**

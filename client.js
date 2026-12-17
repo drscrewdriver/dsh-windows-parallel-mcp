@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
   var REPO_URL = "https://github.com/drscrewdriver/dsh-windows-parallel-mcp";
   var STAR_NS = "win-parallel";
   var STAR_GEN = "v4"; /* ladder:gen */
-  var STAR_VERSION = "0.36.0"; /* ladder:ver */
+  var STAR_VERSION = "0.37.0-rc.1"; /* ladder:ver */
   var LANGS = ["zh", "en", "ja", "ko", "fr", "de", "it", "ru", "es", "pt"];
 
   // 三代共享：GitHub 单色 mark（octicon 轮廓，fill 随 currentColor）。
@@ -250,7 +250,7 @@ window.__ModuleLoader__.load({
 
 
     // 三组字段（spec T4）。**顺序即呈现顺序**，不按字母序平铺：放权组误点一下就是拆安全边界。
-    // 26 项全集：常规 12 + 放权 11 + 审批 2。
+    // 27 项全集：常规 14 + 放权 11 + 审批 2。
     var GROUP_BASIC = ['enabled', 'settleMs', 'requestTimeoutMs', 'powershellPath', 'overlay',
       'logWorkerStderr', 'snapshotMaxElements', 'screenshotMaxWidth', 'shotsKeep', 'policyIdleMs',
       // 0.29.0: the language the HUD speaks belongs in the always-visible group -- it is a display
@@ -259,7 +259,11 @@ window.__ModuleLoader__.load({
       // 0.30.0-rc.5: the task-level card and where it sits. Same reasoning as hudLanguage -- both are
       // about what you SEE, neither grants anything, and folding them into the permission group would
       // put a display switch behind a disclosure triangle labelled 放权.
-      'progressOverlay', 'progressPosition'];
+      'progressOverlay', 'progressPosition',
+      // 0.37.0: which guidance the model reads when the host computer-use guidance is present
+      // (auto merges, wpm keeps ours, cua/off leaves the host prompt untouched). A choice about what
+      // the model reads, not a permission -- the always-visible group, next to the display settings.
+      'promptOverlay'];
     var GROUP_POWER = ['policy', 'takeoverAllowed', 'keyInjectAllowed', 'mouseInjectAllowed',
       'elevationHelper', 'takeoverMaxMs', 'takeoverArmMs', 'appLaunchAllowed', 'appLaunchAllow',
       'appConsentMode', 'appConsentAllow'];
@@ -402,6 +406,7 @@ window.__ModuleLoader__.load({
       snapshotMaxElements: '单次 snapshot 返回的元素上限。实测一个 816 节点的 Electron 窗口只有 71 个可见元素，所以 300 是刻意放宽的；调低是用完整性换更小的帧。',
       screenshotMaxWidth: '把截图缩放到不超过这个宽度。0（默认）表示不缩放、scale=1：缩放后的图是另一套坐标系，所以绝不静默选择。',
       hudLanguage: 'HUD 用什么语言说话。默认 auto = 跟随本进程的语言环境；也可以钉死成 en / zh / ja / ko / fr / de / it / es / pt / ru 里的一种。钉了一个引擎没有的语言不会失败，它会回落到英文并在 status 的 hudLang= 里如实报告用的是哪一种——写错的语言要看得见，而不是悄悄变英文。',
+      promptOverlay: '`computer-use:wpm` 系统提示段与宿主 computer-use 指引如何共存：auto（默认，两者同时在场时合并，宿主正文逐字保留）／wpm（只留本插件段，在装配期过滤宿主段）／cua 与 off（不注册段、不动宿主提示，指引由工具描述携带）。切换后下一轮装配即生效，status 的 promptOverlay= 报告实际跑的那一档（宿主没有该缝时是 unsupported）。',
       progressOverlay: '是否画那张任务级进度卡：当前第几步、已用时间、注入了多少字符。默认关闭。卡片默认穿透——点给下层窗口的点击仍然落在下层——直到你把指针停到角上的小锁上 400ms；离开 1500ms 后自动回锁，而引擎自己挪过去的光标永远不会解锁它。turn 结束后还会留 20 秒，下一个 turn 会顶掉它。卡片不会出现在本插件自己的截图里。',
       progressPosition: '进度卡停在哪里：bottom-right（默认）/ bottom-left / top-right / top-left / center / custom。认不出的值回落到 bottom-right，且 status 会报告实际用的那一档；custom 是它被拖到的最后位置，超出桌面会被钳回桌面内。',
       shotsKeep: '保留多少张截图 PNG 在 %LOCALAPPDATA%\\wpm\\shots。每次截图后会删除更早的文件，目录不会无限增长；被清理掉的 shotId 以 stale_ref 拒绝，而不是重新解释。',
