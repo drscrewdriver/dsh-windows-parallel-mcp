@@ -105,14 +105,27 @@ CI run never existed. `prepack` (`star-version.mjs` → `check-pack.mjs`) runs i
 tarball carries its own RC version even though the git tree's `STAR_VERSION` literal is a step behind. What
 the tarballs do not carry is a `--provenance` attestation, which only a CI publish with `id-token: write`
 can mint. `latest` stayed on `0.36.0`, `rc` moved to `0.36.0-rc.10`, and no `rel-*` pointer was minted.
-## 2b. The 0.37.0 slice line — guidance moves to a system-prompt section (unreleased)
+## 2b. The 0.37.0 slice line — guidance moves to a system-prompt section (published rc.1)
 
-Private line: the slice is committed and gated, and no tag, GitHub Release or npm version has been made
-for it. It is recorded here because the next formal version has to carry the decomposition.
+Published ladder, first slice. `v0.37.0-rc.1` is an annotated tag on `e86fcd7`
+(`chore(release): 0.37.0-rc.1 — guidance moves into a computer-use:wpm system-prompt section`), npm
+carries `0.37.0-rc.1` under the `rc` dist-tag with `gitHead` `e86fcd70eebbb3da63dd7bb00ad5a3032007bf52`,
+and the GitHub Release is a prerelease carrying the CHANGELOG section. `latest` stayed on `0.36.0`.
 
-| slice | content | version | tag | npm | gates |
-|---|---|---|---|---|---|
-| S1 | `src/guidance/wpm-section.md` corpus + `lib/guidance.js` + `promptOverlay: auto/wpm/cua/off` + `action=status` prompt fields | unreleased (0.36.0 tree) | none | none | `check:desc`, `check:mcp-desc`, `check-mcp-schema` (22 branches), `test:mcp` 41/0, `guidance-overlay` 39/0 |
+| slice | content | version | tag → commit | GitHub Release | npm | gates |
+|---|---|---|---|---|---|---|
+| S1 | `src/guidance/wpm-section.md` corpus + `lib/guidance.js` + `promptOverlay: auto/wpm/cua/off` + `action=status` prompt fields + settings-card group (`client.js`) + `check-elevation` env exemption + JSDoc for the new lib file | `0.37.0-rc.1` | `v0.37.0-rc.1` → `e86fcd7` | prerelease | `0.37.0-rc.1` (rc) | tag run 49951738198: 版本对齐 ✓, tag 落点断言 ✓, 安装依赖 ✓, 安装宿主 peer ✓, 门禁 ✓, 打包清单 ✓, 幂等检查 ✓; `npm publish` step red (404 on the PUT, same as the v0.36.0 tag run 49810717897) |
+
+### 2b.1 CI on this tag: gate green, publish step red
+
+The tag-triggered `release.yml` run (`49951738198`) passed every pre-publish gate — including `npm run test`
+and `npm run check` on `windows-latest` — and failed at `npm publish` with `E404 … PUT
+https://registry.npmjs.org/dsh-windows-parallel-mcp - Not found`. The same failure hit the `v0.36.0` tag
+run (`49810717897`), so it is the workflow's registry credential, not this tree. As with the 0.36.0 ladder,
+the version was published from the tagged tree on the developer machine (`npm publish
+--registry=https://registry.npmjs.org --tag rc --access public`: `gitHead` matches the tag commit, no
+`--provenance` attestation), and the prerelease was created by hand from the CHANGELOG section because the
+workflow's `GitHub Release` step is conditioned on the publish step having run.
 
 Measured with `scripts/measure-guidance.mjs` on 2026-12-17: description 1,331c → 383c; schema 7,325c
 unchanged; section 2,464c new; **total 8,656c → 10,172c (+17.5%)**. This slice is an ARCHITECTURE
