@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · **中文** · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.38.0 — 2026-12-17
+
+**Real host CUA coexistence for DSH 0.3.0-rc.3+, with the resident guidance slimmed to a measured 8,652c total.**
+
+- **[A] Recognise the real host CUA surface.** `cua_run_code` is the operable host tool (legacy `cua.*` names remain compatible; `cua_permissions_*` alone is not a surface). Ladder detection now recognises both the host's `four levels of disruption` + `Level 1`/`Level 4` wording and WPM's old `worstLevel` + `L1`/`L4` shape, so `auto` no longer emits "no host CUA" guidance beside a real host section or duplicates the four-level table. Fixture: `test/fixtures/cua-0.3.0-rc.3-guidance.txt` (read-only excerpt from the installed host).
+- **[B] Route the two tools by job.** The CUA tail starts with `cua.getCapabilities()`: CUA handles discovery, general UIA actions and writes (including patterns WPM lacks); WPM is the choice for a known hwnd needing a cheaper door, explicit level, read-back or handoff. Never do one write through both. A missing CUA capability falls back to WPM within WPM's gates; the old every-write monopoly is gone.
+- **[C] Make the resident prompt genuinely cheaper.** The 34 refusal names (585c in the corpus) leave the per-turn section for the read-only `action=reference` result. Failures still return `code`, `reason` and next step, and `action=reference` returns exact summaries for all 34 shared codes. The host `wpm` discriminator now accepts that helper alongside the 21 desktop actions (MCP already exposed it); it is not counted as a 22nd action.
+- **[D] Measurement and gates.** `scripts/measure-guidance.mjs` now loads the real 0.3.0-rc.3 excerpt and measures four things: WPM-only section 2,464c → 1,559c; host CUA native excerpt 1,750c; WPM marginal with real CUA 1,961c → 932c; description 383c + schema 7,325c → 7,337c + marginal = 9,669c → 8,652c (the published 0.37.0-rc.1 total was 10,172c, −1,520c). The description gate caps the CUA marginal at 1,000c, the CUA total at 8,656c and checks the real auto merge, including detector/deduper reverts. The pre-call inventory and full reference inventory are separate failures, so dropping a code from `reference` still fails by name.
+- **[E] Compatibility line.** This is the new line for DSH 0.3.0-rc.3+ (`cua_run_code` + real host wording). The old line remains 0.37.0-rc.1 at tag `v0.37.0-rc.1`, untouched; no release is published automatically. Held-input cleanup is recorded only as the separate planning page [`docs/held-input-follow-up.md`](docs/held-input-follow-up.md), not implemented here.
+
 ## 0.37.0-rc.1 — 2026-12-17
 
 **操作指引从工具描述迁移到 `computer-use:wpm` 系统提示段。**

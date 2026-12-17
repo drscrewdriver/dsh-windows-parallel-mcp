@@ -4,11 +4,13 @@
 // WHAT IT ASSERTS
 //   1. Budget: the registered description + parameter descriptions + schema JSON stay under a cap,
 //      measured on the REAL registered tool (built through the host's defineTool), not on the source.
-//   2. Contract survives: every refusal code, every numeric range, and every conditional-argument
-//      fact that a caller needs BEFORE calling is still present in the registered text. Trimming is
-//      only safe if these are provably still there — this is the "nothing was lost" claim as a test.
+//   2. The pre-call contract survives: ranges, gates and facts stay in description + parameters +
+//      section, and the section still points at `action=reference` for the complete refusal list.
+//   3. The complete inventory survives: `action=reference` returns exactly the 34 shared refusal
+//      codes with summaries. Moving names out of the resident section must not delete the contract.
 //
 // Exit code 1 on any failure. Run: node scripts/check-description-budget.mjs [--verbose]
+import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { REFUSAL_CODES } from './lib/refusal-codes.mjs';
 
@@ -17,7 +19,7 @@ const verbose = process.argv.includes('--verbose');
 
 const { parametersToJsonSchema, hostParameterSpec, PARAMETERS, ACTIONS } = await import(new URL('../lib/host-tools.js', import.meta.url).href);
 const mod = await import(new URL('../lib/index.js', import.meta.url).href);
-const { composeSectionText, loadGuidanceParts } = await import(new URL('../lib/guidance.js', import.meta.url).href);
+const { applyOverlay, composeSectionText, guidanceStatus, loadGuidanceParts } = await import(new URL('../lib/guidance.js', import.meta.url).href);
 let tool = null;
 mod.apply({
   logger: { info() {}, warn() {}, error() {} },
@@ -28,6 +30,8 @@ if (!tool) {
   console.error('FAIL: apply() registered no tool');
   process.exit(1);
 }
+const referenceResult = await tool.execute({ action: 'reference' });
+const referenceText = String(referenceResult?.text ?? '');
 
 const description = tool.description ?? '';
 const params = tool.parameters ?? {};
@@ -95,18 +99,51 @@ const CHAR_BUDGET = 8660;
 // (~2,404 tokens) per turn for one tool.
 const SECTION_BUDGET = 3200;
 
+// 0.38.0 ADDED THE REAL-CUA CAP. The self-sufficient form above is not the shape a 0.3.0-rc.3 host
+// presents: it has `cua_run_code`, carries the four levels in its own guidance, and auto merges that
+// text verbatim. The marginal WPM section therefore drops our duplicate ladder; budget the text WPM
+// actually adds. The coexistence flags exercise the real detector and ladder deduper, so reverting
+// either makes this gate fail instead of silently measuring two hand-supplied booleans.
+// 0.38.0 trimmed the resident corpus after measuring the real shape: the marginal drops from
+// 1,961c to 932c. The caps now enforce the published target (<=1,000c) and the restored total
+// (8,656c), never a raised ceiling.
+const CUA_SECTION_BUDGET = 1000;
+const CUA_TOTAL_BUDGET = 8656;
+const parts = loadGuidanceParts();
+const realHostText = readFileSync(new URL('../test/fixtures/cua-0.3.0-rc.3-guidance.txt', import.meta.url), 'utf8')
+  .split(/\r?\n/).filter((line) => !line.startsWith('# ')).join('\n').trim();
+const cuaSectionText = composeSectionText(parts, { cuaPresent: 'true', omitLadder: true });
+const realAssembly = applyOverlay({ sections: [{ name: 'computer-use:dsh-cua', text: realHostText, order: 3000 }], tools: [{ name: 'wpm' }, { name: 'cua_run_code' }] }, { parts, mode: 'auto', order: 3001 });
+const realMergedText = String(realAssembly.sections.find((entry) => entry.name === 'computer-use:wpm')?.text ?? '');
+const cuaCoexistence = {
+  detected: guidanceStatus.cuaPresent === 'true',
+  ladderOmitted: !/Disturbance ladder, loudest first/.test(realMergedText),
+  hostKeptOnce: realMergedText.split(realHostText).length - 1 === 1,
+  noFalseSelfClaim: !/No host computer-use tools are present/.test(realMergedText),
+  noEveryWriteRoute: !/\bevery write\b/i.test(parts.cua),
+  marginalMatched: realMergedText.startsWith(cuaSectionText),
+};
+const cuaCoexistenceOk = Object.values(cuaCoexistence).every(Boolean);
+
 // ---- 1. budget ---------------------------------------------------------------------------------
 const budgetOk = chars <= CHAR_BUDGET;
 const sectionOk = sectionText.length > 0 && sectionText.length <= SECTION_BUDGET;
 const totalOk = chars + sectionText.length <= CHAR_BUDGET + SECTION_BUDGET;
+const cuaSectionOk = cuaSectionText.length > 0 && cuaSectionText.length <= CUA_SECTION_BUDGET;
+const cuaTotalOk = chars + cuaSectionText.length <= CUA_TOTAL_BUDGET;
 console.log(`registered size: description ${description.length}c + schema ${schemaJson.length}c (${shapeMeasured}) `
   + `= ${chars}c (~${tokens} tokens)   budget ${CHAR_BUDGET}c`);
 console.log(`  parameter descriptions: ${paramText.length}c across ${Object.keys(params.properties ?? {}).length} fields`);
 console.log(`  guidance section: ${sectionText.length}c   section budget ${SECTION_BUDGET}c`);
 console.log(`  description+schema+section: ${chars + sectionText.length}c   total budget ${CHAR_BUDGET + SECTION_BUDGET}c`);
+console.log(`  real CUA marginal section: ${cuaSectionText.length}c   CUA section budget ${CUA_SECTION_BUDGET}c`);
+console.log(`  real CUA coexistence: ${cuaCoexistenceOk ? 'PASS' : 'FAIL'} ${JSON.stringify(cuaCoexistence)}`);
 console.log(`  budget: ${budgetOk ? 'PASS' : 'FAIL'}`);
 console.log(`  section budget: ${sectionOk ? 'PASS' : 'FAIL'}`);
 console.log(`  total budget: ${totalOk ? 'PASS' : 'FAIL'}`);
+console.log(`  CUA section budget: ${cuaSectionOk ? 'PASS' : 'FAIL'}`);
+console.log(`  description+schema+CUA marginal: ${chars + cuaSectionText.length}c   CUA total budget ${CUA_TOTAL_BUDGET}c`);
+console.log(`  CUA total budget: ${cuaTotalOk ? 'PASS' : 'FAIL'}`);
 
 // ---- 2. contract inventory ---------------------------------------------------------------------
 // The contract inventory is satisfied by description + parameters + SECTION: the guidance is not gone,
@@ -141,17 +178,33 @@ const FACTS = [
   ['never degrades silently', 'takeover refusal semantics'],
   ['worstLevel', 'the level the ceiling is checked against'],
   ['level', 'the level the call actually cost'],
+  ['action=reference', 'the on-demand pointer to the complete refusal inventory'],
 ];
 
-const missing = [];
-for (const code of REFUSAL_CODES) if (!all.includes(code)) missing.push(`refusal code: ${code}`);
-for (const [range, field] of RANGES) if (!all.includes(range)) missing.push(`range ${range} (${field})`);
-for (const [needle, why] of FACTS) if (!all.includes(needle)) missing.push(`fact "${needle}" (${why})`);
+// Layer 1: the resident pre-call contract. The complete code list is deliberately NOT required here;
+// only the pointer to the on-demand reference is. Ranges and facts remain checked against the whole
+// registered text (description + parameter descriptions + section).
+const missingPreCall = [];
+for (const [range, field] of RANGES) if (!all.includes(range)) missingPreCall.push(`range ${range} (${field})`);
+for (const [needle, why] of FACTS) if (!all.includes(needle)) missingPreCall.push(`fact "${needle}" (${why})`);
+if (!sectionText.includes('action=reference')) missingPreCall.push('section pointer "action=reference"');
+const preCallOk = missingPreCall.length === 0;
+console.log(`  pre-call contract: ${preCallOk ? 'PASS' : 'FAIL'} (${RANGES.length} ranges, ${FACTS.length} facts)`);
+for (const m of missingPreCall) console.log('    MISSING ' + m);
 
-const contractOk = missing.length === 0;
-console.log(`  contract inventory: ${contractOk ? 'PASS' : 'FAIL'} `
-  + `(${REFUSAL_CODES.length} codes, ${RANGES.length} ranges, ${FACTS.length} facts)`);
-for (const m of missing) console.log('    MISSING ' + m);
+// Layer 2: the complete refusal inventory, read from the real `action=reference` result and parsed
+// as a set so a dropped code, a duplicate, or a surprise code all fail. This is what makes deleting
+// the resident names safe: the shared list is still enforced against the on-demand contract text.
+const referenceBlock = referenceText.split('REFUSAL CODES:\n')[1]?.split('\nNOTES:')[0] ?? '';
+const referenceCodes = [...referenceBlock.matchAll(/^- ([a-z_]+): /gm)].map((match) => match[1]);
+const referenceSet = new Set(referenceCodes);
+const missingReference = [];
+for (const code of REFUSAL_CODES) if (!referenceSet.has(code)) missingReference.push(`reference refusal code: ${code}`);
+for (const code of referenceSet) if (!REFUSAL_CODES.includes(code)) missingReference.push(`unexpected reference refusal code: ${code}`);
+if (referenceResult?.ok !== true) missingReference.push('action=reference did not return ok:true');
+const referenceOk = missingReference.length === 0;
+console.log(`  reference inventory: ${referenceOk ? 'PASS' : 'FAIL'} (${REFUSAL_CODES.length} codes, observed ${referenceCodes.length})`);
+for (const m of missingReference) console.log('    MISSING ' + m);
 
 if (verbose) {
   console.log('\n--- registered description ---\n' + description);
@@ -162,4 +215,4 @@ if (verbose) {
   console.log('\npackage dir:', PKG);
 }
 
-process.exit(budgetOk && sectionOk && totalOk && contractOk ? 0 : 1);
+process.exit(budgetOk && sectionOk && totalOk && cuaSectionOk && cuaTotalOk && cuaCoexistenceOk && preCallOk && referenceOk ? 0 : 1);

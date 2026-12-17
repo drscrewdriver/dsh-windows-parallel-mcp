@@ -94,7 +94,9 @@ ok('every contract tool name is mapped, and nothing extra', JSON.stringify(proje
 
 const schema = parametersToJsonSchema(PARAMETERS);
 ok('the action discriminator is required', schema.required.includes('action'), JSON.stringify(schema.required));
-ok(`the discriminator enum equals the ${contractActions.length} contract actions`, JSON.stringify([...schema.properties.action.enum].sort()) === JSON.stringify(projectedActions),
+const expectedDiscriminator = [...projectedActions, contract.mcpReference.action].sort();
+ok(`the discriminator enum equals the ${contractActions.length} contract actions plus the read-only reference helper`,
+  JSON.stringify([...schema.properties.action.enum].sort()) === JSON.stringify(expectedDiscriminator),
   JSON.stringify(schema.properties.action.enum));
 ok('the registered schema forbids undeclared arguments', schema.additionalProperties === false);
 
@@ -467,16 +469,18 @@ ok('a missing required argument is refused with a code', missingArg.ok === false
   ok('the contract declares the queue facts status renders',
     desc.includes('workerBusy') && desc.includes('queueDepth') && desc.includes('lastActionAgeMs'),
     desc.slice(0, 200));
-  // 0.37.0: the registered DESCRIPTION is signature + navigation; the lifecycle codes and the queue
-  // fact moved into the `computer-use:wpm` guidance section (one corpus composed at registration).
-  // Assert on the text the model actually reads: the short description plus that section.
+  // 0.38.0: the resident DESCRIPTION + section no longer name every refusal code. They keep the
+  // queue fact and point at `action=reference`; the on-demand reference is what must speak the
+  // lifecycle codes. This is the same claim one layer out, not a deleted vocabulary assertion.
   const hostPrompt = String(ctx.registered[0]?.description ?? '') + '\n'
     + composeSectionText(loadGuidanceParts(), { cuaPresent: 'false' });
-  ok('the registered host description + guidance section speak both lifecycle codes and the queue',
-    /engine_busy/.test(hostPrompt)
-    && /worker_wedged/.test(hostPrompt)
-    && /queued ahead of you/.test(hostPrompt),
-    hostPrompt.slice(-220));
+  ok('the registered host text points at action=reference and keeps the queue fact',
+    /action=reference/.test(hostPrompt) && /Calls queue/.test(hostPrompt), hostPrompt.slice(-220));
+  const hostReference = await ctx.registered[0].execute({ action: 'reference' });
+  const hostReferenceText = String(hostReference?.text ?? '');
+  ok('the host action=reference result speaks both lifecycle codes',
+    /engine_busy/.test(hostReferenceText) && /worker_wedged/.test(hostReferenceText),
+    hostReferenceText.slice(0, 220));
   const engineBusyEntry = contract.refusals.find((r) => r.code === 'engine_busy');
   ok('engine_busy is a declared runtime code with host ownership stated',
     engineBusyEntry?.layer === 'runtime' && /lib\/engine\.js/.test(String(engineBusyEntry?.summary)),

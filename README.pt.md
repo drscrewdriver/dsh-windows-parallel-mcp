@@ -5,7 +5,7 @@
 > Um plugin DSH que permite a um agente controlar **as suas próprias** janelas Windows — silencioso por padrão, visível sob demanda. Quando uma janela aceita mensagens do Windows, o foco nunca é roubado. Quando apenas a Automação de UI a alcança, o foco sofre um único lampejo limitado, revertido automaticamente. Quando você solicita explicitamente o modo takeover, o cursor move-se para o ponto de ação e é sempre restaurado, com um HUD que oferece três formas de interrupção. Em todos os outros casos, recusa com um código e um motivo.
 
 > **English canonical text follows.** The localized summary above is the orientation; the text below is the authoritative specification (structure, commands and numbers are identical across all 10 languages).
-> **Current release: 0.37.0-rc.1** — this document describes the contract as of that version. What
+> **Current release: 0.38.0** — this document describes the contract as of that version. What
 > changed in it, and in every version before it, is in [CHANGELOG.md](CHANGELOG.md), newest first.
 
 A DSH plugin that lets an agent drive **its own** Windows windows — quietly by default, and visibly
@@ -33,6 +33,26 @@ Source, the measurement scripts behind every number below, and the release histo
 Not affiliated with `dsh-windows-mcp`. Different plugin, different trade-off: that one is a carrier
 bundle with a broad tool surface; this one is a single action tool whose entire design is about
 *not* disturbing the desktop.
+
+## New line: host CUA coexistence (0.38.0)
+
+0.38.0 targets DeepSeek Harness 0.3.0-rc.3+ and its real `cua_run_code` surface. The previous
+0.37.0-rc.1 line remains untouched at tag `v0.37.0-rc.1` (and the local `legacy/0.37.0-rc.1-pre-trim`
+rollback branch), so switching back does not rewrite the old prompt or its passing tests. The
+`promptOverlay: auto` merge keeps the host's four-level guidance verbatim once and drops WPM's
+duplicate ladder; the legacy `cua.*` namespace still counts, while `cua_permissions_*` alone does
+not. The route asks for `cua.getCapabilities()` first: use CUA for discovery, general UIA actions
+and writes, and prefer WPM when a known hwnd needs its cheaper door, an explicit level, read-back
+or handoff. Never perform one write through both, and if CUA reports a missing capability, WPM
+still works within its own gates.
+
+The resident section also got smaller rather than merely moving text around. The 34 refusal names
+left the per-turn prompt for the read-only `action=reference` helper (also available over MCP); a
+failed call still carries `code`, `reason` and the next step. On the shipped corpus,
+`scripts/measure-guidance.mjs` reports the WPM-only section at 1,559c (was 2,464c), and with the
+real host CUA section present WPM's marginal is 932c: description 383c + schema 7,337c + marginal
+= 8,652c, down from 10,172c in 0.37.0-rc.1. The on-demand reference remains the caller's complete
+inventory of all 34 refusal codes.
 
 ## What it does
 

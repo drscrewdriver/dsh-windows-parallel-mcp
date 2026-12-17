@@ -16,7 +16,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { _internals } from '../lib/index.js';
+import { _internals, apply } from '../lib/index.js';
+import { REFUSAL_CODES } from '../scripts/lib/refusal-codes.mjs';
 import {
   composeSectionText,
   guidanceStatus,
@@ -33,7 +34,10 @@ function ok(name, condition, detail = '') {
   else { failures.push(name); console.log(`  FAIL  ${name}${detail ? ` :: ${detail}` : ''}`); }
 }
 
-const HOST_TEXT = 'Computer use guidance from the host. Disturbance ladder: L1 input, L4 silent; prefer the quietest door and never retry an uncertain input without a fresh observation.';
+// Real host excerpt: strip the provenance header, keep the wording the host actually supplies.
+const HOST_TEXT = readFileSync(new URL('./fixtures/cua-0.3.0-rc.3-guidance.txt', import.meta.url), 'utf8')
+  .split(/\r?\n/).filter((line) => !line.startsWith('# ')).join('\n').trim();
+const REAL_CUA_TEXT = HOST_TEXT;
 
 /** A fake Cordis context: one scope, one section service, one waterfall. */
 function fakeCtx({ withService = true, withOrder = true, withHook = true } = {}) {
@@ -67,11 +71,12 @@ async function assemble(handlers, assembly) {
   return handlers[0](assembly, {}, async () => assembly);
 }
 
-function assemblyWith({ cua = false, host = true } = {}) {
+function assemblyWith({ cua = false, host = true, hostText = HOST_TEXT, extraTools = [] } = {}) {
   const sections = [{ name: 'HARNESS_IDENTITY', text: 'identity', order: -1000 }];
-  if (host) sections.push({ name: 'computer-use:dsh-cua', text: HOST_TEXT, order: 3000 });
+  if (host) sections.push({ name: 'computer-use:dsh-cua', text: hostText, order: 3000 });
   const tools = [{ name: 'wpm' }];
   if (cua) tools.push({ name: 'cua.observe' }, { name: 'cua.getCapabilities' });
+  for (const name of extraTools) tools.push({ name });
   return { sections, contexts: [], variables: {}, tools };
 }
 
@@ -100,15 +105,40 @@ ok('auto drops OUR ladder when the host text already carries one',
   !/Disturbance ladder, loudest first/.test(mergedOwn.text), mergedOwn.text.slice(0, 80));
 ok('auto reports one merged section, none suppressed', guidanceStatus.merged === 1 && guidanceStatus.suppressed === 0,
   `${guidanceStatus.merged}/${guidanceStatus.suppressed}`);
-ok('auto records cuaPresent=false when no cua.* tool is in the assembly', guidanceStatus.cuaPresent === 'false');
+ok('auto records cuaPresent=false when no host CUA tool is in the assembly', guidanceStatus.cuaPresent === 'false');
 
+// Legacy namespace compatibility (cua.observe / cua.getCapabilities); section 2b is the real host shape.
 host = assemblyWith({ host: false, cua: true });
 merged = await assemble(fake.handlers, host);
 const aloneOwn = merged.sections.find((s) => s.name === 'computer-use:wpm');
 ok('auto without a host section adds ours', !!aloneOwn);
-ok('auto with cua.* present uses the conditional CUA tail',
-  /cua\.\*/.test(aloneOwn.text) && !/No host computer-use tools/.test(aloneOwn.text), aloneOwn.text.slice(-160));
-ok('auto with cua.* present records cuaPresent=true', guidanceStatus.cuaPresent === 'true');
+ok('legacy cua.* namespace still uses the conditional CUA tail',
+  /cua\.getCapabilities\(\)/.test(aloneOwn.text) && /\bhandoff\b/i.test(aloneOwn.text) && !/No host computer-use tools/.test(aloneOwn.text), aloneOwn.text.slice(-160));
+ok('legacy cua.* namespace still records cuaPresent=true', guidanceStatus.cuaPresent === 'true');
+
+// ---- 2b. real 0.3.0-rc.3 coexistence: true tool name + fixture wording ----------------------
+let real = await assemble(fake.handlers, assemblyWith({
+  host: true, extraTools: ['cua_run_code'], hostText: REAL_CUA_TEXT,
+}));
+const realOwn = real.sections.find((s) => s.name === 'computer-use:wpm');
+ok('real cua_run_code assembly records cuaPresent=true', guidanceStatus.cuaPresent === 'true', guidanceStatus.cuaPresent);
+ok('real host wording suppresses our duplicate ladder', !/Disturbance ladder, loudest first/.test(realOwn.text), realOwn.text.slice(0, 100));
+ok('real merged guidance never claims there is no host computer-use tool',
+  !/No host computer-use tools are present/.test(realOwn.text), realOwn.text.slice(-160));
+ok('the real host guidance appears exactly once in the merge',
+  realOwn.text.split(REAL_CUA_TEXT).length - 1 === 1);
+
+const permissionsOnly = await assemble(fake.handlers, assemblyWith({
+  host: false, extraTools: ['cua_permissions_deadbeef'],
+}));
+const permissionsOwn = permissionsOnly.sections.find((s) => s.name === 'computer-use:wpm');
+ok('cua_permissions_<hash> alone is not an operable CUA surface',
+  guidanceStatus.cuaPresent === 'false' && /No host computer-use tools are present/.test(permissionsOwn.text),
+  `${guidanceStatus.cuaPresent} :: ${permissionsOwn.text.slice(-100)}`);
+
+const cuaTail = loadGuidanceParts().cua;
+ok('CUA route probes capabilities and names handoff without an every-write monopoly',
+  /cua\.getCapabilities\(\)/.test(cuaTail) && /\bhandoff\b/i.test(cuaTail) && !/\bevery write\b/i.test(cuaTail), cuaTail);
 
 // ---- 3. wpm: suppress the host section, keep ours ------------------------------------------
 resetGuidanceStatus();
@@ -189,6 +219,30 @@ for (const state of ['cua', 'self']) {
 ok('the two snapshots differ only in the conditional tail',
   composeSectionText(parts, { cuaPresent: 'true' }) !== composeSectionText(parts, { cuaPresent: 'false' })
   && composeSectionText(parts, { cuaPresent: 'true' }).startsWith(composeSectionText(parts, { cuaPresent: 'false' }).split('\n\n')[0]));
+
+// ---- 8. action=reference is callable on the host and serves the complete shared inventory -------
+let registeredTool = null;
+apply({
+  logger: { info() {}, warn() {}, error() {} },
+  tools: { register(tool) { registeredTool = tool; } },
+  on() {},
+}, {});
+const referenceResult = await registeredTool?.execute?.({ action: 'reference' });
+ok('the registered host tool accepts the read-only reference helper',
+  referenceResult?.ok === true && referenceResult?.action === 'reference', JSON.stringify(referenceResult)?.slice(0, 200));
+const referenceBlock = String(referenceResult?.text ?? '').split('REFUSAL CODES:\n')[1]?.split('\nNOTES:')[0] ?? '';
+const referenceSummaries = [...referenceBlock.matchAll(/^- ([a-z_]+): (.+)$/gm)];
+const referenceCodes = referenceSummaries.map((match) => match[1]);
+ok('action=reference returns exactly the shared 34-code refusal inventory',
+  referenceCodes.length === REFUSAL_CODES.length && new Set(referenceCodes).size === REFUSAL_CODES.length
+  && referenceCodes.every((code) => REFUSAL_CODES.includes(code))
+  && REFUSAL_CODES.every((code) => referenceCodes.includes(code)),
+  `observed=${referenceCodes.length} expected=${REFUSAL_CODES.length}`);
+ok('every reference refusal code carries a non-empty summary',
+  referenceSummaries.length === REFUSAL_CODES.length && referenceSummaries.every((match) => match[2].trim().length > 0));
+const refusal = _internals.formatResult('click', { ok: false, refusal: 'no_hwnd', text: 'window handle required' });
+ok('an error response still carries its refusal code verbatim',
+  refusal?.ok === false && refusal?.refusal === 'no_hwnd' && String(refusal?.text ?? '').startsWith('no_hwnd:'), JSON.stringify(refusal)?.slice(0, 200));
 
 console.log(`\n${pass} passed, ${failures.length} failed`);
 if (failures.length) { console.log('FAILED: ' + failures.join(', ')); process.exit(1); }
