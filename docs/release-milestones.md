@@ -105,6 +105,21 @@ CI run never existed. `prepack` (`star-version.mjs` → `check-pack.mjs`) runs i
 tarball carries its own RC version even though the git tree's `STAR_VERSION` literal is a step behind. What
 the tarballs do not carry is a `--provenance` attestation, which only a CI publish with `id-token: write`
 can mint. `latest` stayed on `0.36.0`, `rc` moved to `0.36.0-rc.10`, and no `rel-*` pointer was minted.
+## 2b. The 0.37.0 slice line — guidance moves to a system-prompt section (unreleased)
+
+Private line: the slice is committed and gated, and no tag, GitHub Release or npm version has been made
+for it. It is recorded here because the next formal version has to carry the decomposition.
+
+| slice | content | version | tag | npm | gates |
+|---|---|---|---|---|---|
+| S1 | `src/guidance/wpm-section.md` corpus + `lib/guidance.js` + `promptOverlay: auto/wpm/cua/off` + `action=status` prompt fields | unreleased (0.36.0 tree) | none | none | `check:desc`, `check:mcp-desc`, `check-mcp-schema` (22 branches), `test:mcp` 41/0, `guidance-overlay` 39/0 |
+
+Measured with `scripts/measure-guidance.mjs` on 2026-12-17: description 1,331c → 383c; schema 7,325c
+unchanged; section 2,464c new; **total 8,656c → 10,172c (+17.5%)**. This slice is an ARCHITECTURE
+change, not a token saving: it removes the description cap as the binding constraint (the MCP client
+caps `tools/list` descriptions at 4,096c and this package cannot raise that) and it stops `auto` from
+paying the host's computer-use ladder twice. Anyone reading the previous line as a saving should read
+the number, not the intention.
 ## 3. The ten non-version tags
 
 Ten tags are shaped `milestone/*` or `probe/*`. They are history markers, not release nodes.

@@ -55,6 +55,7 @@
     "types/",
     "src/engine/",
     "src/schema/",
+    "src/guidance/",
     "server.json",
     "docs/refusals.md",
     "docs/takeover.md",
@@ -120,7 +121,7 @@
   },
   "scripts": {
     "check": "node scripts/check.mjs",
-    "test": "node scripts/check.mjs && node test/plugin-test.mjs && node test/client-surface.mjs && node test/client-runtime.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs && node test/held-input.mjs && node test/diagnosis-tristate.mjs && node test/turn-test.mjs && node test/p0-surface.mjs && node test/handoff-test.mjs && node test/bdd-anchors.mjs",
+    "test": "node scripts/check.mjs && node test/plugin-test.mjs && node test/client-surface.mjs && node test/client-runtime.mjs && node test/worker-smoke.mjs && node test/primitives-test.mjs && node test/held-input.mjs && node test/diagnosis-tristate.mjs && node test/guidance-overlay.mjs && node test/turn-test.mjs && node test/p0-surface.mjs && node test/handoff-test.mjs && node test/bdd-anchors.mjs",
     "test:decide": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/decide-test.ps1",
     "test:refusals": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test/refusals-test.ps1",
     "test:mcp": "node test/mcp-stdio.mjs",

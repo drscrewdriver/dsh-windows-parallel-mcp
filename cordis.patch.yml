@@ -7,6 +7,9 @@
 # 纯新增行，不替换任何官方 entry。唯一子进程是 PowerShell 引擎 worker，两种形态都需要它，
 # 且只在第一次工具调用时才启动（lib/engine.js 的 lazy start）。
 #
+# 0.37.0：系统提示段（`computer-use:wpm`）的共存档位是设置项 `promptOverlay`（auto/wpm/cua/off，默认
+# auto）。默认值只写在 lib/config.js 的 FIELDS 里，本文件不重复声明 per-key 默认值——两处默认值一旦漂移，
+# 没有任何门禁能发现，而 schema 侧有 check-config-schema.mjs。
 # 出厂不写 disabled：用户装上这个包就是想要这个工具。开关在设置面（`enabled` 配置项，
 # volatile → 热生效），而不是靠装配行把它藏起来——藏起来的结果是「装了但模型看不见」，
 # 那是最难诊断的一类故障。

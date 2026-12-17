@@ -17,6 +17,7 @@ const verbose = process.argv.includes('--verbose');
 
 const { parametersToJsonSchema, hostParameterSpec, PARAMETERS, ACTIONS } = await import(new URL('../lib/host-tools.js', import.meta.url).href);
 const mod = await import(new URL('../lib/index.js', import.meta.url).href);
+const { composeSectionText, loadGuidanceParts } = await import(new URL('../lib/guidance.js', import.meta.url).href);
 let tool = null;
 mod.apply({
   logger: { info() {}, warn() {}, error() {} },
@@ -44,6 +45,11 @@ const hostJson = JSON.stringify(hostParameterSpec(PARAMETERS));
 const schemaJson = shimJson.length >= hostJson.length ? shimJson : hostJson;
 const shapeMeasured = shimJson.length >= hostJson.length ? 'local-shim' : 'host-projection';
 const chars = description.length + schemaJson.length;
+// 0.37.0: the guidance text moved OUT of the description and INTO a `computer-use:wpm` system-prompt
+// section. The section is paid on EVERY turn exactly like the description was, so it is measured here:
+// a budget that ignores it would pass by moving the same characters one surface to the right. It is
+// measured in its SELF-SUFFICIENT form (no `cua.*` tools), which is the longer of the two states.
+const sectionText = composeSectionText(loadGuidanceParts(), { cuaPresent: 'false' });
 const tokens = Math.round(chars / 3.6);
 
 /**
@@ -82,15 +88,30 @@ const tokens = Math.round(chars / 3.6);
 // rise two of the whole series (8200 from 0.25.0, 8660 now); a third would not be granted here.
 const CHAR_BUDGET = 8660;
 
+// 0.37.0 ADDED A SECOND CAP INSTEAD OF RAISING THE FIRST. The cap above still applies to description +
+// schema, and the description DROPPED from 1,331c to under 500c because the guidance left it. The new
+// surface gets its own ceiling and the TOTAL is capped as well, so the migration cannot hide a cost
+// increase inside a cap that never looked at the section. Measured BEFORE the migration: 8,656c
+// (~2,404 tokens) per turn for one tool.
+const SECTION_BUDGET = 3200;
+
 // ---- 1. budget ---------------------------------------------------------------------------------
 const budgetOk = chars <= CHAR_BUDGET;
+const sectionOk = sectionText.length > 0 && sectionText.length <= SECTION_BUDGET;
+const totalOk = chars + sectionText.length <= CHAR_BUDGET + SECTION_BUDGET;
 console.log(`registered size: description ${description.length}c + schema ${schemaJson.length}c (${shapeMeasured}) `
   + `= ${chars}c (~${tokens} tokens)   budget ${CHAR_BUDGET}c`);
 console.log(`  parameter descriptions: ${paramText.length}c across ${Object.keys(params.properties ?? {}).length} fields`);
+console.log(`  guidance section: ${sectionText.length}c   section budget ${SECTION_BUDGET}c`);
+console.log(`  description+schema+section: ${chars + sectionText.length}c   total budget ${CHAR_BUDGET + SECTION_BUDGET}c`);
 console.log(`  budget: ${budgetOk ? 'PASS' : 'FAIL'}`);
+console.log(`  section budget: ${sectionOk ? 'PASS' : 'FAIL'}`);
+console.log(`  total budget: ${totalOk ? 'PASS' : 'FAIL'}`);
 
 // ---- 2. contract inventory ---------------------------------------------------------------------
-const all = description + '\n' + paramText;
+// The contract inventory is satisfied by description + parameters + SECTION: the guidance is not gone,
+// it moved, and a gate that refused the move would forbid the architecture it is meant to protect.
+const all = description + '\n' + paramText + '\n' + sectionText;
 
 // REFUSAL_CODES is shared with the MCP description gate (scripts/lib/refusal-codes.mjs), so both
 // projections check the same complete inventory instead of two hand-maintained lists that drift.
@@ -141,4 +162,4 @@ if (verbose) {
   console.log('\npackage dir:', PKG);
 }
 
-process.exit(budgetOk && contractOk ? 0 : 1);
+process.exit(budgetOk && sectionOk && totalOk && contractOk ? 0 : 1);

@@ -62,6 +62,12 @@ const description = String(tool.description ?? '');
 const contract = JSON.parse(readFileSync(join(ROOT, 'src/schema/tools.json'), 'utf8'));
 const actions = contract.tools.map((t) => t.action);
 
+// 0.37.0: the guidance corpus is a SHIPPED artifact read at apply() time (package.json `files`). An
+// MCP-only deployment never registers the section and still needs the description, so this gate does
+// not measure the corpus -- it only refuses to let the file go missing or empty, which would disable
+// the native section with no error anywhere.
+let sectionSource;
+try { sectionSource = readFileSync(join(ROOT, 'src/guidance/wpm-section.md'), 'utf8'); } catch { sectionSource = ''; }
 const budgetOk = description.length <= MAX_DESCRIPTION;
 console.log(`mcp description: ${description.length}c (hard max ${MAX_DESCRIPTION}, target ${TARGET_DESCRIPTION})`);
 console.log(`  budget: ${budgetOk ? 'PASS' : 'FAIL'}`);
@@ -72,6 +78,7 @@ for (const action of actions) if (!description.includes(`action=${action}`)) mis
 for (const policy of POLICY_LEVELS) if (!description.includes(policy)) missing.push(`policy level: ${policy}`);
 const countString = new RegExp(`\\b${actions.length} (?:declared )?actions\\b`);
 if (!countString.test(description)) missing.push(`action count string: ${actions.length} actions`);
+if (sectionSource.trim() === '') missing.push('guidance corpus: src/guidance/wpm-section.md is missing or empty');
 if (contract.mcpReference) {
   const ref = contract.mcpReference;
   const tier = `action=${ref.action} | L${ref.level}/L${ref.worstLevel}`;
