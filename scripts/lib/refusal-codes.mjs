@@ -11,5 +11,5 @@ export const REFUSAL_CODES = [
   'engine_busy', 'stale_snapshot', 'stale_screenshot', 'window_changed', 'window_obscured',
   'hover_unavailable', 'window_unavailable', 'subagent_denied', 'approval_denied',
   'approval_unavailable', 'mouse_inject_unavailable', 'app_consent_denied', 'needs_human',
-  'cross_layer_conflict', 'repeat-blocked',
+  'cross_layer_conflict', 'repeat-blocked', 'platform_unsupported',
 ];

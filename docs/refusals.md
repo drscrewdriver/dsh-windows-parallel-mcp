@@ -20,9 +20,9 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | 层 | 出处 | 数量 | 语义 |
 |---|---|---|---|
 | 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` + 宿主 `lib/index.js` 的跨层护栏 | 20 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
-| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝）；0.33.0 起增补安全桌面探测（`needs_human`） | 14 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
+| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝）；0.33.0 起增补安全桌面探测（`needs_human`）；0.40.0 起增补 darwin 预览（`platform_unsupported`） | 15 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
 
-两层的 20 + 14 = 34 个码是**活着的**契约（0.39.0 的 `repeat-blocked` 归运行时层）。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
+两层的 20 + 15 = 35 个码是**活着的**契约（0.39.0 的 `repeat-blocked` 与 0.40.0 的 `platform_unsupported` 归运行时层）。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
 不参与决策、不会被新调用返回——它不算第三层，所以不进上表的数量。
 
 混在一起会让人以为「这 18 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
@@ -94,6 +94,12 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | 码 | 触发条件 | 语义 | 下一步动作 | 实测状态 |
 |---|---|---|---|---|
 | `repeat-blocked` | `engine.ps1`（S-03 运行时重复守卫：door 决策之后、真正派发之前） | 同一个已确认的 `click`（同名 `label`/`elementName` 解析到同一 UIA `RuntimeId`）在**同一 turn、同一 `hwnd`、同一 `snapId`** 下已经派发过一次，再次到达时拒绝，**零派发**；换新快照即放行 | 换一份新快照（新 `snapId`）再点，或显式传 `allowRepeat:true` 表示「确实要重复」（结果 `repeatForced=true`，audit 行 `forced:true`）。坐标点击、`type`、`key` 不纳入 | **REAL** — `test/repeat-test.ps1`：二次点击拒绝且按钮只收到一次、换快照放行、`allowRepeat` 放行并记 `repeatForced`、坐标点击不受影响 |
+
+## 0.40.0 新增 1 码（macOS 预览：平台不支持）
+
+| 码 | 触发条件 | 语义 | 下一步动作 | 实测状态 |
+|---|---|---|---|---|
+| `platform_unsupported` | `lib/engine.js` 在 `platform === 'darwin'` 时于 worker 请求前拒绝未实现的动作；`src/engine/darwin/actions.mjs` 对同一集合（以及 `clipboard format=image`、`screenshot maxWidth/maxEdge/markRegion`、`type replace/caretPosition`、`click` 的 `label`/`elementName` 路径）返回同码 | macOS 预览引擎**没有**实现该动作或选项：没有读 Accessibility 树（AXUIElement），也没有 Windows 的浮层/序列/交接租约。它在**什么都没碰之前**拒绝，不会假装执行 | 换用预览列出的动作：`windows`、`monitors`、`status`、`clipboard`（文本）、`launch`、`screenshot`（窗口/全屏/region）、`click`、`hover`、`scroll`、`drag`、`mouse`、`key`、`type`（均需 `takeover:true` 且已授 Accessibility）；其余动作回 Windows 宿主 | **REAL（darwin 分支）** — `test/darwin-engine.mjs` 用注入的 runner 在 Windows 上驱动同一份动作表；真实 macOS 桌面上的行为**尚未实测**，见 README「macOS preview」 |
 
 ## 已退役
 

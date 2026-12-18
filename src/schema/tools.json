@@ -162,6 +162,13 @@
       "short": "repeat click blocked"
     },
     {
+      "code": "platform_unsupported",
+      "layer": "runtime",
+      "summary": "0.40.0: the action or option is not implemented by this platform's engine. The darwin preview refuses snapshot, preview, get, wait, focus, window, sequence, handoff and the Windows-only overlay actions before touching anything. Next step: use an action the preview lists (windows, monitors, status, clipboard, launch, screenshot, click, hover, scroll, drag, mouse, key, type), or a Windows host for the rest",
+      "uncoveredReason": "darwin-only: emitted by the macOS preview worker (src/engine/darwin/) and by lib/engine.js when platform is darwin, while the CI host is Windows. Proven by test/darwin-engine.mjs; a Windows refusalCases case cannot reach it.",
+      "short": "not implemented on this platform"
+    },
+    {
       "code": "stale_ref",
       "layer": "retired",
       "summary": "RETIRED IN 0.25.0 -- no longer emitted. The pre-0.25.0 merged code for \"this call names a previous generation of engine output\" split into stale_snapshot (a label whose snapId is superseded) and stale_screenshot (a shotId the retention policy dropped, or space:\"image\" with no shotId at all). Kept in this table so the two halves are findable from the name an older client may still have in its prompt.",
@@ -757,6 +764,7 @@
         "needs_human",
         "no_hwnd",
         "paused",
+        "platform_unsupported",
         "policy_denied",
         "stale_snapshot",
         "uia_probe_failed",
@@ -2478,6 +2486,13 @@
       },
       "expect": "policy_denied",
       "note": "The lease is graded as a WRITE (hold/release = L2 per levelFor), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable. The hwnd is only there to clear the table's no-target check; the graded cost lives in the host's levelFor table, so the decision arm asserts the ceiling, not the op."
+    },
+    {
+      "id": "platform-unsupported",
+      "mode": "none",
+      "tool": "wpm_snapshot",
+      "expect": "platform_unsupported",
+      "note": "0.40.0 darwin preview: snapshot (and preview/get/wait/focus/window/sequence/handoff) is refused before anything is touched. mode none because the branch only exists when the host is macOS; covered by test/darwin-engine.mjs with an injected runner."
     }
   ],
   "mcpReference": {
