@@ -27,7 +27,8 @@ const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).name;
 const BT = String.fromCharCode(96);   // a markdown code span, without a backtick in this source
 
 function sh(cmd, args) {
-  return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
+  return execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    timeout: 30000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 }
 function ghJson(args) {
   const out = sh('gh', args);
@@ -63,7 +64,7 @@ async function collect() {
   const tagSha = new Map();
   for (const t of tags) tagSha.set(t, sh('git', ['rev-parse', t], { cwd: ROOT }));
 
-  const releases = ghJson(['release', 'list', '--limit', '400', '--json', 'tagName,isPrerelease,isLatest,publishedAt']);
+  const releases = (() => { try { return ghJson(['release', 'list', '--limit', '400', '--json', 'tagName,isPrerelease,isLatest,publishedAt']); } catch (e) { throw new Error('gh release list failed: ' + (e && e.message ? e.message : e)); } })();
   const relByTag = new Map(releases.map((r) => [r.tagName, r]));
 
   // One call for every release-workflow run; headBranch is the tag for a tag push and 'master' for a

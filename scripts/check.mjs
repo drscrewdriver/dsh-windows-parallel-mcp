@@ -71,7 +71,7 @@ pass = run('powershell parse', () => {
 }) && pass;
 
 pass = run('powershell encoding (BOM/UTF-8)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-ps-bom.mjs', ...roots], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-ps-bom.mjs', ...roots], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -79,7 +79,7 @@ pass = run('powershell encoding (BOM/UTF-8)', () => {
 // required), so the parse gate above passes files that die at runtime. Five occurrences in
 // four files in one session, each discovered only after the experiment had started.
 pass = run('powershell static-call syntax', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-ps-calls.mjs', ...roots], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-ps-calls.mjs', ...roots], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -87,12 +87,12 @@ pass = run('powershell static-call syntax', () => {
 // and the action contract is what a model branches on. Both are cheap to check and expensive to
 // discover wrong at runtime, so they are gates rather than review items.
 pass = run('refusal vocabulary (code = schema = docs)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-refusals.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-refusals.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
 pass = run('tool schema contract', () => {
-  const r = spawnSync(process.execPath, ['test/schema-test.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['test/schema-test.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -103,7 +103,7 @@ pass = run('tool schema contract', () => {
 // runs even when the human is working. It found two of its own test-authoring bugs (metric mixup
 // between per-gap max and total path; a snap-back that was software motion masquerading as human).
 pass = run('proof attribution (pure, synthetic windows)', () => {
-  const r = spawnSync(process.execPath, ['test/proof-window-test.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['test/proof-window-test.mjs'], { windowsHide: true, encoding: 'utf8' });
   const tail = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-1)[0] || '(no output)';
   return { ok: r.status === 0, out: tail };
 }) && pass;
@@ -116,7 +116,7 @@ pass = run('proof attribution (pure, synthetic windows)', () => {
 // The gate was itself verified non-vacuous: injecting SetCursorPos into win.ps1 turns it red; removing
 // it turns it green with no residue.
 pass = run('no cursor-control primitive in the shipped engine', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-no-cursor-control.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-no-cursor-control.mjs'], { windowsHide: true, encoding: 'utf8' });
   const out = ((r.stdout || '') + (r.stderr || '')).trim();
   return { ok: r.status === 0, out: out.split('\n')[0] || '(no output)' };
 }) && pass;
@@ -128,7 +128,7 @@ pass = run('no cursor-control primitive in the shipped engine', () => {
 // engine for each assertion and requires the corresponding red, because a gate that has never been red is
 // a comment. Cheap (~10ms) and desktop-free.
 pass = run('takeover path structure (G1-G5, self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-takeover-path.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-takeover-path.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -139,7 +139,7 @@ pass = run('takeover path structure (G1-G5, self-tested)', () => {
 // directory cannot grow while holding files that are not pictures. Both run with --self-test, so each
 // assertion has been seen red on a mutated copy -- a gate that has never been red is a comment.
 pass = run('frame source is single (DWM one-way, self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-frame-single-source.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-frame-single-source.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -149,12 +149,12 @@ pass = run('frame source is single (DWM one-way, self-tested)', () => {
 // the awareness setter is real, dpiAware travels produced->forwarded->printed, and no engine file reads a
 // DPI-virtualized coordinate source. Deleting win.ps1's PER_MONITOR_AWARE_V2 line turns this red.
 pass = run('DPI / coordinate contract holds (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-dpi-contract.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-dpi-contract.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
 pass = run('screenshot hygiene (retention + PNG reality, self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-shots.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-shots.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -164,7 +164,7 @@ pass = run('screenshot hygiene (retention + PNG reality, self-tested)', () => {
 // path with no slow path fails exactly on the machines that need the slow path. Self-tested: seven
 // mutations, each caught by its own assertion.
 pass = run('capture backend reported, fallback reachable (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-shot-backend.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-shot-backend.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -175,7 +175,7 @@ pass = run('capture backend reported, fallback reachable (self-tested)', () => {
 // same order, plus every action's declared rung to be a rung that exists. Self-tested because an
 // always-green permission check is the most dangerous kind of always-green check.
 pass = run('policy ladder: contract = host = engine (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-policy-table.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-policy-table.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -186,7 +186,7 @@ pass = run('policy ladder: contract = host = engine (self-tested)', () => {
 // (rename a parameter, flip additionalProperties in tools.json) must stay green AND move -- an arm that
 // only ever breaks the generator cannot tell generated from copied, which is the difference R6 lives on.
 pass = run('mcp tools/list = contract file (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-mcp-schema.mjs', '--self-test'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-mcp-schema.mjs', '--self-test'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -197,7 +197,7 @@ pass = run('mcp tools/list = contract file (self-tested)', () => {
 // projects the spec onto the DSL vocabulary and asserts four arms, including a self-test that seeds
 // the very key that caused it.
 pass = run('registered schema stays inside the host DSL vocabulary (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-host-schema.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-host-schema.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -207,7 +207,7 @@ pass = run('registered schema stays inside the host DSL vocabulary (self-tested)
 // frontmatter (a CRLF checkout), a referenced file missing from the package -- and none of them
 // produce an error a model can read. This gate stubs the Cordis ctx and exercises the provider.
 pass = run('bundled skill loads, parses and ships (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-skill.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-skill.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -218,7 +218,7 @@ pass = run('bundled skill loads, parses and ships (self-tested)', () => {
 // both directions: a budget that fails on re-bloat, and a contract inventory that fails if a refusal
 // code, a numeric range or a gate name goes missing — trimming is only safe while those survive.
 pass = run('tool description stays inside its budget and keeps the contract', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-description-budget.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-description-budget.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -226,14 +226,14 @@ pass = run('tool description stays inside its budget and keeps the contract', ()
 // same contract file and was previously unbudgeted (16,222c against the 4,096c client forwarding cap).
 // Register the stdio probe once on this main check chain; test and test:tdd both start here.
 pass = run('MCP tool description stays inside the client forwarding budget', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-mcp-description-budget.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-mcp-description-budget.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
 // The package that gets installed is the product. A missing engine file or a swept-in .tmp/ both
 // install cleanly and fail later, so the tarball is checked here rather than discovered at install.
 pass = run('package tarball contents', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-pack.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-pack.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -242,7 +242,7 @@ pass = run('package tarball contents', () => {
 // fails auth and the report says "attacker-shaped", or a setting exists that nothing can turn on.
 // Static, ~5ms, and self-tested (the gate proves it can see a drift before it is trusted to report none).
 pass = run('elevation helper invariants (static, self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-elevation.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-elevation.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -251,7 +251,7 @@ pass = run('elevation helper invariants (static, self-tested)', () => {
 // input-desktop NAME, the refusal is returned BEFORE any primitive, status stays exempt, and the pure
 // name->verdict table is RUN for every row. The probe also reports this session's own desktop (a read).
 pass = run('secure desktop needs a person (probe + refusal order)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-needs-human.mjs'], { encoding: 'utf8', timeout: 120000 });
+  const r = spawnSync(process.execPath, ['scripts/check-needs-human.mjs'], { windowsHide: true, encoding: 'utf8', timeout: 120000 });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -272,17 +272,20 @@ pass = run('host half + sidecar (process)', () => {
   // tool-definition code the DSH host itself ships, so on a machine without a DSH install it says so
   // and exits 0 rather than pretending the bridge was verified.
   for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/mcp-stdio.mjs', 'test/mcp-bridge.mjs']) {
-    const r = spawnSync(process.execPath, [file], { encoding: 'utf8' });
+    // 5-minute hard bound per suite. The suites themselves take ~25s; the bound exists so a suite
+    // that HANGS (run #50255171628 sat in the gate for 21 minutes) is killed and named instead of
+    // burning the whole run — a hung suite is a red gate, not a waiting room.
+    const r = spawnSync(process.execPath, [file], { windowsHide: true, encoding: 'utf8', timeout: 300000, killSignal: 'SIGKILL' });
     if (r.status !== 0) good = false;
     // A GREEN suite gets one line (its own summary). A RED suite keeps its last 12 lines: the old
     // single-line tail swallowed the stack of an uncaught crash and left only the Node version banner,
     // which turned every CI-only failure into a guessing game (0.39.0-rc.1 runs #50249542144 and
     // #50253609437). The tail is bounded so a wedged suite still prints a bounded report.
-    const full = ((r.stdout || '') + (r.stderr || '')).trim();
+    const full = ((r.stdout || '') + (r.stderr || '') + (r.error ? ` [spawn] ${r.error.message}` : '')).trim();
     const tail = r.status === 0
       ? (full.split('\n').slice(-1)[0] || '')
       : full.split('\n').slice(-12).join('\n    ');
-    out.push(`${file}: ${r.status === 0 ? tail : '\n    ' + tail}`);
+    out.push(`${file}: ${r.status === 0 ? tail : `\n    exit=${r.status ?? 'signal ' + r.signal}\n    ${tail}`}`);
   }
   return { ok: good, out: out.join('\n') };
 }) && pass;
@@ -303,7 +306,7 @@ pass = run('host half + sidecar (process)', () => {
 // so it is opt-in too. The same rule is asserted structurally by test/schema-test.mjs without a capture.
 pass = run('mcp image cap (real full-screen capture)', () => {
   if (!DESKTOP_ARMS) return desktopSkip('mcp image cap');
-  const r = spawnSync(process.execPath, ['test/mcp-image-cap.mjs'], { encoding: 'utf8', timeout: 180000 });
+  const r = spawnSync(process.execPath, ['test/mcp-image-cap.mjs'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
   return { ok: r.status === 0, out: tail };
@@ -311,7 +314,7 @@ pass = run('mcp image cap (real full-screen capture)', () => {
 
 pass = run('host cancellation reaches the takeover (desktop)', () => {
   if (!DESKTOP_ARMS) return desktopSkip('host cancellation');
-  const r = spawnSync(process.execPath, ['test/signal-test.mjs'], { encoding: 'utf8', timeout: 180000 });
+  const r = spawnSync(process.execPath, ['test/signal-test.mjs'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN)/.test(l));
   const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
@@ -352,7 +355,7 @@ pass = run('human-control HUD phase (desktop, STA)', () => {
 // (1818ms), neither of which any unit test could see.
 pass = run('marker end-to-end (real click, independent oracle)', () => {
   if (!DESKTOP_ARMS) return desktopSkip('marker end-to-end');
-  const r = spawnSync(process.execPath, ['test/marker-e2e.mjs'], { encoding: 'utf8', timeout: 180000 });
+  const r = spawnSync(process.execPath, ['test/marker-e2e.mjs'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN|SKIP|INFO)/.test(l));
   const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
@@ -367,7 +370,7 @@ pass = run('marker end-to-end (real click, independent oracle)', () => {
 // refuse (not redirect). ~15s including the target.
 pass = run('uia click acts on the point (two buttons, app-side oracle)', () => {
   if (!DESKTOP_ARMS) return desktopSkip('uia click acts on the point');
-  const r = spawnSync(process.execPath, ['test/uia-click-truth.mjs'], { encoding: 'utf8', timeout: 240000 });
+  const r = spawnSync(process.execPath, ['test/uia-click-truth.mjs'], { windowsHide: true, encoding: 'utf8', timeout: 240000 });
   const lines = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const notable = lines.filter((l) => /^(FAIL|WARN|SKIP|INFO)/.test(l));
   const tail = lines.filter((l) => /passed,/.test(l)).slice(-1)[0] || lines.slice(-1)[0] || '(no output)';
@@ -386,7 +389,7 @@ pass = run('elevated helper protocol (desktop, no UAC)', () => {
 
 // The public type surface is a shipped promise too. Named SKIP when no compiler is present.
 pass = run('typescript consumer (tsc --noEmit)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-types.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-types.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -395,7 +398,7 @@ pass = run('typescript consumer (tsc --noEmit)', () => {
 // load-bearing from the inside: renaming a field there turns this red (verified, findings §7.5).
 // Same NAMED SKIP discipline as above -- a machine without tsc is an environment fact.
 pass = run('jsdoc types match the public contract (checkJs)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-jsdoc.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-jsdoc.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -405,7 +408,7 @@ pass = run('jsdoc types match the public contract (checkJs)', () => {
 // layer counts from the contract file, so a new action or a new code turns it red until the seven faces
 // agree — and it deliberately does NOT touch a bare number word it cannot classify.
 pass = run('action count in prose matches the code (self-tested)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-action-count.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-action-count.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -415,7 +418,7 @@ pass = run('action count in prose matches the code (self-tested)', () => {
 // the sources disagree. It reaches the npm registry, so an offline machine reports a NAMED SKIP rather
 // than a failure -- a gate that reddens on a plane is a gate people learn to ignore.
 pass = run('release ledger matches npm, the tags and the releases', () => {
-  const r = spawnSync(process.execPath, ['scripts/release-ledger.mjs', '--check'], { encoding: 'utf8', timeout: 120000 });
+  const r = spawnSync(process.execPath, ['scripts/release-ledger.mjs', '--check'], { windowsHide: true, encoding: 'utf8', timeout: 120000 });
   const out = ((r.stdout || '') + (r.stderr || '')).trim();
   return { ok: r.status === 0, out };
 }) && pass;
@@ -423,7 +426,7 @@ pass = run('release ledger matches npm, the tags and the releases', () => {
 // Ten-language documentation is a shipped promise: a missing sibling link or a stale install path
 // teaches the wrong command. Cheap structural gate, runs before the syntax sweep.
 pass = run('i18n docs (10 languages x 3 docs)', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-i18n.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-i18n.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
@@ -773,14 +776,14 @@ pass = run('local version is not behind an existing tag', () => {
 // release gate went red for a reason unrelated to the change. This arm pins the invariant that made
 // that possible: both paths must serialize, and both must describe exactly the declared fields.
 pass = run('both config-schema paths serialize the same fields', () => {
-  const r = spawnSync(process.execPath, ['scripts/check-config-schema.mjs'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/check-config-schema.mjs'], { windowsHide: true, encoding: 'utf8' });
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
 const js = [].concat(...roots.map((rt) => walk(rt, ['.mjs', '.js'])));
 const jsFail = [];
 for (const f of js) {
-  const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--check', f], { windowsHide: true, encoding: 'utf8' });
   if (r.status !== 0) jsFail.push(f + '\n    ' + (r.stderr || '').split('\n').slice(0, 3).join('\n    '));
 }
 pass = run('javascript syntax', () => ({

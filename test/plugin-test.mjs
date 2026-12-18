@@ -14,19 +14,18 @@
 // any failure.
 // ---- crash reporting: the gate truncates this suite's output to its last line ------------------
 // An uncaught crash used to surface in the gate as nothing but a Node version banner (rc.1 runs
-// #50249542144 and #50253609437), because check.mjs kept one line. A named handler turns the same
-// crash into the assertion shape the gate reads, with the stack attached. The process still exits
-// non-zero, so this only changes what is SEEN, never whether the gate is red.
-let crashed = null;
-process.on('uncaughtException', (e) => { crashed = 'uncaughtException: ' + (e?.stack ?? String(e)); });
-process.on('unhandledRejection', (e) => { crashed = 'unhandledRejection: ' + (e?.stack ?? String(e)); });
-process.on('exit', () => {
-  if (crashed) {
-    console.log(`\nplugin-test CRASH: ${crashed.split('\n').slice(0, 10).join('\n')}`);
-    // A named handler otherwise SWALLOWS the crash and the process exits 0 -- a crashing suite must
-    // never read as green (measured with a probe: without this line the exit code flips to 0).
-    process.exitCode = 1;
-  }
+// #50249542144 and #50253609437), because check.mjs kept one line. The handler prints the named
+// stack and exits IMMEDIATELY: the first draft stored the crash for 'exit' and the run #50255171628
+// proved the harder failure — a suite that crashed mid-await no longer died, it hung, because the
+// handler had disarmed the crash that was the only thing forcing the process down. Fail fast, name
+// the reason on the way out.
+process.on('uncaughtException', (e) => {
+  console.log(`\nplugin-test CRASH: uncaughtException ${(e?.stack ?? String(e)).split('\n').slice(0, 10).join('\n')}`);
+  process.exit(1);
+});
+process.on('unhandledRejection', (e) => {
+  console.log(`\nplugin-test CRASH: unhandledRejection ${(e?.stack ?? String(e)).split('\n').slice(0, 10).join('\n')}`);
+  process.exit(1);
 });
 
 import { readFileSync } from 'node:fs';
