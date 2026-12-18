@@ -15,6 +15,11 @@ explicitly ask for the takeover tier, the cursor moves to the point and is alway
 HUD that can stop it three ways. Everywhere else it refuses, with a code and a reason — never with
 silence: every refusal carries a code from a closed set of seventeen and the next step.
 
+> **If you came here from SkyDive:** SkyDive is the macOS-first pilot that put DSH-native desktop flow
+> on the map; wpm is the model-agnostic execution hand beside it — Windows first, and since 0.40.0 with a
+> macOS preview of its own. Not affiliated, no shared code; we did borrow a few narrow guards from
+> SkyDive's Windows work, with the evidence written down (see "SkyDive-adjacent" below).
+
 **It ships in two forms over one engine, and 0.8.0 did not replace the first one.** Inside DSH it is a
 plugin (`apply()` on the host half, PowerShell sidecar underneath). Outside it, the same package is an
 MCP server over stdio (`bin: wpm-mcp`), whose tool list is generated from the same contract file — see
@@ -1013,6 +1018,26 @@ three-way hand-operation table (a11y / pixels / messages) — lives in `docs/cap
 point?" (`wpm_preview`) is field-by-field comparable with the browser side's pick result; the parity
 table is the same table in both repositories (`docs/pick-contract.md` there, §7 of
 `docs/handoff-contract.md` here).
+
+## SkyDive-adjacent — neighbours, not rivals (擦边声明)
+
+[`dsh-skydive`](https://github.com/Verisw/dsh-skydive) (SkyDive) is a macOS-first DSH-native flow tool:
+a `cua_flow` tool with a planner, a closed instruction grammar, batching and per-step verification over
+the host's Computer Use. wpm is the other end of the same desk — a model-agnostic execution primitive
+(one tool, an MCP server, a refusal vocabulary) that does not plan. The two projects are not affiliated,
+share no code, and neither depends on the other; the relationship is adjacency, and we say so plainly:
+
+- **Borrowed guards, not borrowed code.** Since 0.39.0, narrow guards that SkyDive's Windows work forced
+  into the open are part of wpm's Windows engine: password fields never enter `detail`, focus is
+  re-checked before synthetic keys, an identical confirmed click in the same turn/snapshot is refused
+  with `repeat-blocked`, `sequence` steps accept `when`/`expect`, and the read-transient retry probe was
+  measured and deliberately not adopted. The evidence, with file:line references, is in the internal
+  [`docs/skydive-reference.md`](docs/skydive-reference.md).
+- **Different bets.** SkyDive bets on fewer round trips and a faster loop on macOS; wpm bets on the
+  quietest door, a read-back of every write, and refusals that carry a code and a next step. On macOS
+  the two now overlap in space but not in job: SkyDive decides where to go; wpm is a hand that acts at a
+  point and reports what it can prove. wpm's darwin preview is not a replacement for the host CUA that
+  SkyDive delegates to, and SkyDive is not a replacement for wpm's Windows engine.
 
 ## License
 
