@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · **한국어** · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.40.0-rc.2 — 2026-12-18
+
+**The darwin preview gets its reference: permissions, coordinate systems, work philosophy, and where the architecture goes next.**
+
+- **`docs/macos.md` + `docs/macos.zh.md` (internal, not shipped).** The capability matrix (what the preview serves, with which primitive, which TCC grant and which reported effect), the permission matrix (who must be granted Accessibility, Screen Recording and Automation), and the three coordinate systems with the image->screen conversion formula.
+- **Work philosophy, written down.** Windows has doors (window message / UIA / takeover); macOS has grants (AX API / CGEvent). With no AX reader yet every darwin actuation is real-cursor CGEvent input, hence takeover-tier only; observation-before-action (target window, point inside, topmost at the point, frontmost for keys), effects reported and never upgraded, and the refusal vocabulary shared except for `platform_unsupported`.
+- **Architecture directions.** Windows: platform as a contract dimension, recursive stance gates for the darwin scripts, continued quiet-door hardening. macOS: AXUIElement reader (AXPress without moving the cursor), richer capture, permission onboarding with deep links, a per-platform disturbance ladder, AX-notification waits. Shared: one capability manifest, one refusal vocabulary.
+- **README.** The macOS preview section links the new reference.
+- **No engine change.** The action table, gates and tests are identical to 0.40.0-rc.1.
+
 ## 0.40.0-rc.1 — 2026-12-18
 
 **SkyDive-adjacent by name, not by claim: the docs and package descriptions now say where wpm sits next to SkyDive.**
