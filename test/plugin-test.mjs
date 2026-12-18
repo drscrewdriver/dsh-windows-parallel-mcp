@@ -939,6 +939,19 @@ ok('disabled plugin refuses before reaching the engine', offResult.ok === false 
     ok('a nested sequence is refused (no unbounded batches)', nested.refusal === 'invalid_argument', JSON.stringify(nested).slice(0, 200));
     const quiet = await sTool.execute({ action: 'sequence', steps: [{ action: 'click', hwnd: '1', x: 10, y: 10 }] });
     ok('an all-silent sequence is allowed at a balanced ceiling', quiet.refusal !== 'policy_denied', JSON.stringify(quiet).slice(0, 200));
+    // ---- 0.39.0 dry run: the per-step policy verdict, with zero worker traffic.
+    const beforeDry = seen.length;
+    const dry = await sTool.execute({ action: 'sequence', dryRun: true,
+      steps: [{ action: 'click', hwnd: '1', x: 10, y: 10 }, { action: 'key', hwnd: '1', key: 'enter' }] });
+    ok('a dry run succeeds without dispatching', dry.ok === true && dry.dryRun === true, JSON.stringify(dry).slice(0, 240));
+    ok('  ... and it costs no worker request', seen.length === beforeDry, 'requests ' + beforeDry + '->' + seen.length);
+    ok('  ... and it names the first step the ceiling would refuse',
+      dry.wouldRefuseAt === 1 && dry.wouldRefuseCode === 'policy_denied'
+      && dry.steps?.[0]?.allowed === true && dry.steps?.[1]?.allowed === false, JSON.stringify(dry.steps));
+    const dryQuiet = await sTool.execute({ action: 'sequence', dryRun: true, steps: [{ action: 'click', hwnd: '1', x: 10, y: 10 }] });
+    ok('  ... and an all-silent dry run names no refusal', dryQuiet.wouldRefuseAt === null && dryQuiet.wouldRefuseCode === '',
+      JSON.stringify(dryQuiet));
+    ok('  ... and the text says reachability was not resolved', /Reachability .* NOT resolved/.test(dry.text), dry.text.slice(0, 200));
     await seqCtx.dispose();
   }
 

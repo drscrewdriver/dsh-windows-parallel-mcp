@@ -68,6 +68,8 @@ export type RefusalCode =
   // 0.9.0. The caller sent a value outside the declared bounds (or a fraction where an integer was
   // declared); the pre-0.9.0 behavior was a silent clamp/round, which is what this code replaces.
   | 'invalid_argument'
+  // 0.39.0 S-03: runtime repeat guard -- the same confirmed click arrived twice in one turn/snapshot.
+  | 'repeat-blocked'
   // 0.11.0. The worker died as many times as the restart budget allows, so the HOST stopped
   // restarting it. Emitted from lib/engine.js, never from the engine — the engine is the thing
   // that is gone. The next step is reading the log, not retrying.
@@ -224,8 +226,12 @@ export interface WpmArgs {
   deltaY?: number;
   /** sequence only: the batch. Each step is an action object; nesting is refused, and it is capped at 50. */
   steps?: Record<string, any>[];
+  /** sequence only (0.39.0): check the policy ceiling and subagent fence per step, with zero worker requests and no input. */
+  dryRun?: boolean;
   /** L1 only: an explicit confirmation bit recorded in the audit line (not a permission). */
   confirm?: boolean;
+  /** click only (0.39.0): allow the same named/labelled UIA control to be clicked again in this turn and snapshot. */
+  allowRepeat?: boolean;
 }
 
 export interface WpmResult {
@@ -237,6 +243,8 @@ export interface WpmResult {
   proof?: 'pass' | 'fail' | 'inconclusive';
   focusTaken?: boolean;
   takeover?: 'on' | 'off';
+  /** 0.39.0 click: true when allowRepeat:true overrode the runtime repeat guard. */
+  repeatForced?: boolean;
   cursorMoved?: boolean;
   cursorRestored?: boolean;
   takeoverMs?: number;

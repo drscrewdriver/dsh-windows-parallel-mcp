@@ -76,7 +76,7 @@ One tool, twenty-one actions:
 | `key` | a virtual key with modifiers, as press or as a separate down/up |
 | `drag` | press, move, release: the message door when the target has one, the real cursor otherwise |
 | `mouse` | raw mouse down/up — its own switch, its own file, L1 only |
-| `sequence` | a batch of the above, run in order, stopping at the first refusal |
+| `sequence` | a batch of the above, run in order, stopping at the first refusal; each step may carry optional `when`/`expect` {elementName, state} element checks (one probe before/after the step), and a failed condition stops at `stoppedAt` with `condition` and `ok:false` — a condition answer, not a refusal code |
 
 The engine picks the cheapest available door per call:
 

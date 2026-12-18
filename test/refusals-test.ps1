@@ -381,6 +381,56 @@ if ($busyDeclared -eq 1 -and -not $busyInTable) {
   "  FAIL  engine-busy-is-host-code :: declared=$busyDeclared inDecisionTable=$busyInTable"
 }
 
+# ---- 0.39.0 S-03: repeat-blocked runtime case -----------------------------------------------
+# The schema case is mode 'none' because one engine call cannot express two sequential clicks; this
+# is its executable counterpart. A WPF button (test/fixtures/repeat-target.ps1) counts clicks in a
+# state file; the second identical click in the same turn and snapId must return repeat-blocked with
+# the documented next step and the counter must stay 1.
+'--- repeat-blocked: runtime repeat guard (schema case is mode none; executed here) ---'
+if ($NoDesktop) {
+  '  SKIP  repeat-blocked :: needs the WPF repeat fixture (omitted by -NoDesktop)'
+} else {
+  $rrPass = $false; $rrDetail = ''
+  $rrTag = [guid]::NewGuid().ToString('N')
+  $rrState = Join-Path ([IO.Path]::GetTempPath()) ('wpm-refusal-repeat-' + $rrTag + '.json')
+  $rrExit = Join-Path ([IO.Path]::GetTempPath()) ('wpm-refusal-repeat-stop-' + $rrTag)
+  $rrProc = $null
+  try {
+    $rrProc = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList @(
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $root 'test\fixtures\repeat-target.ps1'),
+      '-HoldMs', '60000', '-StateFile', $rrState, '-ExitFile', $rrExit)
+    $rs = $null
+    for ($i = 0; $i -lt 60 -and $null -eq $rs; $i++) { Start-Sleep -Milliseconds 200; if (Test-Path -LiteralPath $rrState) { try { $rs = Get-Content -LiteralPath $rrState -Raw | ConvertFrom-Json } catch { } } }
+    if ($null -eq $rs) { throw 'repeat fixture did not start' }
+    $rh = [string]$rs.hwnd
+    $clickArgs = @{ Hwnd = $rh; Action = 'click'; ElementName = 'RepeatSubmit'; SnapId = 'refusal-snap-A'; TurnKey = 'refusal-turn'; Policy = 'full'; RequiredLevel = 2; SettleMs = 120; TakeoverArmMs = 0; HudDoneMs = 0 }
+    $first = Invoke-WpmAction @clickArgs
+    Start-Sleep -Milliseconds 300
+    $second = Invoke-WpmAction @clickArgs
+    Start-Sleep -Milliseconds 300
+    $rs2 = $null; try { $rs2 = Get-Content -LiteralPath $rrState -Raw | ConvertFrom-Json } catch { }
+    $rrPass = ($first['ok'] -eq $true -and [string]$second['refusal'] -eq 'repeat-blocked' -and $second['ok'] -eq $false -and [string]$second['reason'] -match 'take a new snapshot' -and [string]$second['reason'] -match 'allowRepeat:true' -and $null -ne $rs2 -and [int]$rs2.clicks -eq 1)
+    $rrDetail = 'first=' + [string]$first['refusal'] + ' second=' + [string]$second['refusal'] + ' clicks=' + [string]$rs2.clicks + ' reason=' + [string]$second['reason']
+  } catch {
+    $rrDetail = $_.Exception.Message
+  } finally {
+    try { Set-Content -LiteralPath $rrExit -Value 'stop' -Force -ErrorAction Stop } catch { }
+    Start-Sleep -Milliseconds 300
+    try { if ($rrProc -and -not $rrProc.HasExited) { $rrProc.Kill() } } catch { }
+    Remove-Item -LiteralPath $rrState -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rrExit -Force -ErrorAction SilentlyContinue
+  }
+  if ($rrPass) {
+    $script:pass++
+    $coveredCodes += 'repeat-blocked'
+    '  PASS  repeat-blocked [engine] expect=repeat-blocked got=repeat-blocked :: ' + $rrDetail
+  } else {
+    $script:fail++
+    $failures += 'repeat-blocked'
+    '  FAIL  repeat-blocked [engine] expect=repeat-blocked :: ' + $rrDetail
+  }
+}
+
 # ---- the coverage claim itself ---------------------------------------------------------------
 # A green run over a subset is the failure mode this file exists to prevent, so the union of the
 # executed expectations is compared against the declared code set.

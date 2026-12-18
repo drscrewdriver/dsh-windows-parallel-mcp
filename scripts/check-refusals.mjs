@@ -35,7 +35,7 @@ for (const f of codeFiles) {
   const lines = read(f).split('\n');
   lines.forEach((ln, i) => {
     // Both `refusal = 'x'` (decide's return tables) and `$result.refusal = 'x'` (the executor).
-    const m = ln.match(/refusal\s*=\s*'([a-z_]+)'/);
+    const m = ln.match(/refusal\s*=\s*'([a-z_-]+)'/);
     if (m) {
       const at = `${f}:${i + 1}`;
       if (!emitted.has(m[1])) emitted.set(m[1], []);
@@ -51,7 +51,7 @@ const block = decideSrc.match(/\$script:WpmRefusals\s*=\s*@\{([\s\S]*?)\n\}/);
 if (!block) problems.push('src/engine/decide.ps1: could not find the $WpmRefusals hashtable');
 else {
   for (const ln of block[1].split('\n')) {
-    const m = ln.match(/^\s*([a-z_]+)\s*=\s*'/);
+    const m = ln.match(/^\s*([a-z_-]+)\s*=\s*'/);
     if (m && !emitted.has(m[1])) {
       problems.push(`src/engine/decide.ps1: '${m[1]}' is declared in $WpmRefusals but never returned by any branch`);
     }
@@ -93,7 +93,7 @@ for (const [code, at] of emitted) {
 const doc = read('docs/refusals.md');
 const documented = new Set();
 for (const ln of doc.split('\n')) {
-  const m = ln.match(/^\|\s*`([a-z_]+)`\s*\|/);
+  const m = ln.match(/^\|\s*`([a-z_-]+)`\s*\|/);
   if (m) documented.add(m[1]);
 }
 if (!documented.size) problems.push('docs/refusals.md: no code table rows found (expected lines starting with "| `code` |")');

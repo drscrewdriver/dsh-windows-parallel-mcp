@@ -41,6 +41,10 @@ $script:WpmEngineRoot = $PSScriptRoot
 # variable is exactly that second copy. $script:WpmPauseReason stays here because it is only ever
 # set through Set-WpmPaused, which runs on the main thread.
 $script:WpmPauseReason = ''
+# S-03: the runtime repeat guard's table, kept for the life of this worker process. Keyed by
+# turnKey|hwnd|runtimeId|action -> @{ snapId; at; label }. Written only after a confirmed dispatch;
+# capped at 64 with oldest-by-at eviction. A different turnKey never matches an old record.
+$script:WpmRepeat = @{}
 
 function Set-WpmPaused([bool]$On, [string]$Reason = 'owner') {
   [WpmCtl]::Paused = $On
@@ -264,6 +268,9 @@ function Invoke-WpmAction {
     # window's turn reuses it instead, so a click/type/screenshot sequence shows ONE surface.
     [string]$TurnKey = '',
     [int]$TurnStep = 0,
+    # S-03: explicit escape hatch for a deliberate repeat of the same confirmed click in one turn.
+    # Absent/false refuses; true lets it through and marks repeatForced=true in the result and audit.
+    [switch]$AllowRepeat,
     # ---- 0.5.0 read paths and element addressing ------------------------------------------------
     # `Space` is the coordinate space of X/Y for click. 'image' means the numbers came from a
     # screenshot and the ENGINE converts them: the caller never multiplies a scale factor, which is
@@ -779,6 +786,12 @@ function Invoke-WpmAction {
   # BEFORE ANY RAISE. If the injection path has to bring the target forward, the focus table must be
   # captured first, or the raise looks like a third party's and would never be reversed.
   $entry = Get-WpmFocusEntry
+  # S-02: the focus guard is only meaningful when the target was ALREADY foreground. A raise is supposed
+  # to move focus to the target, so comparing across it would refuse every legitimate background
+  # injection. The fact is captured inside the takeover branch, after input-inject.ps1 is loaded: the
+  # foreground assertion lives there, and calling it on the quiet path would both add a syscall and fail
+  # as an unknown command for every action that never loads that module.
+  $fgAtArm = @{ ok = $false }
   $hudStarted = $false
   $raisedByUs = $false
   if ($facts.takeoverRequested) {
@@ -787,6 +800,7 @@ function Invoke-WpmAction {
     . (Join-Path $PSScriptRoot 'takeover.ps1')
     . (Join-Path $PSScriptRoot 'input-inject.ps1')
     . (Join-Path $PSScriptRoot 'hud.ps1')
+    $fgAtArm = Test-WpmTargetForeground -Hwnd $Hwnd
     # A CANCELLATION THAT ARRIVES DURING SETUP MUST NOT BE THROWN AWAY. The host writes the latch as soon as
     # the signal fires, and setup (module load + HUD start) can take longer than that. Clearing the latch
     # unconditionally at this point would delete a cancellation that was meant for THIS call -- measured
@@ -895,6 +909,34 @@ function Invoke-WpmAction {
     if ($probe.uiaErr) { $result.reason = "$($result.reason) [uia: $($probe.uiaErr)]" }
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
     return $result
+  }
+
+  # ---- 0.39.0 S-03: runtime repeat guard, AFTER the door decision and BEFORE any dispatch --------
+  # A confirmed click on a named UIA control is remembered by (turnKey, hwnd, RuntimeId, action).
+  # A second click on the same control from the SAME snapshot in the same turn is refused with
+  # repeat-blocked: the caller already got an answer for that press, and sending it again is the
+  # double-submit accident. A new snapshot has a new snapId and is allowed; allowRepeat:true is the
+  # explicit "yes, I mean it" escape hatch. Only named/labelled clicks with a stable RuntimeId are
+  # guarded -- coordinate clicks, type, key and scrolling are not.
+  $repeatKey = ''
+  $repeatForced = $false
+  if ($Action -eq 'click' -and ($Label -gt 0 -or $ElementName) -and $probe.uiaElement) {
+    $repeatRid = ''
+    try { $repeatRid = (@($probe.uiaElement.GetRuntimeId()) -join '.') } catch { $repeatRid = '' }
+    if ($repeatRid) {
+      $repeatKey = Get-WpmRepeatKey -TurnKey $TurnKey -Hwnd $Hwnd -RuntimeId $repeatRid -Action 'click'
+    }
+    if ($repeatKey) {
+      $prior = if ($script:WpmRepeat.ContainsKey($repeatKey)) { $script:WpmRepeat[$repeatKey] } else { $null }
+      $sameFrame = ($null -ne $prior) -and ([string]$prior.snapId -eq [string]$SnapId)
+      if ($sameFrame -and -not $AllowRepeat) {
+        $result.refusal = 'repeat-blocked'
+        $result.reason = 'this click already dispatched in this turn on the same snapshot; take a new snapshot (a fresh snapId) or pass allowRepeat:true for a deliberate repeat. Nothing was dispatched'
+        $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+        return $result
+      }
+      if ($sameFrame -and $AllowRepeat) { $repeatForced = $true }
+    }
   }
 
   # The focus table was captured above (before any raise). For the quiet tier it is still needed,
@@ -1170,6 +1212,23 @@ function Invoke-WpmAction {
       # foreground assertion is repeated here, at the moment of sending, because the desktop can change
       # during the arming window -- the decision's fact is evidence about then, not about now.
       $fgNow = Test-WpmTargetForeground -Hwnd $Hwnd
+      # S-02: a foreground window can contain several editable controls, and SendInput writes to the one
+      # that holds keyboard focus. If focus moved to a sibling control between arming and send, every key
+      # below would land in the wrong field -- the accident SkyDive's PR #2 review reproduced. Compare the
+      # focus hwnd only when the target was already foreground at arming (see $fgAtArm): a raise is
+      # supposed to move focus, and treating that as drift would refuse every legitimate background call.
+      $drift = $null
+      if ($fgNow.ok -and $fgAtArm.ok -and ($Action -eq 'key' -or $Action -eq 'type')) {
+        $drift = Test-WpmFocusDrift $entry (Get-WpmFocusEntry)
+        if ($drift.moved) {
+          $result.refusal = 'keyinject_unavailable'
+          $result.reason = $script:WpmRefusals.keyinject_unavailable +
+            ' [focus moved between arming and send: ' + $drift.atArm + ' -> ' + $drift.atSend + ']'
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
+        $result.focusControl = $drift.atSend
+      }
       if (-not $fgNow.ok) {
         $result.refusal = 'keyinject_unavailable'
         $result.reason = $script:WpmRefusals.keyinject_unavailable + ' [foreground at send time: ' + $fgNow.foreground + ']'
@@ -1230,6 +1289,9 @@ function Invoke-WpmAction {
           $result.refusal = 'keyinject_unavailable'
           $result.reason = $inj.reason
         }
+      }
+      if ($drift) {
+        $result.detail += ' focusMoved=' + $(if ($drift.known) { 'false' } else { 'unknown' })
       }
     } elseif ($Action -eq 'focus') {
       # Focusing a control is a real operation an agent needs (type into a field, then read it).
@@ -1302,17 +1364,30 @@ function Invoke-WpmAction {
         $pat.Invoke()
       } elseif ($kind -eq 'value') {
         $pat = $el.GetCurrentPattern($pats.value)
+        $masked = Test-WpmSecretControl $el
+        if ($masked -and -not $Replace) {
+          # An append has to read the current value to predict the result, and that read is exactly
+          # what must not happen on a password field. Replace is a whole-value write, so it needs no
+          # pre-read and stays available.
+          $result.refusal = 'invalid_argument'
+          $result.reason = 'this target is a password/secret field; an append would have to read its current value, which is not readable. Use replace:true for a whole-value write, or leave the field alone'
+          $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
+          return $result
+        }
         # THE PRE-READ THROUGH THE SAME PATTERN that writes. The UIA `value` channel is a whole-value
         # replace, so the expected after-value is computable exactly -- and the current value is read
         # from the pattern, not from a window message, because this is the channel the write went through.
         $preVal = ''
         $preOk = $false
-        try { $preVal = [string]$pat.Current.Value; $preOk = $true } catch { $preOk = $false }
+        if (-not $masked) {
+          try { $preVal = [string]$pat.Current.Value; $preOk = $true } catch { $preOk = $false }
+        }
         $pat.SetValue($(if ($Replace) { $Text } else { [string]$pat.Current.Value + $Text }))
         $readbackPlan = @{
           kind = 'uia-value'; pat = $pat; mode = 'value'
           expected = $(if ($Replace) { $Text } else { $preVal + $Text })
           preOk = $preOk; pre = $preVal; text = $Text; replace = [bool]$Replace
+          masked = $masked
         }
       } elseif ($kind -eq 'toggle') {
         $pat = $el.GetCurrentPattern($pats.toggle); $pat.Toggle()
@@ -1320,12 +1395,16 @@ function Invoke-WpmAction {
         $pat = $el.GetCurrentPattern($pats.select); $pat.Select()
       } elseif ($kind -eq 'legacy') {
         $pat = $el.GetCurrentPattern($pats.legacy)
+        $masked = Test-WpmSecretControl $el
         $preVal = ''; $preOk = $false
-        try { $preVal = [string]$pat.Current.Value; $preOk = $true } catch { $preOk = $false }
+        if (-not $masked) {
+          try { $preVal = [string]$pat.Current.Value; $preOk = $true } catch { $preOk = $false }
+        }
         $pat.SetValue($Text)
         $readbackPlan = @{
           kind = 'uia-legacy'; pat = $pat; mode = 'legacy'
           expected = $Text; preOk = $preOk; pre = $preVal; text = $Text; replace = $true
+          masked = $masked
         }
       }
       $result.detail = "uia=$kind"
@@ -1400,49 +1479,56 @@ function Invoke-WpmAction {
   # trimming, a mask, a numeric parse), and `unreachable`/`action_failed` must not be repurposed to
   # mean "the value is not what I expected" -- so the refusal set is unchanged by this block, by design.
   if ($readbackPlan) {
-    $expected = $null
-    $expectedHow = ''
-    if ($readbackPlan.kind -eq 'message') {
-      $post = Read-WpmControlText -Hwnd $readbackPlan.hwnd
-      $pre = $readbackPlan.pre
-      if ($readbackPlan.mode -eq 'settext') {
-        $expected = [string]$readbackPlan.text; $expectedHow = 'settext-equals-text'
-      } elseif (-not $pre.exposesText -or $pre.truncated) {
-        $expected = $null; $expectedHow = $(if (-not $pre.exposesText) { 'pre-read-unavailable' } else { 'pre-read-truncated' })
+    if ($readbackPlan.masked) {
+      # A masked field never gets a value read back: printing it would put the secret in the detail, and
+      # an empty read would misreport "the field is empty". The write keeps the effect its channel
+      # earned; `readback-verified` is specifically a claim about a value we could compare.
+      $result.detail += ' readback=masked'
+    } else {
+      $expected = $null
+      $expectedHow = ''
+      if ($readbackPlan.kind -eq 'message') {
+        $post = Read-WpmControlText -Hwnd $readbackPlan.hwnd
+        $pre = $readbackPlan.pre
+        if ($readbackPlan.mode -eq 'settext') {
+          $expected = [string]$readbackPlan.text; $expectedHow = 'settext-equals-text'
+        } elseif (-not $pre.exposesText -or $pre.truncated) {
+          $expected = $null; $expectedHow = $(if (-not $pre.exposesText) { 'pre-read-unavailable' } else { 'pre-read-truncated' })
+        } else {
+          $b = [string]$pre.text
+          $s = [int]$readbackPlan.selStart; $e = [int]$readbackPlan.selEnd
+          if ($s -lt 0) { $s = 0 }
+          if ($e -lt $s) { $e = $s }
+          if ($s -gt $b.Length) { $s = $b.Length }
+          if ($e -gt $b.Length) { $e = $b.Length }
+          $expected = $b.Substring(0, $s) + [string]$readbackPlan.text + $b.Substring($e)
+          $expectedHow = "insert-at-$s-$e"
+        }
+        $postRef = $post
       } else {
-        $b = [string]$pre.text
-        $s = [int]$readbackPlan.selStart; $e = [int]$readbackPlan.selEnd
-        if ($s -lt 0) { $s = 0 }
-        if ($e -lt $s) { $e = $s }
-        if ($s -gt $b.Length) { $s = $b.Length }
-        if ($e -gt $b.Length) { $e = $b.Length }
-        $expected = $b.Substring(0, $s) + [string]$readbackPlan.text + $b.Substring($e)
-        $expectedHow = "insert-at-$s-$e"
+        $postVal = ''; $postOk = $false
+        try { $postVal = [string]$readbackPlan.pat.Current.Value; $postOk = $true } catch { $postOk = $false }
+        $expected = [string]$readbackPlan.expected; $expectedHow = 'pattern-current-value'
+        $postRef = @{ ok = $postOk; exposesText = $postOk; truncated = $false; text = $postVal; chars = $postVal.Length }
       }
-      $postRef = $post
-    } else {
-      $postVal = ''; $postOk = $false
-      try { $postVal = [string]$readbackPlan.pat.Current.Value; $postOk = $true } catch { $postOk = $false }
-      $expected = [string]$readbackPlan.expected; $expectedHow = 'pattern-current-value'
-      $postRef = @{ ok = $postOk; exposesText = $postOk; truncated = $false; text = $postVal; chars = $postVal.Length }
-    }
 
-    if (-not $postRef.exposesText) {
-      # Not "empty": the read produced nothing usable. Reporting readback=unavailable keeps the two
-      # apart, which is the difference between "this field hides its text" and "this field is empty".
-      $result.detail += ' readback=unavailable'
-    } elseif ($null -eq $expected) {
-      $result.detail += " readback=unmodelled($expectedHow)"
-    } else {
-      $shown = [string]$postRef.text
-      if ($shown.Length -gt 120) { $shown = $shown.Substring(0, 119) + [char]0x2026 }
-      $result.detail += " readback=$shown readbackLen=$([string]$postRef.text.Length)"
-      if ($postRef.text -eq $expected) {
-        $result.effect = 'readback-verified'
+      if (-not $postRef.exposesText) {
+        # Not "empty": the read produced nothing usable. Reporting readback=unavailable keeps the two
+        # apart, which is the difference between "this field hides its text" and "this field is empty".
+        $result.detail += ' readback=unavailable'
+      } elseif ($null -eq $expected) {
+        $result.detail += " readback=unmodelled($expectedHow)"
       } else {
-        # The mismatch is carried as data because a caller that only reads `effect` must still be able
-        # to tell "nothing reported success" from "it reported success and the value says otherwise".
-        $result.detail += ' readbackMismatch=true'
+        $shown = [string]$postRef.text
+        if ($shown.Length -gt 120) { $shown = $shown.Substring(0, 119) + [char]0x2026 }
+        $result.detail += " readback=$shown readbackLen=$([string]$postRef.text.Length)"
+        if ($postRef.text -eq $expected) {
+          $result.effect = 'readback-verified'
+        } else {
+          # The mismatch is carried as data because a caller that only reads `effect` must still be able
+          # to tell "nothing reported success" from "it reported success and the value says otherwise".
+          $result.detail += ' readbackMismatch=true'
+        }
       }
     }
   }
@@ -1465,6 +1551,26 @@ function Invoke-WpmAction {
   if ($targetDisabled) {
     $result.detail += ' disabled=true'
     $result.effect = 'unverified'
+  }
+
+  # ---- S-03: report the escape hatch and record a confirmed click for the repeat guard ----------
+  if ($repeatForced) {
+    $result.detail += ' repeatForced=true'
+    $result.repeatForced = 'true'
+  }
+  if ($repeatKey -and $result.refusal -eq '' -and $result.effect -ne 'unverified' -and -not $targetDisabled) {
+    $repeatAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (-not $script:WpmRepeat.ContainsKey($repeatKey) -and $script:WpmRepeat.Count -ge 64) {
+      # Evict the oldest record by its at stamp. The table is small (<=64) so a linear scan is cheap
+      # and has no separate ordering structure to keep in sync with removals.
+      $oldKey = $null; $oldAt = [long]::MaxValue
+      foreach ($rk in @($script:WpmRepeat.Keys)) {
+        $rat = [long]$script:WpmRepeat[$rk].at
+        if ($rat -lt $oldAt) { $oldAt = $rat; $oldKey = $rk }
+      }
+      if ($oldKey) { [void]$script:WpmRepeat.Remove($oldKey) }
+    }
+    $script:WpmRepeat[$repeatKey] = @{ snapId = [string]$SnapId; at = $repeatAt; label = [int]$Label }
   }
 
   # Did the action actually take the owner's focus? Measured, not assumed -- the quiet tier is

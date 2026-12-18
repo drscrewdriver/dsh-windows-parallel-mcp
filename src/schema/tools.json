@@ -155,6 +155,13 @@
       "short": "action failed"
     },
     {
+      "code": "repeat-blocked",
+      "layer": "runtime",
+      "summary": "the same named/labelled UIA click already dispatched in this turn on the same snapshot; the repeat was refused before any input was sent. Next step: take a new snapshot (new snapId), or pass allowRepeat:true for a deliberate repeat",
+      "uncoveredReason": "runtime repeat guard: needs two sequential confirmed clicks on the same UIA RuntimeId inside one turn; a single-call refusalCases entry cannot express that sequence. Proven by test/repeat-test.ps1, with a schema-level case in test/refusals-test.ps1.",
+      "short": "repeat click blocked"
+    },
+    {
       "code": "stale_ref",
       "layer": "retired",
       "summary": "RETIRED IN 0.25.0 -- no longer emitted. The pre-0.25.0 merged code for \"this call names a previous generation of engine output\" split into stale_snapshot (a label whose snapId is superseded) and stale_screenshot (a shotId the retention policy dropped, or space:\"image\" with no shotId at all). Kept in this table so the two halves are findable from the name an older client may still have in its prompt.",
@@ -388,6 +395,11 @@
             "type": "string",
             "description": "The snapId the label came from. A label whose snapId has been superseded is refused with stale_ref -- element numbers are only meaningful for the frame they were printed in."
           },
+          "allowRepeat": {
+            "type": "boolean",
+            "default": false,
+            "description": "click only: pass true to allow the same named/labelled UIA control to be clicked again in the same turn on the same snapshot; otherwise the second click is refused with repeat-blocked and nothing is sent. The result reports repeatForced=true and the audit records forced."
+          },
           "settleMs": {
             "type": "integer",
             "integer": true,
@@ -436,6 +448,7 @@
         "no_hwnd",
         "paused",
         "policy_denied",
+        "repeat-blocked",
         "restore_failed",
         "stale_screenshot",
         "stale_snapshot",
@@ -1608,7 +1621,12 @@
         "properties": {
           "steps": {
             "type": "array",
-            "description": "Ordered steps. Each entry is an object: {action:'click', hwnd:'...', x:1, y:2} or {action:'key', key:'Tab', takeover:true}. Nested sequences are refused."
+            "description": "Ordered steps. Each entry is an object: {action:'click', hwnd:'...', x:1, y:2} or {action:'key', key:'Tab', takeover:true}. Nested sequences are refused. Optional when/expect {elementName, state:'exists'|'enabled'} run one element probe before/after the step; failure stops the batch at stoppedAt with condition and ok:false (not a refusal code)."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false,
+            "description": "Check the policy ceiling and the subagent fence for every step without starting the worker or dispatching input. It does NOT resolve reachability (unreachable / ambiguous_target / stale_ref): those need a window probe. When true the result carries steps[{index,action,level,worstLevel,allowed,refusal?}], wouldRefuseAt and wouldRefuseCode."
           },
           "settleMs": {
             "type": "integer",
@@ -1942,6 +1960,20 @@
       },
       "expect": "action_failed",
       "note": "NOT COVERED: needs a target whose channel reliably throws. Not constructed this round; reported as uncovered rather than claimed."
+    },
+    {
+      "id": "repeat-blocked",
+      "mode": "none",
+      "tool": "wpm_click",
+      "args": {
+        "hwnd": "$liveHwnd",
+        "x": 100,
+        "y": 100,
+        "label": 1,
+        "snapId": "wpm-repeat-case"
+      },
+      "expect": "repeat-blocked",
+      "note": "Runtime repeat guard (S-03): the second click on the same confirmed UIA control inside one turn and one snapshot is refused with repeat-blocked and next step 'take a new snapshot ... or pass allowRepeat:true'. It needs two sequential clicks, which a single-call refusalCases entry cannot express; test/repeat-test.ps1 drives both clicks and asserts the button received the first press only. The schema-level case is listed here so the closed vocabulary still knows the code."
     },
     {
       "id": "restore-failed",

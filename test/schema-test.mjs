@@ -235,6 +235,16 @@ for (const c of schema.refusalCases) {
 }
 
 // --- the delivery form must not have leaked into the contract -------------------------------
+{
+  // 0.39.0 dry run is an optional boolean, default false: a required field would break every
+  // existing sequence call, and a default true would silently stop batches from running.
+  const seq = schema.tools.find((t) => t.action === 'sequence');
+  const dry = seq?.inputSchema?.properties?.dryRun;
+  if (!dry || dry.type !== 'boolean') fail('wpm_sequence.dryRun must be a boolean');
+  if (dry?.default !== false) fail('wpm_sequence.dryRun must default to false');
+  if ((seq?.inputSchema?.required ?? []).includes('dryRun')) fail('wpm_sequence.dryRun must not be required');
+}
+
 // The form (plugin vs MCP) is undecided; a contract written against one form cannot be served by
 // the other. Checked as text so a stray 'mcp' path in a description is caught too.
 for (const tool of schema.tools) {

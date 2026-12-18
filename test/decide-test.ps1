@@ -245,6 +245,20 @@ Assert-Bool 'the elevated helper reports L4' (Get-WpmDecisionLevel @{ channel = 
 Assert-Bool 'launch reports L1' (Get-WpmDecisionLevel @{ channel = 'launch'; tier = 'takeover' }) '1'
 Assert-Bool 'a refusal reports no level' (Get-WpmDecisionLevel @{ channel = 'refuse'; tier = 'none' }) '0'
 
+'--- S-02 focus drift ---'
+
+# The comparison is only meaningful when both readings have a focus hwnd. An empty reading is UNKNOWN,
+# not "moved": refusing on it would turn "cannot measure" into a false accusation.
+$same = Test-WpmFocusDrift @{ focusHwnd = '111' } @{ focusHwnd = '111' }
+Assert-Bool 'same focus is not drift' ($same.moved -eq $false) 'True'
+Assert-Bool 'same focus is known' ($same.known -eq $true) 'True'
+$moved = Test-WpmFocusDrift @{ focusHwnd = '111' } @{ focusHwnd = '222' }
+Assert-Bool 'a different focus hwnd is drift' ($moved.moved -eq $true) 'True'
+$unknown = Test-WpmFocusDrift @{ focusHwnd = '' } @{ focusHwnd = '222' }
+Assert-Bool 'an empty arming focus is unknown, not drift' (($unknown.moved -eq $false) -and ($unknown.known -eq $false)) 'True'
+$nullArm = Test-WpmFocusDrift $null @{ focusHwnd = '222' }
+Assert-Bool 'a missing arming entry is unknown' (($nullArm.moved -eq $false) -and ($nullArm.known -eq $false)) 'True'
+
 ''
 "decide-test: $script:pass passed, $script:fail failed"
 if ($script:fail -gt 0) { exit 1 }

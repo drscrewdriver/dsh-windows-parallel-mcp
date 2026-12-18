@@ -20,9 +20,9 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | 层 | 出处 | 数量 | 语义 |
 |---|---|---|---|
 | 决定层 | `src/engine/decide.ps1` 的 `$WpmRefusals` + 宿主 `lib/index.js` 的跨层护栏 | 20 | 动作**在执行之前**被合法否决，目标本身没被碰过 |
-| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝）；0.33.0 起增补安全桌面探测（`needs_human`） | 13 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
+| 运行时失败层 | `src/engine/engine.ps1` 执行/回还段；0.11.0 起增补 `lib/engine.js`（宿主 JS 半的 worker 生命周期拒绝）；0.33.0 起增补安全桌面探测（`needs_human`） | 14 | 决定说「能做」，做的过程中通道炸了、回还没成、**被所有者/宿主中断**，调用里引用的上一代产物**已经不存在了**，或 **worker 本身已被宿主放弃重启** |
 
-两层的 20 + 13 = 33 个码是**活着的**契约。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
+两层的 20 + 14 = 34 个码是**活着的**契约（0.39.0 的 `repeat-blocked` 归运行时层）。另有 1 个**已退役**的码（`retired` 层）只为读旧日志保留，
 不参与决策、不会被新调用返回——它不算第三层，所以不进上表的数量。
 
 混在一起会让人以为「这 18 个码都是设计好的分支」，实际 `action_failed` 与 `restore_failed` 是**兜底**：
@@ -88,6 +88,12 @@ R2′ 把「拒绝」当成本产品的**正常结果**（`engine.ps1` 首段注
 | `approval_unavailable` | `lib/approval.js`：宿主没有 approval 缝且 `requireSystemInputApproval`（默认开）为真；或请求结算为 `cancelled`/`unavailable`；或 MCP 投影下 `mcpSystemInput` 非 `allow` | **没人能同意**，所以不放行。关闭该设置可以无人值守运行，但审计记 `unapproved=true`——沉默不是同意 | 用 L2/L3/L4 完成这一步；或所有者关闭 `requireSystemInputApproval` 并接受「这次是无人批准的」；MCP 形态可设 `WPM_MCP_SYSTEM_INPUT=allow` | **REAL** — `test/plugin-test.mjs`（无缝臂 + cancelled 臂不落闩锁） |
 | `mouse_inject_unavailable` | `lib/index.js` 前 worker 闸：`mouseInjectAllowed`／`policy==='full'`／`takeover:true` 三者缺一 | 鼠标注入（`mouse` 的 down/up）是 L1 里最吵的原语，三个条件**互不隐含** | 补齐缺的那个条件（设置里开 `mouseInjectAllowed`、`policy` 提到 `full`、显式传 `takeover:true`）。**不会**降级成消息门点击——那等于回答了另一个问题 | **REAL** — `test/plugin-test.mjs`；`MOUSEEVENTF_*` 只允许出现在 `src/engine/mouse-inject.ps1`，由 `check-no-cursor-control` 强制 |
 | `app_consent_denied` | `lib/index.js` 前 worker 闸：`appConsentMode==='allowlist'` 下写面动作的目标 exe 既不在 `appConsentAllow`（精确、大小写折叠）也不是当前前台窗口；或目标识别不出来 | **逐应用同意**（默认 `off`，保持既有行为）。只读不受限——把读也拦下来会把白名单变成读的嘴套 | 由所有者把精确 exe 名加进 `appConsentAllow`，或把该窗切到前台。**识别不到 exe 一律拒绝**：「查不了」不得读成「允许」 | **REAL** — `test/plugin-test.mjs` |
+
+## 0.39.0 新增 1 码（S-03 运行时防重放）
+
+| 码 | 触发条件 | 语义 | 下一步动作 | 实测状态 |
+|---|---|---|---|---|
+| `repeat-blocked` | `engine.ps1`（S-03 运行时重复守卫：door 决策之后、真正派发之前） | 同一个已确认的 `click`（同名 `label`/`elementName` 解析到同一 UIA `RuntimeId`）在**同一 turn、同一 `hwnd`、同一 `snapId`** 下已经派发过一次，再次到达时拒绝，**零派发**；换新快照即放行 | 换一份新快照（新 `snapId`）再点，或显式传 `allowRepeat:true` 表示「确实要重复」（结果 `repeatForced=true`，audit 行 `forced:true`）。坐标点击、`type`、`key` 不纳入 | **REAL** — `test/repeat-test.ps1`：二次点击拒绝且按钮只收到一次、换快照放行、`allowRepeat` 放行并记 `repeatForced`、坐标点击不受影响 |
 
 ## 已退役
 

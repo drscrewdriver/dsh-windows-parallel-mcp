@@ -1,4 +1,4 @@
-function Get-WpmElementProperty {
+﻿function Get-WpmElementProperty {
   <#
     ONE ELEMENT, ONE PROPERTY, ONE LINE. The alternative in the contract is a snapshot: a 71-element
     frame is ~3.2k characters to answer "is the Save button enabled", and the answer is a word. This
@@ -68,6 +68,15 @@ function Get-WpmElementProperty {
   try {
     switch ($want) {
       'value' {
+        # A password field's value is not a property of the field that the caller may read. The
+        # message door already reports this as "the control reports a length but no text"; the UIA
+        # door has no such tell, so the check is explicit and runs BEFORE ValuePattern is read. The
+        # result is still ok:true: the read succeeded, and the answer is "not readable", not a refusal.
+        if (Test-WpmSecretControl $el) {
+          return @{ ok = $true; property = 'value'; value = $null; masked = $true
+            note = 'this control is a password/secret field; its value is not readable'
+            resolvedBy = $resolvedBy }
+        }
         # The UIA ValuePattern is the only read that returns what the control CONTAINS. A control
         # without it (a Button, a Pane) has no value, and saying so is the answer -- not an empty
         # string, which would read as "the field is empty".
@@ -125,4 +134,30 @@ function Get-WpmElementProperty {
     # element it meant (name/controlType) without a second call.
     element = if ($row) { @{ label = $row.label; name = $row.name; controlType = $row.controlType; automationId = $row.automationId } } else { $null }
   }
+}
+
+function Test-WpmSecretControl {
+  <#
+    Is this element a password/secret field whose value must never enter a result?
+
+    THREE SIGNALS, because no single one covers the providers measured so far:
+      IsPassword    the UIA contract; a provider that implements it is the strongest signal.
+      Name          Win32/WPF password controls are usually named "Password"/"密码"/... even when the
+                    provider forgets IsPassword.
+      AutomationId  the same labels appear in automationId on frameworks that localize the Name.
+
+    THE FAILURE MODE IS ASYMMETRIC ON PURPOSE. A false positive hides a non-secret field's value (the
+    caller gets null + masked and can name the control directly with a coordinate path); a false
+    negative writes a real password into the tool result, the model context and the session log. So
+    every read below is wrapped: a provider that throws on IsPassword is not allowed to break the
+    property read, and the name/automationId check still runs. Only a positive signal masks.
+  #>
+  param([object]$Element)
+  if (-not $Element) { return $false }
+  try { if ([bool]$Element.Current.IsPassword) { return $true } } catch { }
+  $pattern = 'password|passcode|passwd|密码|口令|密碼|パスワード'
+  $name = ''; $aid = ''
+  try { $name = [string]$Element.Current.Name } catch { }
+  try { $aid = [string]$Element.Current.AutomationId } catch { }
+  return (($name -match $pattern) -or ($aid -match $pattern))
 }

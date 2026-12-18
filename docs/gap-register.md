@@ -8,6 +8,9 @@
 >
 > Repositories: `WPM` = `dsh-windows-parallel-mcp`, `BCD` = `dsh-browser-cdp`.
 > Chinese edition: [gap-register.zh.md](gap-register.zh.md).
+>
+> External-reference hardening candidates that are **not** register rows (SkyDive, 2026-12-17) are
+> recorded separately in [skydive-reference.md](skydive-reference.md), with the speed-position note.
 
 ## Register
 

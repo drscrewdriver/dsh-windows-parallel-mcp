@@ -188,6 +188,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -TakeoverArmMs ([int](Get-Arg $req 'takeoverArmMs' 800)) `
           -TurnKey ([string](Get-Arg $req 'turnKey' '')) `
           -TurnStep ([int](Get-Arg $req 'turnStep' 0)) `
+          -AllowRepeat:([bool](Get-Arg $req 'allowRepeat' $false)) `
           -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
@@ -315,9 +316,34 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         }
         $completed = @()
         $refusedAt = $null
+        $stoppedAt = $null
+        $condition = $null
+        $conditionFailed = $false
         $idx = 0
         foreach ($step in $steps) {
           $sat = [string](Get-Arg $step 'action' '')
+          # S-04: a step may carry a precondition (`when`) and a postcondition (`expect`), each a
+          # single element probe on the step's own target window (TimeoutMs 0: one read, no polling).
+          # The probe is the same Get-WpmFacts walk the wait action and the acting actions use, so
+          # "present/enabled" means the same thing everywhere. A condition that does not hold is an
+          # ANSWER about the world, not a refusal code: ok=false with refusal='' and no next step.
+          $condHwnd = [IntPtr]::Zero
+          $parsedHwnd = [long]0
+          if ([long]::TryParse([string](Get-Arg $step 'hwnd' '0'), [ref]$parsedHwnd)) { $condHwnd = [IntPtr]$parsedHwnd }
+          $testCondition = {
+            param($cond)
+            if ($null -eq $cond) { return $true }
+            $cname = [string](Get-Arg $cond 'elementName' '')
+            if (-not $cname) { return $false }
+            $cstate = [string](Get-Arg $cond 'state' 'exists')
+            $probe = Wait-WpmCondition -Hwnd $condHwnd -Condition 'element' -ElementName $cname -State $cstate -TimeoutMs 0
+            return [bool]$probe.ok
+          }
+          $when = Get-Arg $step 'when' $null
+          if ($null -ne $when -and -not (& $testCondition $when)) {
+            $stoppedAt = $idx; $condition = 'when'; $conditionFailed = $true
+            break
+          }
           $sub = Invoke-WpmWorkerAction $step $sat
           $subResult = if ($null -ne $sub -and $sub.ContainsKey('result')) { $sub.result } else { @{} }
           $subCode = if ($subResult -is [hashtable] -and $subResult.ContainsKey('refusal')) { [string]$subResult.refusal } else { '' }
@@ -327,12 +353,24 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
             $refusedAt = @{ index = $idx; action = $sat; code = $subCode }
             break
           }
+          $expect = Get-Arg $step 'expect' $null
+          if ($null -ne $expect -and -not (& $testCondition $expect)) {
+            $stoppedAt = $idx; $condition = 'expect'; $conditionFailed = $true
+            break
+          }
           $idx++
         }
-        $batchOk = ($null -eq $refusedAt)
-        return @{ ok = $true; result = @{ ok = [bool]$batchOk; completed = @($completed);
-          refusedAt = $refusedAt; ranCount = @($completed).Count; requested = @($steps).Count;
-          detail = $(if ($batchOk) { "sequence: $($completed.Count)/$(@($steps).Count) step(s) ran" } else { "sequence stopped at step $($refusedAt.index) ($($refusedAt.action)) with code '$($refusedAt.code)'; $($completed.Count) step(s) ran and none were undone" }) } }
+        $batchOk = ($null -eq $refusedAt) -and (-not $conditionFailed)
+        $detail = if ($batchOk) {
+          "sequence: $($completed.Count)/$(@($steps).Count) step(s) ran"
+        } elseif ($conditionFailed) {
+          "sequence stopped at step $stoppedAt ($sat) because its '$condition' condition did not hold; $($completed.Count) step(s) ran and none were undone"
+        } else {
+          "sequence stopped at step $($refusedAt.index) ($($refusedAt.action)) with code '$($refusedAt.code)'; $($completed.Count) step(s) ran and none were undone"
+        }
+        return @{ ok = $true; result = @{ ok = [bool]$batchOk; refusal = ''; completed = @($completed);
+          refusedAt = $refusedAt; stoppedAt = $stoppedAt; condition = $condition;
+          ranCount = @($completed).Count; requested = @($steps).Count; detail = $detail } }
       }
       'target' {
         # 0.25.0: the per-application consent probe. The HOST cannot map a hwnd to an executable -- that

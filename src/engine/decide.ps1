@@ -117,6 +117,42 @@ function Get-WpmDecisionLevel {
   return 0
 }
 
+function Test-WpmFocusDrift {
+  <#
+    Did the keyboard focus move between ARMING and SEND?
+
+    WHY THIS IS A PURE FUNCTION. It is the one part of the L1 guard that can be wrong without touching a
+    desktop, and the engine's branch is hard to exercise deterministically. Keeping the comparison here
+    means the empty/equal/different cases are tested directly.
+
+    THE CALLER DECIDES WHETHER THE COMPARISON IS MEANINGFUL. If the target was not foreground at arming,
+    the takeover raise is SUPPOSED to move focus to the target; comparing the two readings would refuse
+    every legitimate injection that had to be raised. So the engine only calls this when the target was
+    already foreground at arming, and treats an empty focus hwnd as "unknown", never as "moved".
+  #>
+  param([hashtable]$AtArm, [hashtable]$AtSend)
+  if (-not $AtArm -or -not $AtSend) { return @{ moved = $false; known = $false; atArm = ''; atSend = '' } }
+  $a = [string]$AtArm.focusHwnd
+  $b = [string]$AtSend.focusHwnd
+  $known = (($a -ne '') -and ($b -ne ''))
+  return @{ moved = ($known -and ($a -ne $b)); known = $known; atArm = $a; atSend = $b }
+}
+
+function Get-WpmRepeatKey {
+  <#
+    S-03: the identity of one confirmed click for the runtime repeat guard.
+
+    PURE, so the key shape can be tested without a desktop. It is built from what the ENGINE
+    measured: the turn the host assigned, the target hwnd, the control's UIA RuntimeId, and the
+    action. An empty turnKey or RuntimeId yields '' (the guard is disabled for that call) --
+    neither an MCP call with no turn nor an element without a stable identity is guessed at.
+  #>
+  param([string]$TurnKey = '', [string]$Hwnd = '', [string]$RuntimeId = '', [string]$Action = 'click')
+  if (-not $TurnKey -or -not $RuntimeId) { return '' }
+  if (-not $Action) { $Action = 'click' }
+  return ($TurnKey + '|' + $Hwnd + '|' + $RuntimeId + '|' + $Action)
+}
+
 function New-WpmFacts {
   # Explicit constructor so a missing field is a compile-time-shaped mistake in review rather
   # than a silent $null that compares false and lands in the quiet branch.

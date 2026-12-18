@@ -155,6 +155,67 @@ try {
     if ($con) { try { Stop-Process -Id $con.Id -Force -ErrorAction SilentlyContinue } catch { } }
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
   }
+
+  # ---- S-02: focus drift between arming and send (0.39.0) ------------------------------------
+  # TWO ordinary TextBoxes in one form. A background timer sends one real Tab during the arming
+  # window, moving keyboard focus from the first box to the second. The engine must compare the
+  # focus hwnd captured before arming with the one measured at send time and refuse with
+  # keyinject_unavailable; neither box may receive a character. The normal arm confirms a stable
+  # focus still injects and reports focusControl + focusMoved=false|unknown.
+  $driftForm = New-Object System.Windows.Forms.Form
+  $driftForm.Text = 'wpm-inject-drift'
+  $driftForm.Width = 460; $driftForm.Height = 240
+  $driftForm.StartPosition = 'Manual'
+  $driftForm.Left = 140; $driftForm.Top = 140
+  $tb1 = New-Object System.Windows.Forms.TextBox
+  $tb1.Name = 'firstBox'; $tb1.TabIndex = 0
+  $tb1.Left = 20; $tb1.Top = 20; $tb1.Width = 400; $tb1.Text = ''
+  $tb2 = New-Object System.Windows.Forms.TextBox
+  $tb2.Name = 'secondBox'; $tb2.TabIndex = 1
+  $tb2.Left = 20; $tb2.Top = 70; $tb2.Width = 400; $tb2.Text = ''
+  [void]$driftForm.Controls.Add($tb1)
+  [void]$driftForm.Controls.Add($tb2)
+  $driftForm.Show()
+  [System.Windows.Forms.Application]::DoEvents()
+  Start-Sleep -Milliseconds 300
+  $driftHwnd = [string]$driftForm.Handle
+  [void][WpmWin]::RestoreForeground([IntPtr][int64]$driftHwnd)
+  Start-Sleep -Milliseconds 200
+  [void]$tb1.Focus()
+  [System.Windows.Forms.Application]::DoEvents()
+  Start-Sleep -Milliseconds 100
+  $dfg = Test-WpmTargetForeground -Hwnd $driftHwnd
+  if (-not $dfg.ok) {
+    Skip 'S-02 focus drift (key)' ('could not make the drift form the foreground (foreground=' + [string]$dfg.foreground + ')')
+  } else {
+    $tabThread = New-Object System.Threading.Thread([System.Threading.ThreadStart] {
+      Start-Sleep -Milliseconds 700
+      try { [System.Windows.Forms.SendKeys]::SendWait('{TAB}') } catch { }
+    })
+    $tabThread.IsBackground = $true
+    $tabThread.Start()
+    $dr = Invoke-WpmAction -Hwnd $driftHwnd -Action 'key' -KeyName 'A' -Takeover -KeyInject -TakeoverMaxMs 5000 `
+      -TakeoverArmMs 1500 -Policy 'full' -RequiredLevel 1
+    [void]$tabThread.Join(2000)
+    [System.Windows.Forms.Application]::DoEvents()
+    Ok 'S-02: focus moved between arming and send is refused with keyinject_unavailable' ([string]$dr['refusal'] -eq 'keyinject_unavailable') ([string]$dr['refusal'] + ' ' + [string]$dr['reason'])
+    Ok 'S-02: the refusal reason names both focus hwnds' (([string]$dr['reason'] -match 'focus moved between arming and send') -and ([string]$dr['reason'] -match ' -> ')) ([string]$dr['reason'])
+    Ok 'S-02: neither TextBox received a character on drift' (([string]$tb1.Text -eq '') -and ([string]$tb2.Text -eq '')) ('first="' + $tb1.Text + '" second="' + $tb2.Text + '"')
+
+    # normal arm: no Tab, focus stable -> the key is injected and the result reports focusControl
+    [void]$tb1.Focus()
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 150
+    $nr = Invoke-WpmAction -Hwnd $driftHwnd -Action 'key' -KeyName 'B' -Takeover -KeyInject -TakeoverMaxMs 5000 `
+      -TakeoverArmMs 300 -Policy 'full' -RequiredLevel 1
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 150
+    Ok 'S-02: a stable focus still injects the key' ($nr['ok'] -eq $true -and [string]$nr['refusal'] -eq '') ([string]$nr['refusal'] + ' ' + [string]$nr['reason'])
+    Ok 'S-02: the result reports focusControl' (-not [string]::IsNullOrEmpty([string]$nr['focusControl'])) ([string]$nr['focusControl'])
+    Ok 'S-02: detail reports focusMoved=false|unknown' ([string]$nr['detail'] -match 'focusMoved=(false|unknown)') ([string]$nr['detail'])
+    Ok 'S-02: the first TextBox received the injected character' ([string]$tb1.Text -eq 'b') ('first="' + $tb1.Text + '" second="' + $tb2.Text + '"')
+  }
+  try { $driftForm.Close() } catch { }
 } finally {
   foreach ($f in @($a.form, $b.form)) { if ($f) { try { $f.Close() } catch { } } }
 }

@@ -6,6 +6,9 @@
 >
 > 仓库：`WPM` = `dsh-windows-parallel-mcp`，`BCD` = `dsh-browser-cdp`。
 > 英文版：[gap-register.md](gap-register.md)。
+>
+> 不属于登记册行的外源加固候选（SkyDive，2026-12-17）另见
+> [skydive-reference.zh.md](skydive-reference.zh.md)，含速度定位。
 
 ## 登记册
 

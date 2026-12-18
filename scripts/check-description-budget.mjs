@@ -196,7 +196,7 @@ for (const m of missingPreCall) console.log('    MISSING ' + m);
 // as a set so a dropped code, a duplicate, or a surprise code all fail. This is what makes deleting
 // the resident names safe: the shared list is still enforced against the on-demand contract text.
 const referenceBlock = referenceText.split('REFUSAL CODES:\n')[1]?.split('\nNOTES:')[0] ?? '';
-const referenceCodes = [...referenceBlock.matchAll(/^- ([a-z_]+): /gm)].map((match) => match[1]);
+const referenceCodes = [...referenceBlock.matchAll(/^- ([a-z_-]+): /gm)].map((match) => match[1]);
 const referenceSet = new Set(referenceCodes);
 const missingReference = [];
 for (const code of REFUSAL_CODES) if (!referenceSet.has(code)) missingReference.push(`reference refusal code: ${code}`);

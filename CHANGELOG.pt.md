@@ -2,6 +2,8 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · **Português** · [Русский](CHANGELOG.ru.md)
 
+## [Unreleased]
+
 ## 0.38.0 — 2026-12-17
 
 **Real host CUA coexistence for DSH 0.3.0-rc.3+, with the resident guidance slimmed to a measured 8,652c total.**
