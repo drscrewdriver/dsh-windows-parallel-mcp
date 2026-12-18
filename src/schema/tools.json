@@ -2419,14 +2419,15 @@
     },
     {
       "id": "get-no-selector",
-      "mode": "decision",
+      "mode": "engine",
       "tool": "wpm_get",
-      "facts": {
+      "args": {
         "hwnd": "$liveHwnd",
-        "requiredLevel": 4
+        "label": 0,
+        "elementName": ""
       },
       "expect": "invalid_argument",
-      "note": "get needs a label or an elementName; without either the request does not identify an element. The branch is asserted here as a pure function of the request, which is where the check lives (lib/index.js and element.ps1 both refuse it before any read)."
+      "note": "get needs a label or an elementName; without either the request does not identify an element. The check lives in element.ps1's Get-WpmElementProperty (and lib/index.js refuses it before the worker request), not in the door table, so the case is engine-mode and drives the real validator through the same dispatch worker.ps1 uses."
     },
     {
       "id": "get-stale-label",
@@ -2442,14 +2443,15 @@
     },
     {
       "id": "wait-bad-condition",
-      "mode": "decision",
+      "mode": "engine",
       "tool": "wpm_wait",
-      "facts": {
+      "args": {
         "hwnd": "$liveHwnd",
-        "requiredLevel": 4
+        "condition": "wpmNoSuchCondition_2047",
+        "timeoutMs": 1
       },
       "expect": "invalid_argument",
-      "note": "An unknown condition name is invalid_argument, never a default: silently waiting for something else would burn the whole timeout and answer a question nobody asked."
+      "note": "An unknown condition name is invalid_argument, never a default: silently waiting for something else would burn the whole timeout and answer a question nobody asked. The check lives in wait.ps1's Wait-WpmCondition, not in the door table, so the case is engine-mode and drives the real validator through the same dispatch worker.ps1 uses."
     },
     {
       "id": "wait-ambiguous-name",
@@ -2470,12 +2472,12 @@
       "tool": "wpm_handoff",
       "facts": {
         "action": "handoff",
-        "op": "hold",
+        "hwnd": "$liveHwnd",
         "policy": "readonly",
         "requiredLevel": 2
       },
       "expect": "policy_denied",
-      "note": "The lease is graded as a WRITE (hold/release = L2), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable."
+      "note": "The lease is graded as a WRITE (hold/release = L2 per levelFor), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable. The hwnd is only there to clear the table's no-target check; the graded cost lives in the host's levelFor table, so the decision arm asserts the ceiling, not the op."
     }
   ],
   "mcpReference": {

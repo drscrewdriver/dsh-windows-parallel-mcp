@@ -78,6 +78,10 @@ if (-not $NoDesktop) {
 } else {
   'no-desktop mode: the WinForms target is NOT started and engine-mode cases are skipped.'
   '  Run without -NoDesktop (or via npm run test:refusals) when the desktop is free.'
+  # Decision arms are pure-function calls; the hwnd they carry is data, not a target. '1' is a
+  # non-window handle: non-empty (so the table's no_hwnd check cannot mask the branch a case
+  # names) and never real (so a pure arm can never touch a window it was not given).
+  $ctx.liveHwnd = '1'
 }
 
 # A live window that is NOT the target, for the cases that only need "some window exists": the
@@ -117,6 +121,10 @@ function New-CaseFacts([object]$factsSpec) {
     policy = 'Policy'; requiredLevel = 'RequiredLevel'
     lastInputAgeMs = 'LastInputAgeMs'; policyIdleMs = 'PolicyIdleMs'; forceUserActive = 'ForceUserActive'
     appLaunchAllowed = 'AppLaunchAllowed'; appLaunchAllow = 'AppLaunchAllow'; launchTarget = 'LaunchTarget'
+    # 0.39.0: the ambiguity facts the 0.26.0 two-pass scan measures. They were already in the
+    # constructor and in tools.json's decision cases but NOT in this map, so the two ambiguous-name
+    # cases threw 'unknown facts field' -- the exact R3 failure mode the comment above warns about.
+    ambiguousTarget = 'AmbiguousTarget'; ambiguousCount = 'AmbiguousCount'
   }
   $splat = @{}
   foreach ($k in $factsSpec.PSObject.Properties.Name) {
@@ -190,6 +198,29 @@ function Invoke-Case([object]$case) {
           } else {
             $r = Invoke-WpmAction @common -Action snapshot
           }
+        } elseif ($tool -eq 'wpm_get') {
+          # The worker dispatches get DIRECTLY to Get-WpmElementProperty (worker.ps1), not through
+          # Invoke-WpmAction: a property read has no door question to answer. The runner mirrors that
+          # dispatch one-for-one, or it would test a different call than the schema documents.
+          $prop = Get-CaseArg $ca 'property'
+          if ($null -eq $prop) { $prop = 'value' }
+          # [IntPtr][long] exactly as worker.ps1 converts it: the two direct dispatches take a
+          # real IntPtr, and the runner's hwnd string must cross the same boundary the worker's
+          # request does.
+          $r = Get-WpmElementProperty -Hwnd ([IntPtr][long]$hwnd) `
+            -Label ([int](Get-CaseArg $ca 'label')) -ElementName ([string](Get-CaseArg $ca 'elementName')) `
+            -SnapId ([string](Get-CaseArg $ca 'snapId')) -Property ([string]$prop)
+        } elseif ($tool -eq 'wpm_wait') {
+          # Same mirror for wait: worker.ps1 calls Wait-WpmCondition directly (a timeout is an
+          # answer, not a refusal), so the bad-condition case has to reach the real validator here.
+          $cond = Get-CaseArg $ca 'condition'
+          if ($null -eq $cond) { $cond = 'element' }
+          $tm = Get-CaseArg $ca 'timeoutMs'
+          if ($null -eq $tm) { $tm = 3000 }
+          $r = Wait-WpmCondition -Hwnd ([IntPtr][long]$hwnd) -Condition ([string]$cond) `
+            -ElementName ([string](Get-CaseArg $ca 'elementName')) -State ([string](Get-CaseArg $ca 'state')) `
+            -TitleContains ([string](Get-CaseArg $ca 'titleContains')) `
+            -IdleMs ([int](Get-CaseArg $ca 'idleMs')) -TimeoutMs ([int]$tm)
         } elseif ($tool -eq 'wpm_screenshot') {
           $mw = Get-CaseArg $ca 'maxWidth'
           if ($null -ne $mw) {
@@ -299,7 +330,21 @@ foreach ($case in $schema.refusalCases) {
   $got = ''
   try {
     $res = Invoke-Case $case
-    if ($null -eq $res) { $got = '<null result>' } else { $got = [string]$res.refusal }
+    if ($null -eq $res) {
+      $got = '<null result>'
+    } else {
+      # The Invoke-WpmAction actions answer in `refusal`; the direct worker dispatches (get/wait)
+      # answer in `code` -- the host half (lib/index.js) already maps one to the other, and the
+      # runner reads both, so a mapped case measures the same code the caller would see. The
+      # results are HASHTABLES: member access under StrictMode throws on a missing key, and
+      # PSObject.Properties does not list stored entries, so the check is ContainsKey + indexer.
+      if ($res -is [System.Collections.Hashtable]) {
+        if ($res.ContainsKey('refusal') -and $res['refusal']) { $got = [string]$res['refusal'] }
+        elseif ($res.ContainsKey('code') -and $res['code']) { $got = [string]$res['code'] }
+      } else {
+        $got = [string]$res.refusal
+      }
+    }
   } catch {
     $got = '<threw: ' + $_.Exception.Message + '>'
   }
