@@ -36,6 +36,29 @@ jobs:
         continue-on-error: true
         run: npm install --no-save --no-audit --no-fund @deepseek-ai/schemastery@3
 
+      # Segment 0: the minimal worker round-trip. Spawns the PowerShell worker
+      # through WorkerClient and issues one ping, with wall-clock markers around
+      # it. If this hangs, the engine worker never answers on a runner session;
+      # if it passes, the hang is later in each suite's own body.
+      - name: 段0 worker ping 探针
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          echo "SEG0 before $(date -u +%T)"
+          node --input-type=module -e "
+            import { WorkerClient } from './lib/engine.js';
+            const c = new WorkerClient({});
+            const t0 = Date.now();
+            const r = await Promise.race([
+              c.request({ action: 'ping', payload: 'probe' }),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('SEG0 ping no answer in 60s')), 60000)),
+            ]);
+            console.log('SEG0 ping ok in', Date.now() - t0, 'ms ->', JSON.stringify(r).slice(0, 200));
+            await c.dispose();
+            process.exit(0);
+          " 2>&1 || echo "SEG0 FAILED rc=$?"
+          echo "SEG0 after $(date -u +%T)"
+
       # Segment 1: check.mjs DIRECT (no npm wrapper). If this never prints its
       # own first line, the hang is inside check.mjs or its first child.
       - name: 段1 直跑 check.mjs
