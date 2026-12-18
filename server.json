@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "SkyDive-adjacent desktop hand: Windows quiet by default, macOS preview via CGEvent.",
-  "version": "0.40.0-rc.0",
+  "version": "0.40.0-rc.1",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.40.0-rc.0",
+      "version": "0.40.0-rc.1",
       "transport": {
         "type": "stdio"
       },

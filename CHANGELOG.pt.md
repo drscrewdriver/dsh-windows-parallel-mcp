@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · **Português** · [Русский](CHANGELOG.ru.md)
 
+## 0.40.0-rc.1 — 2026-12-18
+
+**SkyDive-adjacent by name, not by claim: the docs and package descriptions now say where wpm sits next to SkyDive.**
+
+- **README hook and neighbour section.** A top-of-page note for readers arriving from SkyDive, and a "SkyDive-adjacent — neighbours, not rivals" section: not affiliated, no shared code, the narrow guards borrowed from SkyDive's Windows work with docs/skydive-reference.md as evidence, and the different bets each project makes. English body synced to the nine translated READMEs.
+- **npm description and keywords.** package.json now opens with the adjacency (SkyDive as the macOS-first pilot, wpm as the model-agnostic execution hand beside it), records the macOS preview worker, and adds skydive / dsh-skydive / macos / macos-automation / cgevent keywords.
+- **DSH plugin row and MCP Registry entry.** dsh.plugin.json carries the same positioning; server.json stays within the Registry's 100-character description cap.
+- **No code change.** The engine, the refusal vocabulary and the tests are identical to 0.40.0-rc.0.
+
 ## 0.40.0-rc.0 — 2026-12-18
 
 **macOS preview, first slice: a partial second engine for the darwin host, behind the same WorkerClient and the same refusal vocabulary.**
