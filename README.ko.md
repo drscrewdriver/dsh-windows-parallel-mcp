@@ -16,9 +16,9 @@ HUD that can stop it three ways. Everywhere else it refuses, with a code and a r
 silence: every refusal carries a code from a closed set of seventeen and the next step.
 
 > **Born next to SkyDive.** [`dsh-skydive`](https://github.com/Verisw/dsh-skydive) is the macOS-first pilot that
-> put DSH-native desktop flow on the map, and wpm is a computer use deeply shaped by it — the same idea that
-> an agent should drive real windows through the host, carried to the model-agnostic side: Windows first, and
-> since 0.40.0 with a macOS preview of its own. Not affiliated with SkyDive.
+> put DSH-native desktop flow on the map, and wpm is a computer use deeply shaped by it — quick-reaction paths
+> tuned after SkyDive, the same idea that an agent should drive real windows through the host, carried to the
+> model-agnostic side: Windows first, and since 0.40.0 with a macOS preview of its own. Not affiliated with SkyDive.
 
 **It ships in two forms over one engine, and 0.8.0 did not replace the first one.** Inside DSH it is a
 plugin (`apply()` on the host half, PowerShell sidecar underneath). Outside it, the same package is an
@@ -1020,7 +1020,7 @@ point?" (`wpm_preview`) is field-by-field comparable with the browser side's pic
 table is the same table in both repositories (`docs/pick-contract.md` there, §7 of
 `docs/handoff-contract.md` here).
 
-## SkyDive-influenced — a computer use deeply shaped by SkyDive
+## SkyDive-influenced — a computer use deeply shaped by SkyDive, tuned for quick reactions
 
 [`dsh-skydive`](https://github.com/Verisw/dsh-skydive) (SkyDive) is the macOS-first DSH-native flow tool —
 a `cua_flow` tool with a planner, a closed instruction grammar, batching and per-step verification over the
@@ -1034,6 +1034,10 @@ that does not plan, acts at a point, and reports what it can prove.
   and `sequence` steps accept `when`/`expect` (the read-transient retry probe was measured and deliberately
   not adopted). The evidence, with file:line references, is in the internal
   [`docs/skydive-reference.md`](docs/skydive-reference.md).
+- **Quick reactions, tuned after SkyDive.** SkyDive's flow work is why wpm's answer path is built to be fast:
+  the quiet door is tried first (zero foreground change), the focus flash is bounded and self-reversing
+  (measured net return 15-95 ms), and a write is read back in the same round trip instead of costing a
+  second question. Speed here is not fewer checks — it is fewer round trips for the same checks.
 - **One idea, two desks.** SkyDive made DSH-native desktop flow real on macOS; wpm carries that idea to
   Windows — the quietest door, a read-back of every write, refusals that carry a code and a next step — and
   since 0.40.0 it has a macOS preview worker of its own: windows, monitors, status, text clipboard, launch,
