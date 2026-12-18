@@ -2,6 +2,19 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · **Français** · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.39.0-rc.1 — 2026-12-18
+
+**The five SkyDive-borrowed guards land: secret masking, focus-drift refusal, sequence when/expect, runtime repeat-blocked, sequence dryRun — plus the refusals runner repair they exposed.**
+
+- **[A] Secret control masking (S-01).** `IsPassword` is honoured on every read path: `get` (ValuePattern), `type` readback and the legacy channel report `readback=masked` instead of carrying text, and a `value` get on a masked control returns null with a note, never the secret. `test/secret-mask-test.ps1` (22 assertions) drives a real WPF PasswordBox fixture.
+- **[B] L1 focus drift refusal (S-02).** The synthetic-input path (`key`, `type keyInput:inject`) re-checks the target foreground AND the focus control at send time via `Test-WpmFocusDrift`; a moved focus is `keyinject_unavailable` with zero dispatched events, not a keystroke into the wrong box. The owner's original PR #2 review finding (plain Edit boxes after Ctrl+A) is guarded at the window level.
+- **[C] Per-step when/expect in sequence (S-04).** Each sequence step accepts optional `when`/`expect` element conditions, evaluated with a single element probe; an unmet `when` skips, a failed `expect` stops with `stoppedAt` + `condition` in the result. No screenshot polling (the borrowed `pulse` idea was measured out).
+- **[D] Runtime repeat-blocked (S-03).** The 35th refusal code: a repeated click on the same snapId-scoped element within the guard window is refused before dispatch; `allowRepeat: true` opts out explicitly; a 64-entry table bounds the memory. Turns the static `disposition: unsafe` advice into an enforced guard, closing the PR #4 review finding (acknowledged action replayed after a partial batch).
+- **[E] Sequence dryRun pre-flight (S-06).** `dryRun: true` walks the whole batch through the policy/door tables with `door: none` and reports `wouldRefuseAt` / `wouldRefuseCode` — a rehearsal that dispatches nothing. Plugin-side dryRun coverage: 6/6.
+- **[F] S-05 measured no.** Read-transient retry: a 3×50ms probe against real transient UIA read failures showed no improvement; no retry code was added (the no-retry rule for reads after input stands).
+- **[G] Refusals contract repair.** `test/refusals-test.ps1` runner was drifting from the case contract (missing `ambiguousTarget`/`op` fact mappings, no `wpm_get`/`wpm_wait` engine mapping, StrictMode hashtable reads). 53/53 now pass; two CRLF-contaminated files (`test/keyinject-test.ps1`, `scripts/lib/refusal-codes.mjs`) normalized back to LF; refusal cases moved into `src/schema/tools.json` so the contract and the runner read one source.
+- **[H] CI-runner capture tolerance.** Some windows-latest runners refuse every GDI screen capture (CopyFromScreen "The handle is invalid"); the same tree passes on other runners (v0.38.0 run #50012924787 vs the rc.1 run). plugin-test, mcp-stdio and mcp-bridge now report that as a named SKIP with the engine refusal attached; the projection and transport assertions still fail on every non-environmental regression, and all three pass unchanged when the capture works.
+
 ## [Unreleased]
 
 ## 0.38.0 — 2026-12-17

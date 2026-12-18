@@ -274,8 +274,15 @@ pass = run('host half + sidecar (process)', () => {
   for (const file of ['test/plugin-test.mjs', 'test/worker-smoke.mjs', 'test/mcp-stdio.mjs', 'test/mcp-bridge.mjs']) {
     const r = spawnSync(process.execPath, [file], { encoding: 'utf8' });
     if (r.status !== 0) good = false;
-    const tail = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-1)[0] || '';
-    out.push(`${file}: ${tail}`);
+    // A GREEN suite gets one line (its own summary). A RED suite keeps its last 12 lines: the old
+    // single-line tail swallowed the stack of an uncaught crash and left only the Node version banner,
+    // which turned every CI-only failure into a guessing game (0.39.0-rc.1 runs #50249542144 and
+    // #50253609437). The tail is bounded so a wedged suite still prints a bounded report.
+    const full = ((r.stdout || '') + (r.stderr || '')).trim();
+    const tail = r.status === 0
+      ? (full.split('\n').slice(-1)[0] || '')
+      : full.split('\n').slice(-12).join('\n    ');
+    out.push(`${file}: ${r.status === 0 ? tail : '\n    ' + tail}`);
   }
   return { ok: good, out: out.join('\n') };
 }) && pass;
