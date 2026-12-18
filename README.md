@@ -41,7 +41,8 @@ The same `wpm` tool and the same `wpm-mcp` stdio server now start a second, **pa
 host is macOS. It is a Node worker (`src/engine/darwin/`) behind the identical JSON-line protocol and
 the identical `WorkerClient` — same FIFO, same deadlines, same bounded restarts, same refusal vocabulary
 — so the host half does not need to know which engine answered. What differs is what macOS can honestly
-offer:
+offer. A longer reference — the permission matrix, the coordinate systems and the Windows/macOS
+philosophy — is in [`docs/macos.md`](docs/macos.md) (internal, not shipped):
 
 | action | darwin preview | how |
 |---|---|---|
