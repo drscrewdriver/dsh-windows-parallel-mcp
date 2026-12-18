@@ -1,0 +1,14 @@
+// type.jxa — literal text through System Events keystroke.
+//
+// WHY NOT CGEventKeyboardSetUnicodeString: that call takes a pointer to a UniChar buffer, and how
+// the JXA bridge marshals a JavaScript string into that pointer is not a contract. System Events'
+// keystroke takes the string itself and handles non-ASCII text. The price is a second TCC grant
+// (Automation -> System Events), which the worker reports as a refusal rather than hiding.
+function run(argv) {
+  var p = JSON.parse(argv[0]);
+  var text = String(p.text === undefined || p.text === null ? '' : p.text);
+  if (text.length === 0) throw new Error('type needs non-empty text');
+  var se = Application('System Events');
+  se.keystroke(text);
+  return JSON.stringify({ ok: true, chars: text.length });
+}

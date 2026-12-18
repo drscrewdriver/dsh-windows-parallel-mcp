@@ -1,0 +1,20 @@
+// key.jxa — one key down, up, or a full press through CGEventPost, with CGEvent flags for modifiers.
+// argv[0] = {"keycode":36,"flags":1048576,"direction":"press"|"down"|"up"}
+ObjC.import('Cocoa');
+
+function run(argv) {
+  var p = JSON.parse(argv[0]);
+  var code = Number(p.keycode);
+  var flags = Number(p.flags || 0);
+  if (p.direction !== 'up') {
+    var down = $.CGEventCreateKeyboardEvent(null, code, true);
+    if (flags) $.CGEventSetFlags(down, flags);
+    $.CGEventPost($.kCGHIDEventTap, down);
+  }
+  if (p.direction !== 'down') {
+    var up = $.CGEventCreateKeyboardEvent(null, code, false);
+    if (flags) $.CGEventSetFlags(up, flags);
+    $.CGEventPost($.kCGHIDEventTap, up);
+  }
+  return JSON.stringify({ ok: true });
+}

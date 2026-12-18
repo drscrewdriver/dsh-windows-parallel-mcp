@@ -1,0 +1,23 @@
+// info.jxa — macOS permission state and the frontmost application. Read-only: asking here never
+// raises a TCC prompt (AXIsProcessTrusted reads the grant; it does not request one).
+ObjC.import('Cocoa');
+ObjC.import('ApplicationServices');
+
+function run() {
+  var out = { accessibility: false, screenRecording: false, frontmost: null };
+  try { out.accessibility = !!$.AXIsProcessTrusted(); } catch (e) { out.errorAccessibility = String(e); }
+  try { out.screenRecording = !!$.CGPreflightScreenCaptureAccess(); } catch (e) { out.errorScreenRecording = String(e); }
+  try {
+    var app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (app) {
+      var name = ObjC.unwrap(app.localizedName);
+      var bundle = ObjC.unwrap(app.bundleIdentifier);
+      out.frontmost = {
+        name: name === undefined || name === null ? '' : String(name),
+        bundle: bundle === undefined || bundle === null ? '' : String(bundle),
+        pid: Number(app.processIdentifier)
+      };
+    }
+  } catch (e) { out.errorFrontmost = String(e); }
+  return JSON.stringify(out);
+}

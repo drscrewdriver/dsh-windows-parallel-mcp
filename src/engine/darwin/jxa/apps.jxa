@@ -1,0 +1,19 @@
+// apps.jxa — running GUI applications, so `launch` can report the pid of what it just started.
+ObjC.import('AppKit');
+
+function run() {
+  var apps = $.NSWorkspace.sharedWorkspace.runningApplications;
+  var n = Number(apps.count);
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    var a = apps.objectAtIndex(i);
+    var name = ObjC.unwrap(a.localizedName);
+    var bundle = ObjC.unwrap(a.bundleIdentifier);
+    out.push({
+      name: name === undefined || name === null ? '' : String(name),
+      bundle: bundle === undefined || bundle === null ? '' : String(bundle),
+      pid: Number(a.processIdentifier)
+    });
+  }
+  return JSON.stringify(out);
+}

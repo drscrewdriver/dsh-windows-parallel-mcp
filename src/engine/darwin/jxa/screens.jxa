@@ -1,0 +1,20 @@
+// screens.jxa — every NSScreen frame (AppKit bottom-left origin, points) and its backing scale.
+// The conversion to the top-left origin CGWindowList and CGEvent use happens in actions.mjs, where
+// it can be unit-tested without a Mac.
+ObjC.import('AppKit');
+
+function run() {
+  var screens = $.NSScreen.screens;
+  var n = Number(screens.count);
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    var s = screens.objectAtIndex(i);
+    var f = s.frame;
+    out.push({
+      x: Number(f.origin.x), y: Number(f.origin.y),
+      width: Number(f.size.width), height: Number(f.size.height),
+      scale: Number(s.backingScaleFactor)
+    });
+  }
+  return JSON.stringify(out);
+}

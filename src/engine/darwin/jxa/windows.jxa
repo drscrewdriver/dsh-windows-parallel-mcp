@@ -1,0 +1,45 @@
+// windows.jxa — on-screen, layer-0 windows in front-to-back order (the order CGWindowList returns).
+//
+// The key names are accepted in both spellings the bridge has been seen to produce ("kCGWindowNumber"
+// and "CGWindowNumber"): ObjC.deepUnwrap keeps the dictionary's own keys, and which spelling arrives
+// is not worth a failed launch. A window without a title is still listed — since macOS 10.15 the
+// title of another app's window is withheld until Screen Recording is granted, and dropping untitled
+// windows would turn a missing permission into an empty list.
+ObjC.import('Cocoa');
+
+function val(o, keys) {
+  for (var i = 0; i < keys.length; i++) {
+    if (o && o[keys[i]] !== undefined && o[keys[i]] !== null) return o[keys[i]];
+  }
+  return undefined;
+}
+function num(v, d) { var n = Number(v); return isFinite(n) ? n : d; }
+
+function run() {
+  var opt = $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements;
+  var raw = $.CGWindowListCopyWindowInfo(opt, $.kCGNullWindowID);
+  var list = ObjC.deepUnwrap(ObjC.cast(raw, 'NSArray')) || [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i] || {};
+    var layer = num(val(w, ['kCGWindowLayer', 'CGWindowLayer']), -1);
+    if (layer !== 0) continue;
+    var b = val(w, ['kCGWindowBounds', 'CGWindowBounds']) || {};
+    var bx = val(b, ['X', 'x']); var by = val(b, ['Y', 'y']);
+    var bw = val(b, ['Width', 'width']); var bh = val(b, ['Height', 'height']);
+    if (bx === undefined && b.origin) { bx = val(b.origin, ['x', 'X']); by = val(b.origin, ['y', 'Y']); }
+    if (bw === undefined && b.size) { bw = val(b.size, ['width', 'Width']); bh = val(b.size, ['height', 'Height']); }
+    var x = num(bx, 0), y = num(by, 0), wd = num(bw, 0), ht = num(bh, 0);
+    if (wd < 2 || ht < 2) continue;
+    out.push({
+      id: num(val(w, ['kCGWindowNumber', 'CGWindowNumber']), 0),
+      owner: String(val(w, ['kCGWindowOwnerName', 'CGWindowOwnerName']) || ''),
+      name: String(val(w, ['kCGWindowName', 'CGWindowName']) || ''),
+      pid: num(val(w, ['kCGWindowOwnerPID', 'CGWindowOwnerPID']), 0),
+      x: Math.round(x), y: Math.round(y), width: Math.round(wd), height: Math.round(ht),
+      layer: layer,
+      alpha: num(val(w, ['kCGWindowAlpha', 'CGWindowAlpha']), 1)
+    });
+  }
+  return JSON.stringify(out);
+}
