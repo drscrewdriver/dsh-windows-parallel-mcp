@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · **中文** · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.40.0-rc.0 — 2026-12-18
+
+**macOS preview, first slice: a partial second engine for the darwin host, behind the same WorkerClient and the same refusal vocabulary.**
+
+- **Darwin worker (`src/engine/darwin/`).** A Node sidecar speaking the same JSON-line protocol as worker.ps1. `WorkerClient` spawns Node when `platform === 'darwin'`, keeps the same FIFO, deadlines and bounded restarts, and refuses an action the preview does not implement with the new `platform_unsupported` code before spawning anything.
+- **Reads on macOS.** `status` reports the Accessibility and Screen Recording grants plus the frontmost app; `windows` lists on-screen CGWindowID windows; `monitors` converts NSScreen frames to the top-left origin; `clipboard` reads and writes text through pbpaste/pbcopy with a read-back; `screenshot` captures a window, the full screen or a region through screencapture and reports the image-pixels/points scale; `launch` uses `open` and polls for the pid and window.
+- **Actuation on macOS, takeover-tier only.** `click`, `hover`, `scroll`, `drag`, `mouse`, `key`, `type` post CGEvent input (System Events keystroke for literal text) and refuse with `takeover_unavailable` unless the call carries `takeover:true`. Accessibility is checked before any event, the point must be inside the target window and not covered by another process, and keyboard input requires the target's process to be frontmost.
+- **Refused on macOS.** `snapshot`, `preview`, `get`, `wait`, `focus`, `window`, `sequence`, `handoff` and the Windows-only overlay actions answer `platform_unsupported`; so do image clipboard, screenshot maxWidth/maxEdge/markRegion, type replace/caretPosition and click by label.
+- **Tests.** `test/darwin-engine.mjs`: 74 assertions driven on a Windows host with an injected runner, plus the real darwin worker over stdio for ping and elevation. The JXA snippets have NOT been exercised on a real macOS desktop; the README says so.
+- **Known limits.** No Accessibility-tree reader yet, no quiet door on macOS, no overlay/progress card/HUD, no elevated helper.
+
 ## 0.39.0 — 2026-12-18
 
 **Promoted from 0.39.0-rc.1: the five SkyDive-borrowed guards, the refusals runner repair, and a CI release gate that cannot hang.**
