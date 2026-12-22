@@ -3,7 +3,7 @@
   "name": "io.github.drscrewdriver/dsh-windows-parallel-mcp",
   "title": "Windows Parallel",
   "description": "SkyDive-influenced computer use: quick reactions tuned after SkyDive. Windows quiet, macOS preview.",
-  "version": "0.40.0-rc.3",
+  "version": "0.40.0",
   "repository": {
     "url": "https://github.com/drscrewdriver/dsh-windows-parallel-mcp",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-windows-parallel-mcp",
-      "version": "0.40.0-rc.3",
+      "version": "0.40.0",
       "transport": {
         "type": "stdio"
       },

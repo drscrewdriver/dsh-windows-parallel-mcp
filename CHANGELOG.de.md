@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · **Deutsch** · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.40.0 — 2026-12-22
+
+**Promoted from 0.40.0-rc.3: the macOS preview engine ships, the SkyDive positioning lands, and the card language is finally resolved at render time.**
+
+- **macOS preview (`src/engine/darwin/`, shipped).** A Node sidecar speaking the same JSON-line protocol as worker.ps1: `windows`, `monitors`, `status`, text `clipboard`, `launch`, `screenshot` and takeover-tier CGEvent input from the macOS built-ins; everything else refuses as `platform_unsupported`. No Accessibility-tree reader yet — the README says so.
+- **Card language is resolved at render time, not snapshotted.** The Host writes `<html lang>` only after the async bootstrap, so the module-evaluation-time snapshot was always empty and every card fell back to `en`. Each render site (`T`, `consequenceOf`, `descOf`, `policyLabel`) now calls `cardLang()` at call time; the candidate chain (DOM `<html lang>` -> `navigator.languages` -> `navigator.language` -> `en`) is unchanged.
+- **SkyDive positioning.** The READMEs (10 languages) and the package/plugin/server descriptions present wpm as a computer-use layer influenced by SkyDive, crediting the borrowed guard concepts. Docs only, no behaviour change.
+- **Gate repair.** The mcp-schema self-test copy now carries `src/engine`, so the darwin import resolves inside the mutation sandbox and all 6 mutations are detected again.
+
 ## 0.40.0-rc.3 — 2026-12-22
 
 **Card language is resolved at render time, not snapshotted at module evaluation.**
