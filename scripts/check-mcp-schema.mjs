@@ -23,9 +23,11 @@ import { dirname, join } from 'node:path';
 
 const SERVER = 'lib/mcp-server.mjs';
 const SCHEMA = 'src/schema/tools.json';
-/** What a copy needs to answer tools/list: the whole host half, the contract file, and the manifest the
- * server reads its own version from. No engine file, because this gate never performs an action. */
-const SHIP_DIRS = ['lib', 'src/schema'];
+/** What a copy needs to answer tools/list: the whole host half, the contract file, the manifest the
+ * server reads its own version from, and src/engine. lib/engine.js statically imports
+ * src/engine/darwin/capabilities.mjs (the 0.40.0 darwin preview), so a copy without it dies on import
+ * before it can answer anything — every mutation then "escapes" as a 20s timeout instead of being seen. */
+const SHIP_DIRS = ['lib', 'src/schema', 'src/engine'];
 const SHIP_FILES = [SERVER, SCHEMA, 'package.json'];
 
 const schema = JSON.parse(readFileSync(SCHEMA, 'utf8'));
