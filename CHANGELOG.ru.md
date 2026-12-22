@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · **Русский**
 
+## 0.40.0-rc.3 — 2026-12-22
+
+**Card language is resolved at render time, not snapshotted at module evaluation.**
+
+- **The fix.** The Host writes `<html lang>` only after the async bootstrap (`await bridge.read()`), so a module-evaluation-time snapshot of the language is taken before the Host's language is in the DOM. `client.js` cached that snapshot (`CARD_LANG`) and every card renderer read the cache, so cards could not reflect the Host's language and fell back to `en`. Now each render site (`T`, `consequenceOf`, `descOf`, `policyLabel`) calls `cardLang()` at call time. The candidate chain is unchanged: DOM `<html lang>` -> `navigator.languages` -> `navigator.language` -> `en`. The engine's own HUD locale (`resolveHudLocale`, Node `Intl`) is a separate pipeline and is untouched.
+- **SkyDive positioning credit.** The READMEs (10 languages) and the package/plugin/server descriptions present wpm as a computer-use layer influenced by SkyDive, crediting the borrowed guard concepts. Docs only, no behaviour change.
+
 ## 0.40.0-rc.2 — 2026-12-18
 
 **The darwin preview gets its reference: permissions, coordinate systems, work philosophy, and where the architecture goes next.**
