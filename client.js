@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
   var REPO_URL = "https://github.com/drscrewdriver/dsh-windows-parallel-mcp";
   var STAR_NS = "win-parallel";
   var STAR_GEN = "v4"; /* ladder:gen */
-  var STAR_VERSION = "0.40.0-rc.2"; /* ladder:ver */
+  var STAR_VERSION = "0.40.0-rc.3"; /* ladder:ver */
   var LANGS = ["zh", "en", "ja", "ko", "fr", "de", "it", "ru", "es", "pt"];
 
   // 三代共享：GitHub 单色 mark（octicon 轮廓，fill 随 currentColor）。
@@ -308,7 +308,8 @@ window.__ModuleLoader__.load({
       }
       return 'en';
     }
-    var CARD_LANG = cardLang();
+    // Language is a render-time fact: the Host writes <html lang> only after this module was
+    // evaluated. Never snapshot it here — every renderer calls cardLang() at call time.
 
     // 界面外壳文案。zh 与 en 是全量；其余 8 语回落到 en（宿主本身也只给 en 说明）。
     var TBL = {
@@ -351,7 +352,7 @@ window.__ModuleLoader__.load({
     };
 
     function T(key) {
-      var t = TBL[CARD_LANG] || TBL.en;
+      var t = TBL[cardLang()] || TBL.en;
       return (t && t[key]) || TBL.en[key] || '';
     }
 
@@ -386,7 +387,7 @@ window.__ModuleLoader__.load({
     };
 
     function consequenceOf(key) {
-      var c = CONSEQUENCE[CARD_LANG] || CONSEQUENCE.en;
+      var c = CONSEQUENCE[cardLang()] || CONSEQUENCE.en;
       return (c && c[key]) || '';
     }
 
@@ -422,7 +423,7 @@ window.__ModuleLoader__.load({
     };
 
     function descOf(field) {
-      if (CARD_LANG === 'zh' && DESC_ZH[field.key]) return DESC_ZH[field.key];
+      if (cardLang() === 'zh' && DESC_ZH[field.key]) return DESC_ZH[field.key];
       return field.description ? fmtDesc(field.description) : '';
     }
 
@@ -436,7 +437,7 @@ window.__ModuleLoader__.load({
       { value: 'quiet', zh: 'L3 · 后台窗口操作', en: 'L3 · background window ops' },
       { value: 'readonly', zh: 'L4 · 静默读取', en: 'L4 · silent reads' },
     ];
-    function policyLabel(o) { return o[CARD_LANG] || o.en; }
+    function policyLabel(o) { return o[cardLang()] || o.en; }
 
     function fmtDesc(text) {
       // 描述里有 markdown 反引号；按纯文本渲染即可（不引入 dangerouslySetInnerHTML）。
