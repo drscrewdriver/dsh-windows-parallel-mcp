@@ -36,8 +36,8 @@ const drag = tool('wpm_drag');
 const key = tool('wpm_key');
 
 ok('wpm_mouse is an L1 action', !!mouse && mouse.action === 'mouse' && mouse.level === 1);
-ok('  direction is exactly down|up (no implicit "click")',
-  !!mouse && JSON.stringify(mouse.inputSchema.properties.direction.enum) === '["down","up"]',
+ok('  direction is down|up plus explicit click (no implicit click)',
+  !!mouse && JSON.stringify(mouse.inputSchema.properties.direction.enum) === '["down","up","click"]',
   JSON.stringify(mouse?.inputSchema?.properties?.direction?.enum));
 ok('  the direction field promises down holds and up releases across calls',
   /down presses and holds/.test(mouse?.inputSchema?.properties?.direction?.description ?? '')
@@ -60,12 +60,15 @@ ok('wpm_key documents the same down/up-across-calls shape (parity of hold semant
 // B. The host half must not silently coerce a hold into a click, and must not downgrade the gate.
 // ---------------------------------------------------------------------------------------------
 const idx = read('lib/index.js');
-ok('host normalises direction to up|down only (anything else becomes down)',
-  /args\.direction === 'up' \? 'up' : 'down'/.test(idx));
+ok('host normalises direction to down|up|click only (anything else becomes down)',
+  /args\.direction === 'up' \? 'up' : args\.direction === 'click' \? 'click' : 'down'/.test(idx));
 ok('mouse gate requires switch AND full ceiling AND explicit takeover',
   /actionName === 'mouse' && \(!settings\.mouseInjectAllowed \|\| settings\.policy !== 'full' \|\| args\.takeover !== true\)/.test(idx));
 ok('mouse gate refuses rather than serving a message-door click',
   /refused rather than served by a window-message click/.test(idx));
+const workerPs = read('src/engine/worker.ps1');
+ok('worker forwards mouse x/y to the engine takeover primitive',
+  /-Action mouse `[\s\S]{0,120}-X \(\[int\]\(Get-Arg \$req 'x' -1\)\) -Y \(\[int\]\(Get-Arg \$req 'y' -1\)\)/.test(workerPs));
 ok('subagent sessions are fenced off from the loud path',
   /subagent/.test(mouse?.description ?? ''));
 
@@ -105,6 +108,24 @@ ok('a wrong foreground answers ok=false/sent=0 and names the reason',
   /ok = \$false; sent = 0/.test(mi) && /not the foreground window/.test(mi));
 ok('mouse injection is stateless: no held-button registry is written to disk',
   !/(Set-Content|Out-File|Add-Content|WriteAllText|Export-Csv)/.test(code));
+
+// ---------------------------------------------------------------------------------------------
+// D2. L1 gate/struct repair (candidate 0.40.1): a mouse takeover on a doorless modern window is
+//     real input just like keyInput:inject, its cursor must be positioned/restored, and the Win32
+//     INPUT struct must be its real size or SendInput rejects every event.
+// ---------------------------------------------------------------------------------------------
+const decide = read('src/engine/decide.ps1');
+ok('doorless mouse takeover is allowed through the input channel without keyInput',
+  /\$Facts\.takeoverRequested -and \(\$Facts\.keyInjectRequested -or \$Facts\.action -eq 'mouse'\) -and \$Facts\.factsMeasured/.test(decide));
+ok('mouse and click both expose forceUserActive in the public schema',
+  mouse?.inputSchema?.properties?.forceUserActive?.type === 'boolean'
+  && mouse?.inputSchema?.properties?.forceUserActive?.default === false
+  && tool('wpm_click')?.inputSchema?.properties?.forceUserActive?.type === 'boolean');
+ok('takeover positions the cursor for mouse as well as click',
+  /\$Action -eq 'click' -or \$Action -eq 'mouse'/.test(eng));
+ok('mouse injector INPUT struct has exactly type+mi (no pad fields)',
+  /public struct INPUT\s*\{\s*public uint type; public MOUSEINPUT mi;\s*\}/.test(code)
+  && !/public int pad0|public int pad1/.test(code));
 
 // ---------------------------------------------------------------------------------------------
 // E. Keyboard parity: the other held primitive documents that "up" must be sendable on its own,

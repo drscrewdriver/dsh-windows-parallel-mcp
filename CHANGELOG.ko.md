@@ -8,6 +8,17 @@
 
 - Raise `engines.dsh` and the `@deepseek-ai/dsh-tools` peer range to `>=0.1.7-0 <0.5.0-0` in both manifests, the lockfile and the install requirements. No runtime code changes.
 
+## Unreleased
+
+**L1 opt-in mouse / postClick candidate (merged from wip/wpm-0.40.1-mouse-optin-candidate).**
+
+- `decide.ps1`: a doorless/patternless non-terminal target now allows `mouse` to use the real-input channel without requiring `keyInput:'inject'`; the existing takeover/mouseInject gates remain separate.
+- `mouse-inject.ps1`: fixed the Win32 `INPUT` struct layout (removed extra `pad0`/`pad1`; 40 bytes on x64, 28 on x86) so `SendInput` no longer returns 0 with ERROR_INVALID_PARAMETER.
+- `engine.ps1`: `mouse` takeover now positions the cursor at x/y and restores it after the action; explicit `direction:'click'` performs one atomic press-and-release; focus is left on the clicked app while the cursor is still restored; schema exposes `forceUserActive` on `click` and `mouse` (recorded as forced in the audit).
+- `win.ps1`/`engine.ps1`/schema: opt-in `postClick:true` on message-door `click` uses `PostMessageW` for down/up and returns immediately, so a handler that opens a synchronous modal confirmation cannot block the sidecar; default stays synchronous `SendMessageW`.
+- Tests: `test/held-input.mjs` adds doorless-mouse, schema and INPUT-struct checks; `test/engine-coverage-test.ps1` asserts Marshal.SizeOf(INPUT) is 40/28.
+
+
 ## 0.40.0 — 2026-12-22
 
 **Promoted from 0.40.0-rc.3: the macOS preview engine ships, the SkyDive positioning lands, and the card language is finally resolved at render time.**

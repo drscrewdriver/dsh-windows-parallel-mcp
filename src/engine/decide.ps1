@@ -420,7 +420,9 @@ function Get-WpmChannelDecision {
 
   # A doorless, patternless NON-terminal target can also be driven by injection when explicitly asked:
   # the measured UWP/Chromium families sometimes expose neither door, and the keyboard is real input.
-  if ($Facts.takeoverRequested -and $Facts.keyInjectRequested -and $Facts.factsMeasured) {
+  # A mouse takeover is physical input too: it must not depend on the keyboard-inject flag merely
+  # because both consume the same engine input channel. The host already required mouseInjectAllowed.
+  if ($Facts.takeoverRequested -and ($Facts.keyInjectRequested -or $Facts.action -eq 'mouse') -and $Facts.factsMeasured) {
     return @{ channel = 'input'; tier = 'takeover'; needsRestore = $false; refusal = ''
       reason = 'no message door and no usable pattern; typing into the foreground target at the owner''s explicit request' }
   }

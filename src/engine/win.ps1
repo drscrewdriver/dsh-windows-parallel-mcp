@@ -402,6 +402,22 @@ public static class WpmWin
         return "ok|" + p.X + "," + p.Y;
     }
 
+    // Nonblocking message-door click: enqueue the two mouse messages with PostMessageW and return
+    // immediately. A button whose handler opens a synchronous modal confirmation (for example the
+    // Windows 11 Save dialog on an existing target) cannot finish its SendMessage handler until that
+    // inner loop is answered; posting lets the caller observe and answer the modal with a second
+    // click instead of timing out inside the first one. Delivery is reported-by-send, not readback.
+    public static string PostClick(IntPtr child, int screenX, int screenY)
+    {
+        POINT p = new POINT(); p.X = screenX; p.Y = screenY;
+        if (!ScreenToClient(child, ref p)) return "convert-failed";
+        IntPtr lp = (IntPtr)((p.Y * 0x10000) + (p.X & 0xFFFF));
+        if (!PostMessageW(child, 0x0201, (IntPtr)1, lp)) return "post-failed";
+        Thread.Sleep(30);
+        if (!PostMessageW(child, 0x0202, IntPtr.Zero, lp)) return "post-failed";
+        return "posted|" + p.X + "," + p.Y;
+    }
+
     // 0.25.0: the WHEEL message, for `scroll`. WM_MOUSEWHEEL carries SCREEN coordinates in lParam (the
     // one mouse message that does -- the button messages are client-relative), and its wParam holds the
     // delta in the HIGH word and the key state in the LOW word. Getting that backwards is the classic

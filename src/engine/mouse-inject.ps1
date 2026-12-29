@@ -43,9 +43,13 @@ public static class WpmMouseInject
     // INPUT is a union: the largest member decides the size. MOUSEINPUT is larger than KEYBDINPUT on
     // both bitnesses, and the explicit padding keeps cbSize correct without a C# union. Getting this
     // wrong is the classic 'SendInput returns 0, GetLastError says 87'.
+    // INPUT is a tagged union whose largest arm is MOUSEINPUT on both bitnesses. The old
+    // pad0/pad1 fields made Marshal.SizeOf(INPUT) 48 instead of the Win32 40 on x64 (36 vs 28
+    // on x86), so SendInput rejected every call with ERROR_INVALID_PARAMETER. type + mi is the
+    // exact layout (the compiler already pads the 4-byte type up to MOUSEINPUT's 8-byte alignment).
     [StructLayout(LayoutKind.Sequential)] public struct INPUT
     {
-        public uint type; public MOUSEINPUT mi; public int pad0; public int pad1;
+        public uint type; public MOUSEINPUT mi;
     }
 
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] inputs, int cbSize);
@@ -105,7 +109,10 @@ function Send-WpmMouseButton {
   param([IntPtr]$Hwnd, [string]$Button = 'left', [string]$Direction = 'down')
   $b = 1
   if ($Button -eq 'right') { $b = 2 } elseif ($Button -eq 'middle') { $b = 3 }
-  $up = ($Direction -eq 'up')
+  # SetCursorPos + read-back proves where the pointer is, not that the target app has processed the
+  # hover/hit-test yet. A short dwell before the foreground assertion keeps a real click from landing
+  # on the previous hover target; the assertion still runs immediately before SendInput.
+  if ($Direction -eq 'click') { Start-Sleep -Milliseconds 120 }
   $fgRoot = ''
   try { $fgRoot = [WpmMouseInject]::ForegroundRoot() } catch { $fgRoot = '' }
   if (-not $fgRoot -or $fgRoot -ne $Hwnd.ToInt64().ToString()) {
@@ -113,6 +120,23 @@ function Send-WpmMouseButton {
       reason = "the target is not the foreground window right now (foreground root=$fgRoot, target=$($Hwnd.ToInt64())); SendInput would deliver this press to whatever IS in front, so nothing was sent" }
   }
   $sent = 0
+  if ($Direction -eq 'click') {
+    # Explicit one-gesture click: down+up happen inside one takeover window, so the cursor is not
+    # restored between the two halves and the focus is returned only after the release.
+    $downSent = 0
+    try { $downSent = [int][WpmMouseInject]::SendButton($b, $false) } catch { $downSent = 0 }
+    if ($downSent -le 0) {
+      return @{ ok = $false; sent = 0; button = $Button; direction = $Direction
+        reason = 'SendInput accepted no events for the press (check UIPI and the integrity level of the foreground window)' }
+    }
+    Start-Sleep -Milliseconds 90
+    $upSent = 0
+    try { $upSent = [int][WpmMouseInject]::SendButton($b, $true) } catch { $upSent = 0 }
+    $sent = $downSent + $upSent
+    return @{ ok = [bool]($upSent -gt 0); sent = [int]$sent; button = $Button; direction = $Direction
+      reason = if ($upSent -gt 0) { '' } else { 'SendInput accepted no release event; the button may still be held' } }
+  }
+  $up = ($Direction -eq 'up')
   try { $sent = [int][WpmMouseInject]::SendButton($b, $up) } catch { $sent = 0 }
   return @{ ok = [bool]($sent -gt 0); sent = [int]$sent; button = $Button; direction = $Direction
     reason = if ($sent -gt 0) { '' } else { 'SendInput accepted no events (check UIPI and the integrity level of the foreground window)' } }

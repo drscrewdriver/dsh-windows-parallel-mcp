@@ -189,6 +189,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
           -TurnKey ([string](Get-Arg $req 'turnKey' '')) `
           -TurnStep ([int](Get-Arg $req 'turnStep' 0)) `
           -AllowRepeat:([bool](Get-Arg $req 'allowRepeat' $false)) `
+          -PostClick:([bool](Get-Arg $req 'postClick' $false)) `
           -HudLanguage ([string](Get-Arg $req 'hudLanguage' '')) `
           -HudDoneMs ([int](Get-Arg $req 'hudDoneMs' 1500)) `
           -HelperAllowed:([bool](Get-Arg $req 'helperAllowed' $false))
@@ -280,6 +281,7 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         # 0.25.0: L1 only, and the ONLY action that reaches src/engine/mouse-inject.ps1. Three host
         # gates already ran before this request existed (mouseInjectAllowed, policy 'full', takeover).
         $r = Invoke-WpmAction -Hwnd ([string](Get-Arg $req 'hwnd' '')) -Action mouse `
+          -X ([int](Get-Arg $req 'x' -1)) -Y ([int](Get-Arg $req 'y' -1)) `
           -MouseButton ([string](Get-Arg $req 'mouseButton' 'left')) `
           -Direction ([string](Get-Arg $req 'direction' 'down')) `
           -Policy ([string](Get-Arg $req 'policy' 'balanced')) `
