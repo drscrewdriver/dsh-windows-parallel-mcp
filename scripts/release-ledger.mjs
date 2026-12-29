@@ -64,7 +64,7 @@ async function collect() {
   const tagSha = new Map();
   for (const t of tags) tagSha.set(t, sh('git', ['rev-parse', t], { cwd: ROOT }));
 
-  const releases = (() => { try { return ghJson(['release', 'list', '--limit', '400', '--json', 'tagName,isPrerelease,isLatest,publishedAt']); } catch (e) { throw new Error('gh release list failed: ' + (e && e.message ? e.message : e)); } })();
+  const releases = (() => { try { return ghJson(['release', 'list', '--limit', '400', '--json', 'tagName,isPrerelease,isLatest,publishedAt']); } catch (e) { throw new Error('gh release list failed: ' + (e && e.message ? e.message : e), { cause: e }); } })();
   const relByTag = new Map(releases.map((r) => [r.tagName, r]));
 
   // One call for every release-workflow run; headBranch is the tag for a tag push and 'master' for a

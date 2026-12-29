@@ -1,6 +1,7 @@
 # @bdd-source: src/engine/element.ps1
 # @bdd-anchor: Get-WpmElementProperty
-# @bdd-hash: 2200ddb18f56
+# @bdd-anchor: Test-WpmSecretControl
+# @bdd-hash: e1998e2e91ab
 
 Feature: engine/element
   作为本仓维护者
@@ -9,7 +10,7 @@ Feature: engine/element
 
   Scenario: 【现状】engine/element 的导出面与锚点一致
     Given 源码文件 "src/engine/element.ps1" 存在于当前工作树
-    And 其导出面包含 `Get-WpmElementProperty`
+    And 其导出面包含 `Get-WpmElementProperty`、`Test-WpmSecretControl`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/src/engine/element.feature 的锚点与源码导出一一对应
 

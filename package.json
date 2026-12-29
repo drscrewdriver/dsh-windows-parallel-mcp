@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.40.0",
+  "version": "0.40.1",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -114,10 +114,10 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.1.7-0 <0.4.0-0"
+    "dsh": ">=0.1.7-0 <0.5.0-0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": ">=0.1.7-0 <0.4.0-0"
+    "@deepseek-ai/dsh-tools": ">=0.1.7-0 <0.5.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-tools": {

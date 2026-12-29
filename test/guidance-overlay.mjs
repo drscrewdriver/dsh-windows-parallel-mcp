@@ -231,9 +231,9 @@ const referenceResult = await registeredTool?.execute?.({ action: 'reference' })
 ok('the registered host tool accepts the read-only reference helper',
   referenceResult?.ok === true && referenceResult?.action === 'reference', JSON.stringify(referenceResult)?.slice(0, 200));
 const referenceBlock = String(referenceResult?.text ?? '').split('REFUSAL CODES:\n')[1]?.split('\nNOTES:')[0] ?? '';
-const referenceSummaries = [...referenceBlock.matchAll(/^- ([a-z_]+): (.+)$/gm)];
+const referenceSummaries = [...referenceBlock.matchAll(/^- ([a-z_-]+): (.+)$/gm)];
 const referenceCodes = referenceSummaries.map((match) => match[1]);
-ok('action=reference returns exactly the shared 34-code refusal inventory',
+ok('action=reference returns exactly the shared refusal inventory',
   referenceCodes.length === REFUSAL_CODES.length && new Set(referenceCodes).size === REFUSAL_CODES.length
   && referenceCodes.every((code) => REFUSAL_CODES.includes(code))
   && REFUSAL_CODES.every((code) => referenceCodes.includes(code)),

@@ -173,11 +173,11 @@ nobody wrote.
 | 161 | `0.38.0` | 2026-12-17 | next | `v0.38.0` 2df9c74 | `8ffeda2` | success #50012924787 | prerelease |
 | 162 | `0.39.0` | 2026-12-18 |  | `v0.39.0` 94ba17b | `847f2c4` | success #50274027572 | Latest |
 | 163 | `0.39.0-rc.1` | 2026-12-18 |  | `v0.39.0-rc.1` 1910cde | `484780d` | success #50273264889 | prerelease |
-| 164 | `0.40.0` | 2026-12-22 | latest | `v0.40.0` 24cdd42 | **missing** | **none** | **missing** |
+| 164 | `0.40.0` | 2026-12-22 | latest | `v0.40.0` 24cdd42 | **missing** | success #51027285865 | **missing** |
 | 165 | `0.40.0-rc.0` | 2026-12-18 |  | `v0.40.0-rc.0` c8e74f9 | `1f65d6c` | success #50331558594 | prerelease |
 | 166 | `0.40.0-rc.1` | 2026-12-18 |  | `v0.40.0-rc.1` 91af4e8 | `2552b02` | success #50331902333 | prerelease |
 | 167 | `0.40.0-rc.2` | 2026-12-18 |  | `v0.40.0-rc.2` 1414d81 | `0f9a939` | success #50332242205 | prerelease |
-| 168 | `0.40.0-rc.3` | 2026-12-22 | rc | `v0.40.0-rc.3` fa922d8 | **missing** | **none** | **missing** |
+| 168 | `0.40.0-rc.3` | 2026-12-22 | rc | `v0.40.0-rc.3` fa922d8 | **missing** | success #51027285344 | **missing** |
 
 ## Reconciliation
 
@@ -191,7 +191,7 @@ nobody wrote.
 | versions with no tag | 2: `0.0.0-stage`, `0.0.1` -- exempted in _tools/release-coverage.exemptions.json when structural |
 | versions with no Release | 4: `0.0.0-stage`, `0.0.1`, `0.40.0`, `0.40.0-rc.3` |
 | versions whose CI run is red | 43: `0.15.2`, `0.15.5`, `0.15.5-rc.1`, `0.15.5-rc.2`, `0.16.0`, `0.16.0-rc.1`, `0.17.0`, `0.17.0-rc.1`, `0.17.1-rc.1`, `0.17.2`, `0.17.2-rc.1`, `0.18.0-rc.1`, `0.25.1`, `0.28.0`, `0.28.0-rc.0`, `0.28.0-rc.1`, `0.29.0`, `0.29.0-rc.0`, `0.29.0-rc.1`, `0.29.0-rc.2`, `0.29.0-rc.3`, `0.30.0`, `0.30.0-rc.0`, `0.30.0-rc.1`, `0.30.0-rc.2`, `0.30.0-rc.3`, `0.30.0-rc.4`, `0.30.0-rc.5`, `0.31.0`, `0.31.0-rc.0`, `0.31.0-rc.1`, `0.31.0-rc.2`, `0.31.0-rc.3`, `0.31.0-rc.4`, `0.31.0-rc.5`, `0.32.0`, `0.32.0-rc.1`, `0.32.0-rc.2`, `0.32.0-rc.3`, `0.32.0-rc.4`, `0.32.0-rc.5`, `0.36.0`, `0.37.0-rc.1` |
-| versions with no CI run at all | 35: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3`, `0.36.0-rc.1`, `0.36.0-rc.2`, `0.36.0-rc.3`, `0.36.0-rc.4`, `0.36.0-rc.5`, `0.36.0-rc.6`, `0.36.0-rc.7`, `0.36.0-rc.8`, `0.36.0-rc.9`, `0.36.0-rc.10`, `0.40.0`, `0.40.0-rc.3` -- hand-published, or tagged before the workflow existed |
+| versions with no CI run at all | 33: `0.0.0-stage`, `0.0.1`, `0.1.0`, `0.1.1`, `0.1.2`, `0.1.3`, `0.1.4`, `0.1.5`, `0.1.6`, `0.2.0`, `0.3.0`, `0.4.0`, `0.4.1`, `0.5.0`, `0.6.0`, `0.7.0`, `0.8.0`, `0.8.1`, `0.8.2`, `0.25.0-rc.0`, `0.25.0-rc.1`, `0.25.0-rc.2`, `0.25.0-rc.3`, `0.36.0-rc.1`, `0.36.0-rc.2`, `0.36.0-rc.3`, `0.36.0-rc.4`, `0.36.0-rc.5`, `0.36.0-rc.6`, `0.36.0-rc.7`, `0.36.0-rc.8`, `0.36.0-rc.9`, `0.36.0-rc.10` -- hand-published, or tagged before the workflow existed |
 
 A non-empty cell above is a fact, not a to-do: `0.25.1` was published by hand and its `gitHead` is
 missing forever, and the releases before the workflow existed never ran CI. What this page

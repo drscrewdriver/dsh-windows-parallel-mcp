@@ -2,7 +2,7 @@
 # @bdd-anchor: Write-Response
 # @bdd-anchor: Get-Arg
 # @bdd-anchor: Invoke-WpmWorkerAction
-# @bdd-hash: bf39825a0052
+# @bdd-hash: e5562a7148c4
 
 Feature: engine/worker
   作为本仓维护者

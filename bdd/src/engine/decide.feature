@@ -1,10 +1,11 @@
 # @bdd-source: src/engine/decide.ps1
 # @bdd-anchor: Test-WpmLevelAllowed
 # @bdd-anchor: Get-WpmDecisionLevel
+# @bdd-anchor: Test-WpmFocusDrift
+# @bdd-anchor: Get-WpmRepeatKey
 # @bdd-anchor: New-WpmFacts
 # @bdd-anchor: Get-WpmChannelDecision
-# @bdd-anchor: Get-WpmRestoreDecision
-# @bdd-hash: 9bf5d8dfbf3d
+# @bdd-hash: 3d5010dbc5f2
 
 Feature: engine/decide
   作为本仓维护者
@@ -13,7 +14,7 @@ Feature: engine/decide
 
   Scenario: 【现状】engine/decide 的导出面与锚点一致
     Given 源码文件 "src/engine/decide.ps1" 存在于当前工作树
-    And 其导出面包含 `Test-WpmLevelAllowed`、`Get-WpmDecisionLevel`、`New-WpmFacts`、`Get-WpmChannelDecision`、`Get-WpmRestoreDecision`
+    And 其导出面包含 `Test-WpmLevelAllowed`、`Get-WpmDecisionLevel`、`Test-WpmFocusDrift`、`Get-WpmRepeatKey`、`New-WpmFacts`、`Get-WpmChannelDecision`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/src/engine/decide.feature 的锚点与源码导出一一对应
 

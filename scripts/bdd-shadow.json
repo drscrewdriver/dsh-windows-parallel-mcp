@@ -13,11 +13,35 @@
     ".ps1"
   ],
   "expect": {
-    "files": 21,
-    "mirrors": 21,
-    "anchors": 86
+    "files": 27,
+    "mirrors": 27,
+    "anchors": 107
   },
   "mirrors": [
+    {
+      "src": "src/engine/darwin/actions.mjs",
+      "mirror": "bdd/src/engine/darwin/actions.feature"
+    },
+    {
+      "src": "src/engine/darwin/capabilities.mjs",
+      "mirror": "bdd/src/engine/darwin/capabilities.feature"
+    },
+    {
+      "src": "src/engine/darwin/keys.mjs",
+      "mirror": "bdd/src/engine/darwin/keys.feature"
+    },
+    {
+      "src": "src/engine/darwin/runner.mjs",
+      "mirror": "bdd/src/engine/darwin/runner.feature"
+    },
+    {
+      "src": "src/engine/darwin/shot.mjs",
+      "mirror": "bdd/src/engine/darwin/shot.feature"
+    },
+    {
+      "src": "src/engine/darwin/worker.mjs",
+      "mirror": "bdd/src/engine/darwin/worker.feature"
+    },
     {
       "src": "src/engine/decide.ps1",
       "mirror": "bdd/src/engine/decide.feature"

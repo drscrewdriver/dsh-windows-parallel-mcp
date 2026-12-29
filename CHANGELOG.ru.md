@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · **Русский**
 
+## 0.40.1 — 2026-12-29
+
+**Host-line acceptance: declare the 0.4 host line on the 0.40 preview baseline.**
+
+- Raise `engines.dsh` and the `@deepseek-ai/dsh-tools` peer range to `>=0.1.7-0 <0.5.0-0` in both manifests, the lockfile and the install requirements. No runtime code changes.
+
 ## 0.40.0 — 2026-12-22
 
 **Promoted from 0.40.0-rc.3: the macOS preview engine ships, the SkyDive positioning lands, and the card language is finally resolved at render time.**

@@ -5,7 +5,7 @@
 # @bdd-anchor: Get-WpmWindowList
 # @bdd-anchor: Resolve-WpmChildAtPoint
 # @bdd-anchor: Test-WpmPointObscured
-# @bdd-hash: cd97b4acebc2
+# @bdd-hash: a8182947ca99
 
 Feature: engine/engine
   作为本仓维护者
