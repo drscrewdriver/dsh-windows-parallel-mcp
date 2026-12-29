@@ -30,6 +30,45 @@ Not affiliated with `dsh-windows-mcp`. Different plugin, different trade-off: th
 bundle with a broad tool surface; this one is a single action tool whose entire design is about
 *not* disturbing the desktop.
 
+## macOS preview (0.40.0) — part of the Mac, none of the pretending
+
+The same `wpm` tool and the same `wpm-mcp` stdio server now start a second, **partial** engine when the
+host is macOS. It is a Node worker (`src/engine/darwin/`) behind the identical JSON-line protocol and
+the identical `WorkerClient` — same FIFO, same deadlines, same bounded restarts, same refusal vocabulary
+— so the host half does not need to know which engine answered. What differs is what macOS can honestly
+offer:
+
+| action | darwin preview | how |
+|---|---|---|
+| `status` | yes | TCC state (Accessibility, Screen Recording) and the frontmost app |
+| `windows` | yes | `CGWindowListCopyWindowInfo`; the CGWindowID is the `hwnd`, bounds are screen points |
+| `monitors` | yes | `NSScreen` frames converted to the top-left origin, with backing scale |
+| `clipboard` | text only | `pbpaste` / `pbcopy`; a write is read back and compared before `readback-verified` is granted |
+| `launch` | yes | `open -a <target>` or `open <path>`; pid and window polled for `waitMs` |
+| `screenshot` | window, full screen, region | `screencapture`; scale = image pixels / screen points; `space:"image"` converts through the shot registry |
+| `click` `hover` `scroll` `drag` `mouse` `key` `type` | takeover tier only | `CGEventPost` for pointer and keys, System Events `keystroke` for literal text |
+| `snapshot` `preview` `get` `wait` `focus` `window` `sequence` `handoff` | refused `platform_unsupported` | no AXUIElement reader exists yet; the refusal names the next action to use instead |
+
+**There is no quiet door on macOS.** A foreign app's controls cannot be clicked through window messages,
+so every actuation here is real-cursor CGEvent input. `click`/`hover`/`scroll`/`drag`/`mouse`/`key`/`type`
+therefore refuse with `takeover_unavailable` unless the call carries `takeover:true` — which in turn
+needs `policy:"full"`, `takeoverAllowed` and the one-time approval, the same gates Windows uses. The
+worker then still checks the OS grants before a single event is posted: Accessibility
+(`AXIsProcessTrusted`) for any actuation, Screen Recording (`CGPreflightScreenCaptureAccess`) for
+screenshots, and Automation → System Events for `type`. A missing grant is a refusal naming the System
+Settings path, never a silent no-op.
+
+**A click is checked before it lands.** The target must be an on-screen CGWindowID, the point must be
+inside its bounds, and the topmost window at the point must be the target (or a sibling of the same
+process) — otherwise `window_obscured` names the covering window and nothing is sent. Keyboard input
+goes to the frontmost application, so `key` and `type` refuse when the named window's process is not it.
+
+**What is proven, and what is not.** The action table, the gates, the coordinate conversion and the
+protocol are covered by `node test/darwin-engine.mjs` on a Windows host with an injected runner that
+fakes the macOS binaries; the real worker process is also driven over stdio for `ping` and `elevation`.
+The JXA snippets themselves (`src/engine/darwin/jxa/*.jxa`) have **not** yet been exercised on a real
+macOS desktop: treat the preview as a first slice, not as a shipped Windows-grade contract.
+
 ## New line: host CUA coexistence (0.38.0)
 
 0.38.0 targets DeepSeek Harness 0.3.0-rc.3+ and its real `cua_run_code` surface. The previous
@@ -970,6 +1009,26 @@ three-way hand-operation table (a11y / pixels / messages) — lives in `docs/cap
 point?" (`wpm_preview`) is field-by-field comparable with the browser side's pick result; the parity
 table is the same table in both repositories (`docs/pick-contract.md` there, §7 of
 `docs/handoff-contract.md` here).
+
+## Neighbours, not rivals: SkyDive (擦边声明)
+
+[`dsh-skydive`](https://github.com/Verisw/dsh-skydive) (SkyDive) is a macOS-first DSH-native flow tool:
+a `cua_flow` tool with a planner, a closed instruction grammar, batching and per-step verification over
+the host's Computer Use. wpm is the other end of the same desk — a model-agnostic execution primitive
+(one tool, an MCP server, a refusal vocabulary) that does not plan. The two projects are not affiliated,
+share no code, and neither depends on the other; the relationship is adjacency, and we say so plainly:
+
+- **Borrowed guards, not borrowed code.** Since 0.39.0, narrow guards that SkyDive's Windows work forced
+  into the open are part of wpm's Windows engine: password fields never enter `detail`, focus is
+  re-checked before synthetic keys, an identical confirmed click in the same turn/snapshot is refused
+  with `repeat-blocked`, `sequence` steps accept `when`/`expect`, and the read-transient retry probe was
+  measured and deliberately not adopted. The evidence, with file:line references, is in the internal
+  [`docs/skydive-reference.md`](docs/skydive-reference.md).
+- **Different bets.** SkyDive bets on fewer round trips and a faster loop on macOS; wpm bets on the
+  quietest door, a read-back of every write, and refusals that carry a code and a next step. On macOS
+  the two now overlap in space but not in job: SkyDive decides where to go; wpm is a hand that acts at a
+  point and reports what it can prove. wpm's darwin preview is not a replacement for the host CUA that
+  SkyDive delegates to, and SkyDive is not a replacement for wpm's Windows engine.
 
 ## License
 

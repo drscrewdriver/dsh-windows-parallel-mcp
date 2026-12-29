@@ -1,4 +1,4 @@
-﻿# engine.ps1 -- the only place where a decision becomes a syscall.
+# engine.ps1 -- the only place where a decision becomes a syscall.
 #
 # One entry point, Invoke-WpmAction, and it always returns a result object rather than throwing on
 # a refusal: 'refused' is a normal outcome of this product, not an error path, and R3.2 requires
@@ -494,7 +494,20 @@ function Invoke-WpmAction {
         return $result
       }
       if (-not $shot.ok) {
-        $result.refusal = 'action_failed'; $result.reason = [string]$shot.reason
+        # DISPLAY-SURFACE FALLBACK: "this session has no rendered display surface" is a designed
+        # condition (disconnected RDP / non-interactive window station), not a broken capture. It gets
+        # its own refusal so a caller knows to reconnect instead of treating the product as faulty.
+        if ([string]$shot.code -eq 'no_display_surface') {
+          $result.refusal = 'no_display_surface'
+        } else {
+          $result.refusal = 'action_failed'
+        }
+        $result.reason = [string]$shot.reason
+        if ($shot.surface) {
+          $result.sessionId = [int]$shot.surface.sessionId
+          $result.sessionState = [string]$shot.surface.sessionState
+          $result.windowStation = [string]$shot.surface.windowStation
+        }
         $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
         return $result
       }

@@ -1,0 +1,65 @@
+// pointer.jxa — real pointer events through CGEventPost. One JSON payload in argv[0]; one JSON
+// answer on stdout. Nothing here decides whether the action is allowed: actions.mjs checks the
+// takeover tier and the Accessibility grant first, and only then spawns this script.
+ObjC.import('Cocoa');
+
+function sleep(sec) { $.NSThread.sleepForTimeInterval(sec); }
+
+function btn(button) {
+  if (button === 'right') return { down: $.kCGEventRightMouseDown, up: $.kCGEventRightMouseUp, drag: $.kCGEventRightMouseDragged, id: $.kCGMouseButtonRight };
+  if (button === 'middle') return { down: $.kCGEventOtherMouseDown, up: $.kCGEventOtherMouseUp, drag: $.kCGEventOtherMouseDragged, id: $.kCGMouseButtonCenter };
+  return { down: $.kCGEventLeftMouseDown, up: $.kCGEventLeftMouseUp, drag: $.kCGEventLeftMouseDragged, id: $.kCGMouseButtonLeft };
+}
+
+function post(type, x, y, buttonId) {
+  var ev = $.CGEventCreateMouseEvent(null, type, $.CGPointMake(x, y), buttonId);
+  $.CGEventPost($.kCGHIDEventTap, ev);
+}
+
+function run(argv) {
+  var p = JSON.parse(argv[0]);
+  var b = btn(p.button || 'left');
+  var x = Number(p.x), y = Number(p.y);
+  if (p.op === 'move') {
+    post($.kCGEventMouseMoved, x, y, b.id);
+    return JSON.stringify({ ok: true });
+  }
+  if (p.op === 'click') {
+    post($.kCGEventMouseMoved, x, y, b.id); sleep(0.02);
+    post(b.down, x, y, b.id); sleep(0.03);
+    post(b.up, x, y, b.id);
+    return JSON.stringify({ ok: true });
+  }
+  if (p.op === 'down') {
+    post($.kCGEventMouseMoved, x, y, b.id); sleep(0.02);
+    post(b.down, x, y, b.id);
+    return JSON.stringify({ ok: true });
+  }
+  if (p.op === 'up') {
+    post($.kCGEventMouseMoved, x, y, b.id); sleep(0.02);
+    post(b.up, x, y, b.id);
+    return JSON.stringify({ ok: true });
+  }
+  if (p.op === 'drag') {
+    var dx = Number(p.dx || 0), dy = Number(p.dy || 0);
+    var steps = Math.max(1, Math.min(60, Number(p.steps) || 12));
+    post($.kCGEventMouseMoved, x, y, b.id); sleep(0.02);
+    post(b.down, x, y, b.id); sleep(0.03);
+    for (var i = 1; i <= steps; i++) {
+      post(b.drag, Math.round(x + dx * i / steps), Math.round(y + dy * i / steps), b.id);
+      sleep(0.012);
+    }
+    post(b.up, Math.round(x + dx), Math.round(y + dy), b.id);
+    return JSON.stringify({ ok: true, steps: steps });
+  }
+  if (p.op === 'scroll') {
+    // wpm counts wheel notches x120; CGEvent counts lines. One notch is one line.
+    var linesY = Math.round(Number(p.deltaY || 0) / 120);
+    var linesX = Math.round(Number(p.deltaX || 0) / 120);
+    post($.kCGEventMouseMoved, x, y, b.id); sleep(0.02);
+    var ev = $.CGEventCreateScrollWheelEvent(null, $.kCGScrollEventUnitLine, 2, linesY, linesX);
+    $.CGEventPost($.kCGHIDEventTap, ev);
+    return JSON.stringify({ ok: true, linesY: linesY, linesX: linesX });
+  }
+  throw new Error('unknown pointer op ' + p.op);
+}

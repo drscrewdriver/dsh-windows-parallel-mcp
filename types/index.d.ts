@@ -46,7 +46,7 @@ export type WpmCaretPosition = 'idle' | 'start' | 'end';
 export type RefusalCode =
   | 'no_hwnd' | 'paused' | 'elevated_target' | 'unreachable'
   | 'uia_tree_empty' | 'uia_probe_failed' | 'terminal_no_door' | 'needs_facts'
-  | 'takeover_unavailable' | 'keyinject_unavailable' | 'action_failed'
+  | 'takeover_unavailable' | 'keyinject_unavailable' | 'no_display_surface' | 'action_failed'
   | 'restore_failed' | 'takeover_aborted'
   // 0.25.0: the merged `stale_ref` split into its two halves -- a snapshot generation and a screenshot
   // the retention policy dropped are different objects with different next steps, and one code made the
@@ -70,6 +70,8 @@ export type RefusalCode =
   | 'invalid_argument'
   // 0.39.0 S-03: runtime repeat guard -- the same confirmed click arrived twice in one turn/snapshot.
   | 'repeat-blocked'
+  // 0.40.0 darwin preview: the action or option is not implemented on this platform's engine.
+  | 'platform_unsupported'
   // 0.11.0. The worker died as many times as the restart budget allows, so the HOST stopped
   // restarting it. Emitted from lib/engine.js, never from the engine — the engine is the thing
   // that is gone. The next step is reading the log, not retrying.
