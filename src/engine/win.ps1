@@ -1,4 +1,4 @@
-# win.ps1 -- the IO half of the R2' engine: probe a target's doors, act through the cheapest
+﻿# win.ps1 -- the IO half of the R2' engine: probe a target's doors, act through the cheapest
 # door it has, and put the owner's focus back when the action cost them a flash.
 #
 # Layering is deliberate. decide.ps1 owns every judgement (pure, unit-tested). This file owns
@@ -3136,7 +3136,7 @@ function Get-WpmDisplaySurfaceVerdict {
   if ($SessionState -and (@('Active', 'Connected') -notcontains $SessionState)) {
     if ($SessionState -eq 'Disconnected') {
       return @{ available = $false
-        reason = "session $SessionId is Disconnected (WTS state), so no display surface is rendered for it and CopyFromScreen/BitBlt cannot read pixels" }
+        reason = "session $SessionId is Disconnected (WTS state), so no display surface is rendered for it and the screen capture paths cannot read pixels" }
     }
     return @{ available = $false
       reason = "session $SessionId is not active (WTS state $SessionState), so no display surface is attached" }
@@ -3170,8 +3170,8 @@ function Get-WpmDisplaySurfaceInfo {
 function Test-WpmNoSurfaceError {
   param([int64]$HResult = 0, [int]$Native = 0, [string]$Text = '')
   if ($Native -eq 6) { return $true }
-  $u = [uint32]($HResult -band [int64]0xFFFFFFFF)
-  if ($u -eq [uint32]0x80070006) { return $true }
+  $u = [uint32]($HResult -band [int64]4294967295)
+  if ($u -eq [uint32]2147942406) { return $true }
   if ($Text -and ($Text -match 'handle is invalid|invalid handle|句柄无效|无效的句柄|ungültiges handle|handle no válido|handle non valido|identificador inválido|недопустимый дескриптор|無効なハンドル|잘못된 핸들|handle inválido')) { return $true }
   return $false
 }

@@ -221,6 +221,37 @@ try {
     await busyC.dispose();
     try { rmSync(slow2, { force: true }); } catch { /* temp */ }
   }
+  // ---- 8b. integrated display-surface WIP: status reports the surface, and a forced absent
+  //     display surface refuses screenshot with its own code instead of generic action_failed.
+  //     The WPM_FORCE_* hooks exist in win.ps1 only so this branch is drivable on an ordinary
+  //     (interactive) CI desktop without disconnecting an RDP session.
+  const savedEnv = {
+    surface: process.env.WPM_FORCE_NO_SURFACE,
+    print: process.env.WPM_FORCE_SKIP_PRINTWINDOW,
+  };
+  process.env.WPM_FORCE_NO_SURFACE = '1';
+  process.env.WPM_FORCE_SKIP_PRINTWINDOW = '1';
+  const noSurface = new WorkerClient({ requestTimeoutMs: 60000 });
+  try {
+    const offSt = await noSurface.request({ action: 'status' });
+    ok('forced screenless status still succeeds', offSt.ok === true && offSt.result?.ok !== false,
+      JSON.stringify(offSt).slice(0, 200));
+    ok('status carries the display-surface facts', offSt.result?.surface?.available === false
+      && typeof offSt.result?.surface?.sessionState === 'string' && typeof offSt.result?.surface?.windowStation === 'string',
+      JSON.stringify(offSt.result?.surface ?? null));
+    const offShot = await noSurface.request({ action: 'screenshot', fullScreen: true });
+    ok('a screenless full-screen screenshot refuses with no_display_surface',
+      offShot.ok === true && offShot.result?.ok === false && offShot.result?.refusal === 'no_display_surface',
+      JSON.stringify(offShot).slice(0, 260));
+    ok('the refusal carries the session facts and a next step',
+      Number.isInteger(offShot.result?.sessionId) && offShot.result?.sessionState === 'Simulated'
+      && /no readable display surface|reconnect/i.test(String(offShot.result?.reason ?? '')),
+      String(offShot.result?.reason ?? '').slice(0, 160));
+  } finally {
+    await noSurface.dispose();
+    if (savedEnv.surface === undefined) delete process.env.WPM_FORCE_NO_SURFACE; else process.env.WPM_FORCE_NO_SURFACE = savedEnv.surface;
+    if (savedEnv.print === undefined) delete process.env.WPM_FORCE_SKIP_PRINTWINDOW; else process.env.WPM_FORCE_SKIP_PRINTWINDOW = savedEnv.print;
+  }
 } catch (err) {
   failures.push('uncaught');
   console.error(`  FAIL  uncaught: ${err?.stack ?? err}`);

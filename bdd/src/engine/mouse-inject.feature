@@ -1,6 +1,6 @@
 # @bdd-source: src/engine/mouse-inject.ps1
 # @bdd-anchor: Send-WpmMouseButton
-# @bdd-hash: 7831c351187d
+# @bdd-hash: e69dd4295b14
 
 Feature: engine/mouse-inject
   作为本仓维护者

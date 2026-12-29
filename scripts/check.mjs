@@ -83,6 +83,13 @@ pass = run('powershell static-call syntax', () => {
   return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
 }) && pass;
 
+// Display-surface verdicts and the no-surface classifier are pure mappings; the live refusal arm
+// runs in test/worker-smoke.mjs through the WPM_FORCE_NO_SURFACE / WPM_FORCE_SKIP_PRINTWINDOW hooks.
+pass = run('display surface verdicts (pure)', () => {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'test/display-surface-test.ps1'], { encoding: 'utf8' });
+  return { ok: r.status === 0, out: ((r.stdout || '') + (r.stderr || '')).trim() };
+}) && pass;
+
 // The refusal vocabulary lives in three places (what fires / what is promised / what is explained)
 // and the action contract is what a model branches on. Both are cheap to check and expensive to
 // discover wrong at runtime, so they are gates rather than review items.

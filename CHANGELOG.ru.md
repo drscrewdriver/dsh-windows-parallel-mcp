@@ -2,15 +2,13 @@
 
 [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · **Русский**
 
-## 0.40.1 — 2026-12-29
-
-**Host-line acceptance: declare the 0.4 host line on the 0.40 preview baseline.**
-
-- Raise `engines.dsh` and the `@deepseek-ai/dsh-tools` peer range to `>=0.1.7-0 <0.5.0-0` in both manifests, the lockfile and the install requirements. No runtime code changes.
-
 ## Unreleased
 
-**L1 opt-in mouse / postClick candidate (merged from wip/wpm-0.40.1-mouse-optin-candidate).**
+**Integrated WIP candidates on the 0.4 line (unpublished).**
+
+- **Display-surface fallback (merged from wip/wpm-0.39.0-resplit-display-surface).** `win.ps1` adds `Get-WpmDisplaySurfaceInfo` (WTS session state + window station) and `CapturePrintWindow`; `status`/`worker.ps1`/`lib/index.js` report `displaySurface=...` and the session facts; windowed `screenshot` falls back to `captureBackend='printwindow'` when no display surface exists; any screenshot path that still yields no pixels refuses with the new `no_display_surface` code (schema/types/docs updated) and carries session facts. `WPM_FORCE_NO_SURFACE=1` / `WPM_FORCE_SKIP_PRINTWINDOW=1` drive the branch in tests.
+
+### L1 opt-in mouse / postClick candidate
 
 - `decide.ps1`: a doorless/patternless non-terminal target now allows `mouse` to use the real-input channel without requiring `keyInput:'inject'`; the existing takeover/mouseInject gates remain separate.
 - `mouse-inject.ps1`: fixed the Win32 `INPUT` struct layout (removed extra `pad0`/`pad1`; 40 bytes on x64, 28 on x86) so `SendInput` no longer returns 0 with ERROR_INVALID_PARAMETER.
@@ -18,6 +16,11 @@
 - `win.ps1`/`engine.ps1`/schema: opt-in `postClick:true` on message-door `click` uses `PostMessageW` for down/up and returns immediately, so a handler that opens a synchronous modal confirmation cannot block the sidecar; default stays synchronous `SendMessageW`.
 - Tests: `test/held-input.mjs` adds doorless-mouse, schema and INPUT-struct checks; `test/engine-coverage-test.ps1` asserts Marshal.SizeOf(INPUT) is 40/28.
 
+## 0.40.1 — 2026-12-29
+
+**Host-line acceptance: declare the 0.4 host line on the 0.40 preview baseline.**
+
+- Raise `engines.dsh` and the `@deepseek-ai/dsh-tools` peer range to `>=0.1.7-0 <0.5.0-0` in both manifests, the lockfile and the install requirements. No runtime code changes.
 
 ## 0.40.0 — 2026-12-22
 

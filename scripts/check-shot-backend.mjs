@@ -80,7 +80,10 @@ export function check(files) {
   //    produced nothing -- the guard is the assertion, not the call itself.
   const copyCalls = (code.match(/CopyFromScreen/g) ?? []).length;
   if (copyCalls !== 1) problems.push(`${WIN}: ${copyCalls} CopyFromScreen call site(s) -- expected exactly one, as the fallback`);
-  if (!/if \(-not \$bmp\)/.test(shot)) {
+  // The gdiplus fallback must sit inside its own `if (-not $bmp)` guard, directly before the
+  // bitblt-unavailable note. A later `if (-not $bmp)` for the PrintWindow fallback does not satisfy
+  // this: the guard that matters is the one around CopyFromScreen.
+  if (!/if \(-not \$bmp\) \{\s*\$captureNote = "bitblt-unavailable[\s\S]*?CopyFromScreen[\s\S]*?\$captureBackend = 'gdiplus'/.test(shot)) {
     problems.push(`${WIN}: the CopyFromScreen fallback is no longer guarded by "the fast path produced nothing" -- it has become either dead code or the only path`);
   }
 
@@ -121,13 +124,13 @@ if (selfTest) {
   const drop = (s, from, to) => s.replace(from, to);
 
   const mutators = [
-    ['the fallback branch removed', (f) => ({ ...f, [WIN]: drop(f[WIN], '    if (-not $bmp) {', '    if ($false) {') })],
+    ['the fallback branch removed', (f) => ({ ...f, [WIN]: f[WIN].replace(/if \(-not \$bmp\) \{(\r?\n\s*)\$captureNote = "bitblt-unavailable/, 'if ($false) {$1$captureNote = "bitblt-unavailable') })],
     ['the BitBlt path no longer claims its backend', (f) => ({ ...f, [WIN]: drop(f[WIN], "        $captureBackend = 'bitblt'", '        $captureBackend = $captureBackend') })],
     ['captureBackend dropped from the returned result', (f) => ({ ...f, [WIN]: drop(f[WIN], '      captureBackend = $captureBackend; captureNote = $captureNote', '      captureNote = $captureNote') })],
     ['the engine stops forwarding it', (f) => ({ ...f, [ENGINE]: drop(f[ENGINE], '      $result.captureBackend = [string]$shot.captureBackend', '      $result.captureBackend = ""') })],
     ['the result text stops printing it', (f) => ({ ...f, [HOST]: f[HOST].replace('frame=${r.frame || \'?\'} captureBackend=${r.captureBackend || \'?\'}', "frame=${r.frame || '?'}") })],
     ['a second CopyFromScreen call site', (f) => ({ ...f, [WIN]: drop(f[WIN], 'function Get-WpmFrameRect {', 'function Get-WpmOtherShot {\n  $g.CopyFromScreen(0, 0, 0, 0, $null)\n}\n\nfunction Get-WpmFrameRect {') })],
-    ['the fast path no longer cleans up the DC', (f) => ({ ...f, [WIN]: drop(f[WIN], '            if (mem != IntPtr.Zero) DeleteDC(mem);', '') })],
+    ['the fast path no longer cleans up the DC', (f) => ({ ...f, [WIN]: f[WIN].replaceAll('if (mem != IntPtr.Zero) DeleteDC(mem);', '') })],
   ];
   for (const [name, mutate] of mutators) {
     const mutated = mutate(files);

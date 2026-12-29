@@ -162,6 +162,13 @@
       "short": "repeat click blocked"
     },
     {
+      "code": "no_display_surface",
+      "layer": "runtime",
+      "summary": "the session has no rendered display surface (disconnected RDP, non-interactive window station, or an inactive session state), and neither screen capture nor a windowed PrintWindow fallback produced a picture. Next step: reconnect or run in the interactive desktop session and retry; UIA reads (windows/snapshot/status) still work; a windowed screenshot can still use PrintWindow when the window paints itself",
+      "uncoveredReason": "environment-only: a disconnected RDP session or non-interactive window station cannot be produced on the CI desktop without disconnecting it. Driven through the WPM_FORCE_NO_SURFACE=1 and WPM_FORCE_SKIP_PRINTWINDOW=1 test hooks in test/display-surface-test.ps1.",
+      "short": "no display surface"
+    },
+    {
       "code": "platform_unsupported",
       "layer": "runtime",
       "summary": "0.40.0: the action or option is not implemented by this platform's engine. The darwin preview refuses snapshot, preview, get, wait, focus, window, sequence, handoff and the Windows-only overlay actions before touching anything. Next step: use an action the preview lists (windows, monitors, status, clipboard, launch, screenshot, click, hover, scroll, drag, mouse, key, type), or a Windows host for the rest",
@@ -839,6 +846,7 @@
         "engine_busy",
         "invalid_argument",
         "needs_human",
+        "no_display_surface",
         "no_hwnd",
         "paused",
         "policy_denied",
@@ -2502,6 +2510,13 @@
       },
       "expect": "policy_denied",
       "note": "The lease is graded as a WRITE (hold/release = L2 per levelFor), so a readonly ceiling refuses it before the state file is touched -- status stays allowed at L4, which is what makes a refused hold diagnosable. The hwnd is only there to clear the table's no-target check; the graded cost lives in the host's levelFor table, so the decision arm asserts the ceiling, not the op."
+    },
+    {
+      "id": "no-display-surface",
+      "mode": "none",
+      "tool": "wpm_screenshot",
+      "expect": "no_display_surface",
+      "note": "Integrated display-surface WIP: a session without a rendered display surface (disconnected RDP, non-interactive window station) and no working PrintWindow fallback refuses screenshot with no_display_surface. mode none because the environment cannot be recreated on the CI desktop; test/display-surface-test.ps1 asserts the pure verdict/classifier and test/worker-smoke.mjs drives the refusal through WPM_FORCE_NO_SURFACE=1 + WPM_FORCE_SKIP_PRINTWINDOW=1."
     },
     {
       "id": "platform-unsupported",

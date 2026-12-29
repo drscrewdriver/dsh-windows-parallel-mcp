@@ -1,4 +1,4 @@
-# engine.ps1 -- the only place where a decision becomes a syscall.
+﻿# engine.ps1 -- the only place where a decision becomes a syscall.
 #
 # One entry point, Invoke-WpmAction, and it always returns a result object rather than throwing on
 # a refusal: 'refused' is a normal outcome of this product, not an error path, and R3.2 requires

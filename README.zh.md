@@ -736,6 +736,25 @@ fails if the setting ever becomes settable through that half.
 Every forwarded command is appended to `%LOCALAPPDATA%\wpm\elevation-audit.log` with a time, the action, the
 hwnd, the outcome and lengths. Never the typed text — the same rule the clipboard path follows.
 
+## Unreleased integration (not in 0.40.1)
+
+The integration branch carries two WIP candidates merged onto the 0.4 release line; both are
+additive and opt-in, and neither changes a default path:
+
+- **Mouse / postClick opt-in.** `mouse` accepts an explicit `direction:"click"` that performs one
+  press-and-release inside a single takeover window; the worker now forwards `x`/`y`, pre-arms the
+  foreground, and leaves focus on the clicked app (the cursor is still restored). `click` and `mouse`
+  expose `forceUserActive` to override the owner-active idle guard (recorded as forced in the audit),
+  and `click` accepts `postClick:true` to enqueue a message-door click with `PostMessageW` and return
+  immediately when a handler opens a synchronous modal. The Win32 `INPUT` struct layout is fixed
+  (40 bytes on x64, 28 on x86) so real `SendInput` is accepted.
+- **Display-surface fallback.** `status` reports `displaySurface=available|unavailable` and the
+  session/window-station facts when the session has no rendered display surface (disconnected RDP,
+  non-interactive window station). Windowed screenshots then try `PrintWindow`
+  (`captureBackend="printwindow"`, the window's own painting, not a screen read); when no path yields
+  pixels, `screenshot` refuses with `no_display_surface` plus those session facts instead of a generic
+  `action_failed`. UIA reads (`windows`, `snapshot`, `status`) do not need a display surface.
+
 ## What it does not do
 
 - **No mouse injection.** `MOUSEEVENTF_*`, `mouse_event` and `keybd_event` are banned in every
