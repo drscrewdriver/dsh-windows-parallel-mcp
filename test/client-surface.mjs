@@ -174,6 +174,24 @@ ok('the document writable flag is read from the describe view, not the snapshot 
 ok('an unknown applies mode is treated as live rather than as a refusal',
   /appliesTag === undefined/.test(clientSrc));
 
+// ---- language is a render-time fact, never a module-level snapshot --------------------------
+// The Host writes <html lang> only AFTER this bundle's factory was evaluated. A top-level
+// `var CARD_LANG = cardLang()` freezes 'en' before that write, so the whole card stays English
+// on a Chinese Host. Reverting the fix must turn BOTH of these groups red.
+ok('factory has no module-level language snapshot',
+  !/\bvar\s+CARD_LANG\s*=\s*cardLang\(\)/.test(clientSrc));
+
+const fnBody = (name) => {
+  const m = clientSrc.match(new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\}'));
+  return m ? m[1] : null;
+};
+for (const name of ['T', 'consequenceOf', 'descOf', 'policyLabel']) {
+  const body = fnBody(name);
+  ok(name + '() evaluates cardLang() at call time, not a frozen snapshot',
+    body !== null && /cardLang\(\)/.test(body) && !/\bCARD_LANG\b/.test(body),
+    body === null ? 'function not found' : body.trim().slice(0, 140));
+}
+
 console.log('');
 console.log(pass + ' passed, ' + failures.length + ' failed');
 if (failures.length > 0) { console.log('FAILED: ' + failures.join(' | ')); process.exit(1); }

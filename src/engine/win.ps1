@@ -1,4 +1,4 @@
-﻿# win.ps1 -- the IO half of the R2' engine: probe a target's doors, act through the cheapest
+# win.ps1 -- the IO half of the R2' engine: probe a target's doors, act through the cheapest
 # door it has, and put the owner's focus back when the action cost them a flash.
 #
 # Layering is deliberate. decide.ps1 owns every judgement (pure, unit-tested). This file owns
@@ -725,6 +725,88 @@ public static class WpmWin
     /// <summary>Release an HBITMAP from CaptureBitBlt. Safe to call after FromHbitmap: that call copies
     /// the bits into managed memory, so the native handle has nothing left to alias.</summary>
     public static bool FreeHbitmap(IntPtr h) { return h != IntPtr.Zero && DeleteObject(h); }
+
+    // ---- 0.39.1: WHAT THE SESSION CAN TELL US ABOUT ITS DISPLAY SURFACE --------------------------
+    // A screen capture needs a desktop that is rendered into a display surface. A disconnected RDP
+    // session, a worker on a non-interactive window station (a service / session 0) and a locked
+    // session do NOT have one -- and GDI reports that as "The handle is invalid" (win32 6), whose
+    // text is localized while the code is not. The facts are read from the OS, never guessed from
+    // an exception message: WTSConnectState for the process's own session and the window station
+    // the process is attached to. Unknown (query refused) must not be read as unavailable.
+    [DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+    [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(uint pid, out uint sessionId);
+    [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowDC(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+
+    /// <summary>WTS_CONNECTSTATE_CLASS for a session id (0 Active, 1 Connected, 4 Disconnected, ...);
+    /// -1 when the query is refused or returns no integer -- callers treat that as UNKNOWN.</summary>
+    public static int SessionState(int sessionId)
+    {
+        IntPtr buf = IntPtr.Zero; int bytes = 0;
+        try {
+            if (!WTSQuerySessionInformationW(IntPtr.Zero, sessionId, 8, out buf, out bytes) || buf == IntPtr.Zero || bytes < 4) return -1;
+            return Marshal.ReadInt32(buf);
+        } catch { return -1; }
+        finally { if (buf != IntPtr.Zero) WTSFreeMemory(buf); }
+    }
+
+    public static string WindowStationName()
+    {
+        try {
+            IntPtr h = GetProcessWindowStation();
+            if (h == IntPtr.Zero) return "";
+            var sb = new StringBuilder(256); int needed = 0;
+            if (!GetUserObjectInformation(h, 2, sb, 512, out needed)) return "";
+            return sb.ToString();
+        } catch { return ""; }
+    }
+
+    public static string CurrentDesktopName()
+    {
+        try {
+            IntPtr h = GetThreadDesktop(GetCurrentThreadId());
+            if (h == IntPtr.Zero) return "";
+            var sb = new StringBuilder(256); int needed = 0;
+            if (!GetUserObjectInformation(h, 2, sb, 512, out needed)) return "";
+            return sb.ToString();
+        } catch { return ""; }
+    }
+
+    /// <summary>
+    /// Ask ONE window to render itself into a memory bitmap: PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT).
+    /// This is NOT a screen read -- it does not need a display surface, which is why it is the last
+    /// resort when the session has none. It shows what the window itself paints (occluding windows
+    /// are absent), so it is reported as the distinct captureBackend 'printwindow', never as BitBlt.
+    /// Returns IntPtr.Zero with a named reason on ANY failure; every GDI object is released here.
+    /// </summary>
+    public static IntPtr CapturePrintWindow(IntPtr hwnd, int w, int h, out string reason)
+    {
+        reason = "";
+        if (hwnd == IntPtr.Zero) { reason = "no window handle"; return IntPtr.Zero; }
+        if (w <= 0 || h <= 0) { reason = "empty rectangle " + w + "x" + h; return IntPtr.Zero; }
+        IntPtr win = GetWindowDC(hwnd);
+        if (win == IntPtr.Zero) { reason = "GetWindowDC returned no DC"; return IntPtr.Zero; }
+        IntPtr mem = IntPtr.Zero, bmp = IntPtr.Zero, old = IntPtr.Zero;
+        try
+        {
+            mem = CreateCompatibleDC(win);
+            if (mem == IntPtr.Zero) { reason = "CreateCompatibleDC failed"; return IntPtr.Zero; }
+            bmp = CreateCompatibleBitmap(win, w, h);
+            if (bmp == IntPtr.Zero) { reason = "CreateCompatibleBitmap failed"; return IntPtr.Zero; }
+            old = SelectObject(mem, bmp);
+            // 2 = PW_RENDERFULLCONTENT: DWM renders the window's own content (the mode the probes use).
+            if (!PrintWindow(hwnd, mem, 2)) { reason = "PrintWindow returned false"; DeleteObject(bmp); return IntPtr.Zero; }
+            return bmp;
+        }
+        finally
+        {
+            if (mem != IntPtr.Zero && old != IntPtr.Zero) SelectObject(mem, old);
+            if (mem != IntPtr.Zero) DeleteDC(mem);
+            ReleaseDC(hwnd, win);
+        }
+    }
 }
 '@
 }
@@ -2659,32 +2741,117 @@ function Get-WpmScreenshot {
   # has to be able to see that the producer changed, so the field is mandatory in the result.
   $captureBackend = 'gdiplus'
   $captureNote = ''
+  $gdiError = ''
+  $gdiHr = [int64]0
+  $gdiNative = 0
+  $pwReason = ''
+  # DISPLAY-SURFACE FALLBACK. A screen capture needs a rendered display surface. Ask the OS about the
+  # session first: a disconnected RDP session or non-interactive window station would only make GDI
+  # throw "The handle is invalid" (localized text, HResult 0x80070006), and a caller cannot branch
+  # on prose. Unknown probe answers are treated as usable -- the capture itself still decides.
+  $surface = Get-WpmDisplaySurfaceInfo
+  $screenUsable = [bool]$surface.available
+  $screenFailure = ''
+  if (-not $screenUsable) { $screenFailure = 'screen-surface-unavailable(' + [string]$surface.reason + ')' }
   try {
     $capReason = ''
-    try { $hbmp = [WpmWin]::CaptureBitBlt($frame.left, $frame.top, $w, $h, [ref]$capReason) }
-    catch { $hbmp = [IntPtr]::Zero; $capReason = $_.Exception.Message }
-    if ($hbmp -ne [IntPtr]::Zero) {
-      try {
-        $bmp = [System.Drawing.Image]::FromHbitmap($hbmp)
-        $captureBackend = 'bitblt'
-      } catch {
-        # FromHbitmap can refuse (a format it cannot map). That is a capture failure, not a crash, and
-        # the fallback below is the documented answer -- an exception here would turn a fast path into a
-        # lost screenshot.
-        $bmp = $null
-        $capReason = 'FromHbitmap: ' + $_.Exception.Message
-      } finally {
-        [void][WpmWin]::FreeHbitmap($hbmp)
-        $hbmp = [IntPtr]::Zero
+    if ($screenUsable) {
+      try { $hbmp = [WpmWin]::CaptureBitBlt($frame.left, $frame.top, $w, $h, [ref]$capReason) }
+      catch { $hbmp = [IntPtr]::Zero; $capReason = 'bitblt threw: ' + $_.Exception.Message }
+      if ($hbmp -ne [IntPtr]::Zero) {
+        try {
+          $bmp = [System.Drawing.Image]::FromHbitmap($hbmp)
+          $captureBackend = 'bitblt'
+        } catch {
+          # FromHbitmap can refuse (a format it cannot map). That is a capture failure, not a crash, and
+          # the fallback below is the documented answer -- an exception here would turn a fast path into a
+          # lost screenshot.
+          $bmp = $null
+          $capReason = 'FromHbitmap: ' + $_.Exception.Message
+        } finally {
+          [void][WpmWin]::FreeHbitmap($hbmp)
+          $hbmp = [IntPtr]::Zero
+        }
+      }
+      if (-not $bmp) {
+        $captureNote = "bitblt-unavailable($capReason)"
+        try {
+          $bmp = New-Object System.Drawing.Bitmap($w, $h)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          try { $g.CopyFromScreen($frame.left, $frame.top, 0, 0, (New-Object System.Drawing.Size($w, $h))) }
+          finally { $g.Dispose() }
+          $captureBackend = 'gdiplus'
+        } catch {
+          # The bitmap exists before CopyFromScreen throws; dispose it and keep the numbers that tell
+          # "no display surface" (win32 6) apart from a genuine capture fault. The text is localized;
+          # the HResult / NativeErrorCode are not.
+          $ex = $_.Exception
+          $inner = $ex.InnerException
+          $gdiHr = [int64]$ex.HResult
+          $gdiNative = 0
+          $gdiError = [string]$ex.Message
+          if ($inner) {
+            $gdiHr = [int64]$inner.HResult
+            if ($inner.PSObject.Properties.Name -contains 'NativeErrorCode') { $gdiNative = [int]$inner.NativeErrorCode }
+            $gdiError += ' | ' + [string]$inner.Message
+          }
+          $gdiError += ' [hresult=0x' + ([uint32]($gdiHr -band [int64]0xFFFFFFFF)).ToString('X8') + ' native=' + $gdiNative + ']'
+          if ($bmp) { $bmp.Dispose(); $bmp = $null }
+        }
       }
     }
+
+    # No screen surface (or both screen paths failed): ask the WINDOW to paint itself. Windowed
+    # captures only -- a full-screen capture IS the screen, and there is no screen to read. This is
+    # deliberately reported as captureBackend='printwindow' with a note: it is the window's own
+    # drawing (occluders absent, DWM invisible-frame offsets can shift coordinates), not a screen
+    # substitute that pretends to be the same picture.
     if (-not $bmp) {
-      $captureNote = "bitblt-unavailable($capReason)"
-      $bmp = New-Object System.Drawing.Bitmap($w, $h)
-      $g = [System.Drawing.Graphics]::FromImage($bmp)
-      try { $g.CopyFromScreen($frame.left, $frame.top, 0, 0, (New-Object System.Drawing.Size($w, $h))) }
-      finally { $g.Dispose() }
-      $captureBackend = 'gdiplus'
+      $tryPw = (-not $FullScreen) -and ($Hwnd -ne [IntPtr]::Zero)
+      if ($env:WPM_FORCE_SKIP_PRINTWINDOW -eq '1') { $tryPw = $false; $pwReason = 'skipped (WPM_FORCE_SKIP_PRINTWINDOW=1)' }
+      if ($tryPw) {
+        try {
+          $pwh = [WpmWin]::CapturePrintWindow($Hwnd, $w, $h, [ref]$pwReason)
+          if ($pwh -ne [IntPtr]::Zero) {
+            try {
+              $bmp = [System.Drawing.Image]::FromHbitmap($pwh)
+              $captureBackend = 'printwindow'
+            } finally { [void][WpmWin]::FreeHbitmap($pwh) }
+          }
+        } catch { $pwReason = 'printwindow threw: ' + $_.Exception.Message }
+      } elseif ($FullScreen -and -not $pwReason) {
+        $pwReason = 'not attempted: a full-screen capture needs the screen surface'
+      } elseif (-not $pwReason) {
+        $pwReason = 'not attempted: no window handle'
+      }
+    }
+
+    # A structured failure, with the facts that say WHICH world this is. no_display_surface is the
+    # designed branch (reconnect the session / read UIA instead); action_failed stays the catch-all.
+    if (-not $bmp) {
+      $why = $screenFailure
+      if (-not $why) {
+        $why = "screen capture failed(bitblt: $capReason"
+        if ($gdiError) { $why += '; gdiplus: ' + $gdiError }
+        $why += ')'
+      }
+      if ($pwReason) { $why += "; printwindow-unavailable($pwReason)" }
+      $noSurface = (-not $screenUsable) -or (Test-WpmNoSurfaceError -HResult $gdiHr -Native $gdiNative -Text $gdiError)
+      if ($noSurface) {
+        return @{ ok = $false; code = 'no_display_surface'; surface = $surface
+          reason = "no readable display surface: $why. Next: reconnect the session (for RDP, reconnect the client) or run the worker in an attached console session, then retry. UIA reads (windows/snapshot/status) do not need a display surface; a windowed screenshot can still use PrintWindow when the window paints itself" }
+      }
+      return @{ ok = $false; code = 'action_failed'; surface = $surface
+        reason = "the capture threw: $why" }
+    }
+    if (-not $bmp -or $captureBackend -eq 'printwindow') {
+      # (the guard above returned when no path worked; this branch only annotates the fallback)
+      $captureNote = $screenFailure
+      if (-not $captureNote) {
+        $captureNote = "bitblt-unavailable($capReason)"
+        if ($gdiError) { $captureNote += '; gdiplus refused: ' + $gdiError }
+      }
+      $captureNote += '; rendered via PrintWindow(PW_RENDERFULLCONTENT) -- the window''s own drawing, not the screen image: occluding windows are absent and DWM invisible-frame offsets can shift image coordinates relative to screen pixels'
     }
 
     $scale = 1.0
@@ -2932,4 +3099,79 @@ function Get-WpmDesktopVerdict {
     secure = $true; needsHuman = $true
     reason = "the input desktop is '$n', which is not the user's default desk; refusing rather than guessing"
   }
+}
+
+# ---- DISPLAY SURFACE (0.39.0): can a screen capture have pixels here? -------------------------
+# A screen capture needs a desktop rendered into a display surface. A disconnected RDP session or a
+# worker on a non-interactive window station has none; GDI answers "The handle is invalid" (win32 6),
+# whose text depends on the Windows language. So the answer is read from the OS -- WTSConnectState
+# for this process's session and the window station it is attached to -- and never from exception
+# prose. Unknown (the query was refused) is NOT read as unavailable: attempt the capture and let the
+# structured error code decide.
+function Get-WpmSessionStateName {
+  param([int]$State = -1)
+  switch ($State) {
+    0 { return 'Active' }
+    1 { return 'Connected' }
+    2 { return 'ConnectQuery' }
+    3 { return 'Shadow' }
+    4 { return 'Disconnected' }
+    5 { return 'Idle' }
+    6 { return 'Listen' }
+    7 { return 'Reset' }
+    8 { return 'Down' }
+    9 { return 'Init' }
+    default { return '' }
+  }
+}
+
+# The pure mapping, so a test can assert every row without disconnecting a session, and so the
+# reason a caller reads names its next step.
+function Get-WpmDisplaySurfaceVerdict {
+  param([int]$SessionId = 0, [string]$SessionState = '', [string]$WindowStation = '')
+  if ($WindowStation -and ($WindowStation -ine 'WinSta0')) {
+    return @{ available = $false
+      reason = "the process runs on window station '$WindowStation' (session $SessionId), not the interactive WinSta0 desktop, so there is no display surface to capture; run the worker inside the interactive desktop session" }
+  }
+  if ($SessionState -and (@('Active', 'Connected') -notcontains $SessionState)) {
+    if ($SessionState -eq 'Disconnected') {
+      return @{ available = $false
+        reason = "session $SessionId is Disconnected (WTS state), so no display surface is rendered for it and CopyFromScreen/BitBlt cannot read pixels" }
+    }
+    return @{ available = $false
+      reason = "session $SessionId is not active (WTS state $SessionState), so no display surface is attached" }
+  }
+  return @{ available = $true; reason = '' }
+}
+
+function Get-WpmDisplaySurfaceInfo {
+  # WPM_FORCE_NO_SURFACE=1 is a test hook: it makes the probe answer "unavailable" without touching
+  # the desktop, so the fallback and the refusal can be driven on an ordinary machine.
+  $sid = [int][System.Diagnostics.Process]::GetCurrentProcess().SessionId
+  if ($env:WPM_FORCE_NO_SURFACE -eq '1') {
+    return @{ available = $false; sessionId = $sid; sessionState = 'Simulated'; windowStation = 'Simulated'
+      desktop = ''; reason = 'simulated non-interactive session (WPM_FORCE_NO_SURFACE=1): no display surface' }
+  }
+  $state = -1
+  try { $state = [int][WpmWin]::SessionState($sid) } catch { $state = -1 }
+  $stateName = Get-WpmSessionStateName $state
+  $ws = ''
+  try { $ws = [string][WpmWin]::WindowStationName() } catch { $ws = '' }
+  $desk = ''
+  try { $desk = [string][WpmWin]::CurrentDesktopName() } catch { $desk = '' }
+  $v = Get-WpmDisplaySurfaceVerdict -SessionId $sid -SessionState $stateName -WindowStation $ws
+  return @{ available = [bool]$v.available; reason = [string]$v.reason
+    sessionId = $sid; sessionState = $stateName; windowStation = $ws; desktop = $desk }
+}
+
+# Does an exception from the GDI+ / screen path mean "this session has no display surface"? The
+# signature is win32 ERROR_INVALID_HANDLE (6, or HRESULT 0x80070006) -- the message is matched only
+# as a secondary, because the same failure can surface for other screen-DC reasons on some builds.
+function Test-WpmNoSurfaceError {
+  param([int64]$HResult = 0, [int]$Native = 0, [string]$Text = '')
+  if ($Native -eq 6) { return $true }
+  $u = [uint32]($HResult -band [int64]0xFFFFFFFF)
+  if ($u -eq [uint32]0x80070006) { return $true }
+  if ($Text -and ($Text -match 'handle is invalid|invalid handle|句柄无效|无效的句柄|ungültiges handle|handle no válido|handle non valido|identificador inválido|недопустимый дескриптор|無効なハンドル|잘못된 핸들|handle inválido')) { return $true }
+  return $false
 }

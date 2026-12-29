@@ -400,12 +400,14 @@ ok('a missing plugins.bundle.config seat still registers settings.section',
 function loadBundle(env) {
   let captured = null;
   const win = { __ModuleLoader__: { load(spec) { captured = spec; } } };
-  const doc = env.lang === undefined ? undefined : {
+  // An injected doc lets a test mutate <html lang> AFTER the module was evaluated —
+  // the real Host writes it only after bundle load (LocaleRuntime.bootstrap).
+  const doc = env.doc || (env.lang === undefined ? undefined : {
     documentElement: { lang: env.lang },
     head: { appendChild() {} },
     getElementById: () => null,
     createElement: () => ({ set textContent(v) {}, set id(v) {} }),
-  };
+  });
   const nav = { language: env.language, languages: env.languages };
   new Function('window', 'globalThis', 'document', 'localStorage', 'navigator', 'console', src)(
     win, win, doc, sandboxGlobal.localStorage, nav, console);
@@ -414,6 +416,7 @@ function loadBundle(env) {
 
 function renderPill(env) {
   const ex = loadBundle(env);
+  if (env.afterEval) env.afterEval(env); // simulate the Host writing <html lang> after evaluation
   let seat = null;
   ex.apply({
     slots: {
@@ -441,6 +444,25 @@ ok('D1: no DOM, no navigator -> English and no throw',
   renderPill({ lang: undefined }) === 'enabled (host-side)', renderPill({ lang: undefined }));
 ok('D1: an unrecognized language degrades to English instead of a blank card',
   renderPill({ lang: '', languages: ['xx-YY'], language: 'xx-YY' }) === 'enabled (host-side)');
+
+// The Host writes <html lang> only AFTER the client module was evaluated. A module-level
+// language snapshot freezes 'en' before that write, so the whole card stays English.
+// This case must be RED before the fix and GREEN after; each call gets a fresh doc.
+function lateLangEnv() {
+  const doc = {
+    documentElement: { lang: '' },
+    head: { appendChild() {} },
+    getElementById: () => null,
+    createElement: () => ({ set textContent(v) {}, set id(v) {} }),
+  };
+  return {
+    doc, lang: '', language: 'en', languages: ['en'],
+    afterEval: () => { doc.documentElement.lang = 'zh-CN'; },
+  };
+}
+ok('D1-late: <html lang> written after module eval still renders Chinese',
+  renderPill(lateLangEnv()) === '已启用（宿主侧）',
+  renderPill(lateLangEnv()));
 
 console.log('');
 console.log(pass + ' passed, ' + failures.length + ' failed');

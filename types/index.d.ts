@@ -46,7 +46,7 @@ export type WpmCaretPosition = 'idle' | 'start' | 'end';
 export type RefusalCode =
   | 'no_hwnd' | 'paused' | 'elevated_target' | 'unreachable'
   | 'uia_tree_empty' | 'uia_probe_failed' | 'terminal_no_door' | 'needs_facts'
-  | 'takeover_unavailable' | 'keyinject_unavailable' | 'action_failed'
+  | 'takeover_unavailable' | 'keyinject_unavailable' | 'no_display_surface' | 'action_failed'
   | 'restore_failed' | 'takeover_aborted'
   // 0.25.0: the merged `stale_ref` split into its two halves -- a snapshot generation and a screenshot
   // the retention policy dropped are different objects with different next steps, and one code made the

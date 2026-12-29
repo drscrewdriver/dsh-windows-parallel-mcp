@@ -90,6 +90,10 @@ function Invoke-WpmWorkerAction($req, [string]$action) {
         # task_51: the input desktop travels with status, because "the machine needs a person" is the
         # fact a caller cannot get from anywhere else and the one that explains every failed action.
         $st.desktop = Get-WpmInputDesktopInfo
+        # DISPLAY-SURFACE FALLBACK: whether this session has a rendered display surface for screen
+        # capture (session state + window station). Reported on status so a caller can tell
+        # "disconnected / non-interactive" from "screenshot is broken" before calling screenshot.
+        $st.surface = Get-WpmDisplaySurfaceInfo
         return @{ ok = $true; result = $st }
       }
       'overlay' {
