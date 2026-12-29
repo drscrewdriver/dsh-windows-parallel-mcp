@@ -407,6 +407,11 @@
             "default": false,
             "description": "click only: pass true to allow the same named/labelled UIA control to be clicked again in the same turn on the same snapshot; otherwise the second click is refused with repeat-blocked and nothing is sent. The result reports repeatForced=true and the audit records forced."
           },
+          "postClick": {
+            "type": "boolean",
+            "default": false,
+            "description": "click only: for a message-door click, enqueue mouse down/up with PostMessageW and return immediately instead of waiting inside SendMessageW. Use when the handler opens a synchronous modal confirmation; delivery is reported-by-send, so observe the resulting window separately."
+          },
           "settleMs": {
             "type": "integer",
             "integer": true,
@@ -419,6 +424,11 @@
             "type": "boolean",
             "default": false,
             "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
+          "forceUserActive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Takeover only: explicitly override the owner-active idle guard; the audit line records forced."
           },
           "takeover": {
             "type": "boolean",
@@ -1532,7 +1542,7 @@
       "engine": "Invoke-WpmAction -Action mouse",
       "level": 1,
       "worstLevel": 1,
-      "description": "Press or release a mouse button at a point with real synthetic mouse input, without a click cycle -- 'down' then later 'up' across calls, for a hold that spans another action. This is the loudest action in the product: it needs takeover:true, policy 'full', the mouseInjectAllowed AND takeoverAllowed settings, and the one-time system-input approval; inside a subagent session it is refused outright. The cursor is moved to the point by SetCursorPos only (this path never synthesises a move), and it is always restored.",
+      "description": "Press or release a mouse button at a point with real synthetic mouse input, without an implicit click cycle -- 'down' then later 'up' across calls, for a hold that spans another action; explicit direction:'click' presses and releases atomically. This is the loudest action in the product: it needs takeover:true, policy 'full', the mouseInjectAllowed AND takeoverAllowed settings, and the one-time system-input approval; inside a subagent session it is refused outright. The cursor is moved to the point by SetCursorPos only (this path never synthesises a move), and it is always restored.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1564,15 +1574,21 @@
             "type": "string",
             "enum": [
               "down",
-              "up"
+              "up",
+              "click"
             ],
             "default": "down",
-            "description": "down presses and holds the button; up releases it. Pair them in two calls (or use action=drag for one gesture)."
+            "description": "down presses and holds the button; up releases it. Pair them in two calls for a hold, or click for one atomic press-and-release (use action=drag for one gesture)."
           },
           "confirm": {
             "type": "boolean",
             "default": false,
             "description": "L1 only: an explicit confirmation bit recorded in the audit line. It does not replace takeoverAllowed / keyInjectAllowed / mouseInjectAllowed or the one-time system-input approval; it exists so an unattended run can say it meant the loud path."
+          },
+          "forceUserActive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Takeover only: explicitly override the owner-active idle guard; the audit line records forced."
           },
           "takeover": {
             "type": "boolean",

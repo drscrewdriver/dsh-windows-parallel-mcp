@@ -55,6 +55,10 @@ Assert-True 'mouse-inject still exposes only the button families it promised' (
   $mouseCode -notmatch 'MOUSEEVENTF_WHEEL' -and
   $mouseCode -notmatch 'MOUSEEVENTF_(XDOWN|XUP)' -and
   $mouseCode -notmatch 'MOUSEEVENTF_(MOVE|ABSOLUTE)') 'a banned mouse primitive came back'
+$inputSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type]'WpmMouseInject+INPUT')
+$expectedInputSize = if ([IntPtr]::Size -eq 8) { 40 } else { 28 }
+Assert-True 'INPUT is the Win32 size SendInput requires (x64=40, x86=28)' (
+  $inputSize -eq $expectedInputSize) "sizeof=$inputSize expected=$expectedInputSize"
 
 # ---- subtree: the drilled-snapshot walker is self-contained --------------------------------------
 $subtree = Get-Parsed 'src/engine/subtree.ps1'

@@ -2,6 +2,17 @@
 
 **English** · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.40.1 — 2026-12-27
+- mouse/worker/host/schema follow-up: mouse worker now forwards x/y to the takeover primitive, pre-arms the target foreground and leaves focus on the clicked app (cursor is still restored); explicit  performs one atomic press-and-release with a 120ms hover dwell + 90ms down-up gap.  updated to pin the explicit enum and the x/y forwarding.
+
+**L1 opt-in candidate: make real mouse input actually work, and add a nonblocking message-door click opt-in.**
+
+- `decide.ps1`: a doorless/patternless non-terminal target now allows `mouse` to use the real-input channel without requiring `keyInput:'inject'`; the existing takeover/mouseInject gates remain separate.
+- `mouse-inject.ps1`: fixed the Win32 `INPUT` struct layout (removed extra `pad0`/`pad1`; 40 bytes on x64, 28 on x86) so `SendInput` no longer returns 0 with ERROR_INVALID_PARAMETER.
+- `engine.ps1`: `mouse` takeover now positions the cursor at x/y and restores it after the action; schema exposes `forceUserActive` on `click` and `mouse` (recorded as forced in the audit).
+- `win.ps1`/`engine.ps1`/schema: opt-in `postClick:true` on message-door `click` uses `PostMessageW` for down/up and returns immediately, so a handler that opens a synchronous modal confirmation cannot block the sidecar; default stays synchronous `SendMessageW`.
+- Tests: `test/held-input.mjs` adds doorless-mouse, schema and INPUT-struct checks; `test/engine-coverage-test.ps1` asserts Marshal.SizeOf(INPUT) is 40/28. Candidate validated with `npm run check`.
+
 ## 0.40.0 — 2026-12-22
 
 **Promoted from 0.40.0-rc.3: the macOS preview engine ships, the SkyDive positioning lands, and the card language is finally resolved at render time.**

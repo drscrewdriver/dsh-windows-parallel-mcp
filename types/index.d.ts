@@ -218,8 +218,8 @@ export interface WpmArgs {
   key?: string;
   /** key only: modifier names applied around the key (ctrl, alt, shift, win). */
   modifiers?: string[];
-  /** key/mouse only: 'press' (default) sends down+up; 'down'/'up' hold one half for drag sequences. */
-  direction?: 'press' | 'down' | 'up';
+  /** key: 'press' (default) sends down+up, 'down'/'up' hold one half. mouse: 'down'/'up' hold across calls, 'click' is one atomic press-and-release. */
+  direction?: 'press' | 'down' | 'up' | 'click';
   /** drag/mouse only: which button the press uses. Defaults to 'left'. */
   mouseButton?: 'left' | 'right' | 'middle';
   /** scroll: horizontal wheel delta in notches x120. drag: the drag distance along x. */
@@ -234,6 +234,8 @@ export interface WpmArgs {
   confirm?: boolean;
   /** click only (0.39.0): allow the same named/labelled UIA control to be clicked again in this turn and snapshot. */
   allowRepeat?: boolean;
+  /** click only (0.40.1): message-door click uses PostMessageW and returns without awaiting a modal handler. */
+  postClick?: boolean;
 }
 
 export interface WpmResult {

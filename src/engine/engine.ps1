@@ -271,6 +271,10 @@ function Invoke-WpmAction {
     # S-03: explicit escape hatch for a deliberate repeat of the same confirmed click in one turn.
     # Absent/false refuses; true lets it through and marks repeatForced=true in the result and audit.
     [switch]$AllowRepeat,
+    # 0.40.1 (native file-dialog bridge): click only. Enqueue the message-door click with
+    # posted mouse messages so a button handler that opens a synchronous modal confirmation cannot block the
+    # RPC; default stays synchronous SendMessageW for every existing caller.
+    [switch]$PostClick,
     # ---- 0.5.0 read paths and element addressing ------------------------------------------------
     # `Space` is the coordinate space of X/Y for click. 'image' means the numbers came from a
     # screenshot and the ENGINE converts them: the caller never multiplies a scale factor, which is
@@ -327,7 +331,7 @@ function Invoke-WpmAction {
     # object would be a second contract to keep in step with tools.json.
     [string]$KeyName = '',
     [string[]]$Modifiers = @(),
-    [ValidateSet('press', 'down', 'up')][string]$Direction = 'press',
+    [ValidateSet('press', 'down', 'up', 'click')][string]$Direction = 'press',
     [ValidateSet('left', 'right', 'middle')][string]$MouseButton = 'left',
     [int]$DeltaX = 0,
     [int]$DeltaY = 0
@@ -826,10 +830,12 @@ function Invoke-WpmAction {
       $rail = Start-WpmRail -StateA 'acting' -WaitMs 2000
       if (-not [bool]$rail.started) { $script:WpmRailReason = [string]$rail.reason }
     }
-    if ($facts.keyInjectRequested -and $hudStarted -and -not $facts.elevatedTarget) {
+    if (($facts.keyInjectRequested -or $facts.action -eq 'mouse') -and $hudStarted -and -not $facts.elevatedTarget) {
       # S1: SendInput writes to the FOREGROUND window. One raise attempt through the same input-queue
       # unlock the focus restore uses, then re-measure -- a decision made now is evidence; a decision
       # made 800ms ago is not.
+      # Mouse takeover is also real SendInput: after a down call restores the cursor/focus, the matching
+      # up call must be able to raise the owned target again rather than failing as keyinject_unavailable.
       $fg0 = Test-WpmTargetForeground -Hwnd $Hwnd
       if (-not $fg0.ok) {
         $raised = [WpmWin]::RestoreForeground([IntPtr]$h)
@@ -852,10 +858,14 @@ function Invoke-WpmAction {
     $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
     return $result
   }
-  if ($raisedByUs -and -not $decision.needsRestore) {
+  if ($raisedByUs -and -not $decision.needsRestore -and $Action -ne 'mouse') {
     # We moved the owner's foreground for the injection; the same table that reverses a UIA flash has to
     # reverse this too, or "we only borrow what we give back" would have a hole exactly where the
     # loudest primitive is.
+    # A real mouse click is different: once it activates a window/dialog, the clicked application should
+    # keep focus. Restoring focus to the previous window after mouse down/up can cancel or strand a native
+    # File System Access picker (its promise stays pending even though the dialog closed). Cursor restore
+    # and the takeover latch still run; only focus is left where the real click put it.
     $decision.needsRestore = $true
   }
 
@@ -1005,7 +1015,7 @@ function Invoke-WpmAction {
     # before the probe. See the focusMoved block after the settle window for why this is a warning and
     # never a refusal.
     $focusBeforeDoor = Get-WpmFocusEntry
-    if ($takeover -and -not $abortedBeforeAct -and $Action -eq 'click' -and $X -ge 0 -and $Y -ge 0) {
+    if ($takeover -and -not $abortedBeforeAct -and ($Action -eq 'click' -or $Action -eq 'mouse') -and $X -ge 0 -and $Y -ge 0) {
       $cursorEntry = Set-WpmCursorTakeover -X $X -Y $Y
       $result.cursorMoved = if ($cursorEntry.applied) { 'true' } else { 'false' }
       $result.cursorX = [int]$cursorEntry.x
@@ -1203,7 +1213,7 @@ function Invoke-WpmAction {
           $result.latencyMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started
           return $result
         }
-        $r = [WpmWin]::MessageClick($child, $X, $Y)
+        $r = if ($PostClick) { [WpmWin]::PostClick($child, $X, $Y) } else { [WpmWin]::MessageClick($child, $X, $Y) }
         $result.detail = "msg=$r child=$($child.ToInt64())"
         $result.effect = 'reported-by-send'
       }
