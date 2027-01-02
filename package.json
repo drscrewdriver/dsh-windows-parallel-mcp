@@ -1,6 +1,6 @@
 {
   "name": "dsh-windows-parallel-mcp",
-  "version": "0.40.1",
+  "version": "0.41.0",
   "publishConfig": {
     "access": "public",
     "tag": "latest",
@@ -102,6 +102,19 @@
     "bdd/"
   ],
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "dsh-windows-parallel-mcp-data",
+        "root": "osHome",
+        "path": ".dsh/windows-parallel-mcp",
+        "role": "config",
+        "label": {
+          "zh": "Windows Parallel MCP 状态",
+          "en": "Windows Parallel MCP state"
+        }
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

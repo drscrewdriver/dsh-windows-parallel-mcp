@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · **中文** · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md) · [Русский](CHANGELOG.ru.md)
 
+## 0.41.0 — 2027-01-02
+
+**`dsh.dataDirs` protocol v2 declaration**: package.json declares `dsh-windows-parallel-mcp-data` (`root: "osHome"`, `path: ".dsh/windows-parallel-mcp"`, `role: "config"`) for the persisted state (live.json, targets.json, proof/, resident.log). The plugin resolves its state directory from `homedir()/.dsh` (does not follow a relocated `DSH_HOME`), hence `osHome`. Static metadata only; no runtime dependency or storage change. `dsh-data-dirs validate` ok (v2, 1 area, 0 error / 0 warning).
+
 ## 0.40.1 — 2026-12-29
 
 **Host-line acceptance: declare the 0.4 host line on the 0.40 preview baseline.**
